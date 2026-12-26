@@ -8,6 +8,13 @@
 import Foundation
 
 nonisolated extension DomainError {
+    /// 日時を、API が返す形（ミリ秒までの ISO 8601）で書く。AI がそのまま `expected_updated_at` に使えるようにするため。
+    private static func timestamp(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
+    }
+
     /// 利用者や AI エージェントに伝えるメッセージ。何が問題で、どうすればよいかを含める。
     ///
     /// 画面と API（REST、MCP）で同じ説明を返すため、Domain に置く。
@@ -37,6 +44,14 @@ nonisolated extension DomainError {
             "プロジェクトの名前を入力してください。"
         case .duplicateProjectKey(let key):
             "キー「\(key)」のプロジェクトはすでにあります。別のキーにしてください。"
+        case .linkNotFound:
+            "指定されたリンクは、この Issue にありません。"
+        case .checklistItemNotFound:
+            "指定されたチェックリストの項目は、この Issue にありません。"
+        case .commentNotFound:
+            "指定されたコメントは、この Issue にありません。"
+        case .issueModified(_, let current):
+            "この Issue は、読み込んだ後に変更されています（今の更新日時：\(Self.timestamp(current))）。最新の内容を読み込み直してから、もう一度変更してください。"
         case .projectKeyNotFound(let key):
             "キー「\(key)」のプロジェクトはありません。"
         case .issueKeyNotFound(let key):

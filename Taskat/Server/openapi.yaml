@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -22,9 +22,24 @@ info:
 
     ## 書き方の決まり
     - JSON の項目名はスネークケース（例：`due_date`）。
-    - 日時は ISO 8601（例：`2026-12-27T10:00:00Z`）、期限は日付だけ（例：`2026-12-30`）。
-    - プロジェクトはキー、ステータスとラベルは名前で指定できる。大文字と小文字は区別しない。
+    - 日時はミリ秒までの ISO 8601（例：`2026-12-27T10:00:00.123Z`）、期限は日付だけ（例：`2026-12-30`）。
+    - プロジェクトはキー、ステータスとラベルは名前か id で指定できる。名前とキーの大文字と小文字は区別しない。
+    - 本文を送る要求（POST、PUT、PATCH）には、本文が空でも `Content-Type: application/json` を付ける。付けなければ 415 になる。
+    - 変更（PATCH）では、送った項目だけを変える。期限や優先度は `null` を送ると外れる。
+    - 成功したら、変更後のデータを返す。作成は 201、削除は 204（本文なし）を返す。
     - エラーは `{"error": {"code": "...", "message": "..."}}` の形で返す。`message` には、何が問題でどう直せばよいかを日本語で書く。
+      規則に違反したときは、`message` に従って入力を直してから送り直す。
+
+    ## ほかの操作との食い違いを防ぐ
+    Issue を変える要求には、読み込んだときの `updated_at` を `expected_updated_at` として付けられる。
+    付けると、その後に Issue が変更されていた場合は何も変えずに 409（`issue_modified`）を返す。
+    そのときは Issue を読み込み直し、内容を確かめてから送り直す。DELETE ではクエリで渡す。
+
+    ## 主な規則
+    - Issue のタイトルは 1 行、50 文字以内。プロジェクトのキーは英大文字で始まる 2〜10 文字の英大文字と数字。
+    - ラベルとステータスの名前は 20 文字以内で、重複させない（大文字と小文字は区別しない）。
+    - 新しい Issue は、一番左のステータスの列の末尾に入る。アーカイブしたプロジェクトには Issue を追加できない。
+    - 削除は取り消せない。プロジェクトを削除すると、所属する Issue とコメントもすべて削除される。
 servers:
   - url: http://127.0.0.1:47600
 tags:
@@ -91,6 +106,51 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProjectList"
         "400": { $ref: "#/components/responses/BadRequest" }
+    post:
+      tags: [プロジェクト]
+      summary: プロジェクトを作る
+      description: サイドバーの並びの末尾に入る。
+      operationId: createProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, name]
+              properties:
+                key: { type: string, description: キー（例：`WORK`）。英大文字で始まる 2〜10 文字の英大文字と数字。あとから変えられない }
+                name: { type: string }
+                body: { type: string, description: 説明 }
+                links: { type: array, items: { $ref: "#/components/schemas/LinkInput" } }
+                color: { $ref: "#/components/schemas/PaletteColor" }
+                icon: { $ref: "#/components/schemas/ProjectIcon" }
+            example: { key: WORK, name: 仕事, color: blue }
+      responses:
+        "201": { description: 作ったプロジェクト, content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/projects/order:
+    put:
+      tags: [プロジェクト]
+      summary: プロジェクトを並べ替える
+      description: 渡したキーの順に並べる。渡さなかったプロジェクトは、その後ろに今の順で並ぶ。
+      operationId: reorderProjects
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projects]
+              properties:
+                projects: { type: array, items: { type: string }, description: プロジェクトのキーの配列 }
+            example: { projects: [WORK, HOME] }
+      responses:
+        "200": { description: 並べ替えた後のすべてのプロジェクト, content: { application/json: { schema: { $ref: "#/components/schemas/ProjectList" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/projects/{key}:
     get:
       tags: [プロジェクト]
@@ -98,11 +158,7 @@ paths:
       description: アーカイブしたプロジェクトも取得できる。
       operationId: getProject
       parameters:
-        - name: key
-          in: path
-          required: true
-          description: プロジェクトのキー（例：`WORK`）。大文字と小文字は区別しない。
-          schema: { type: string }
+        - $ref: "#/components/parameters/ProjectKey"
       responses:
         "200":
           description: プロジェクト
@@ -112,6 +168,63 @@ paths:
                 $ref: "#/components/schemas/Project"
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+    patch:
+      tags: [プロジェクト]
+      summary: プロジェクトを変える
+      description: 送った項目だけを変える。キーは変えられない。`links` を送ると、リンクの一覧を丸ごと置き換える。
+      operationId: updateProject
+      parameters:
+        - $ref: "#/components/parameters/ProjectKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                body: { type: string }
+                links: { type: array, items: { $ref: "#/components/schemas/LinkInput" } }
+                color: { $ref: "#/components/schemas/PaletteColor" }
+                icon: { $ref: "#/components/schemas/ProjectIcon" }
+      responses:
+        "200": { description: 変えた後のプロジェクト, content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    delete:
+      tags: [プロジェクト]
+      summary: プロジェクトを削除する
+      description: 所属する Issue と、そのコメントもすべて削除する。取り消せない。
+      operationId: deleteProject
+      parameters:
+        - $ref: "#/components/parameters/ProjectKey"
+      responses:
+        "204": { description: 削除した }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/projects/{key}/archive:
+    post:
+      tags: [プロジェクト]
+      summary: プロジェクトをアーカイブする
+      description: "本文は不要だが、`Content-Type: application/json` は付ける。アーカイブしたプロジェクトには Issue を追加できない。"
+      operationId: archiveProject
+      parameters:
+        - $ref: "#/components/parameters/ProjectKey"
+      responses:
+        "200": { description: アーカイブした後のプロジェクト, content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/projects/{key}/unarchive:
+    post:
+      tags: [プロジェクト]
+      summary: プロジェクトのアーカイブを解除する
+      description: "本文は不要だが、`Content-Type: application/json` は付ける。アーカイブしていないプロジェクトの並びの末尾に戻る。"
+      operationId: unarchiveProject
+      parameters:
+        - $ref: "#/components/parameters/ProjectKey"
+      responses:
+        "200": { description: 解除した後のプロジェクト, content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/issues:
     get:
       tags: [Issue]
@@ -152,6 +265,40 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+    post:
+      tags: [Issue]
+      summary: Issue を作る
+      description: 一番左のステータスの列の、同じプロジェクトの Issue の末尾に入る。課題キーは自動で振られる。
+      operationId: createIssue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [project, title]
+              properties:
+                project: { type: string, description: プロジェクトのキー }
+                title: { type: string, description: 1 行、50 文字以内 }
+                body: { type: string, description: 説明（Markdown 可） }
+                due_date: { type: [string, "null"], format: date }
+                priority: { $ref: "#/components/schemas/PriorityInput" }
+                labels: { type: array, items: { type: string }, description: ラベルの名前か id }
+                links: { type: array, items: { $ref: "#/components/schemas/LinkInput" } }
+                checklist: { type: array, items: { type: string }, description: チェックリストの項目の文（100 文字以内） }
+            example:
+              project: WORK
+              title: 見積書を送る
+              priority: high
+              due_date: "2026-12-30"
+              labels: [連絡]
+              checklist: [金額を確認する]
+      responses:
+        "201": { description: 作った Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /api/issues/{key}:
     get:
       tags: [Issue]
@@ -168,6 +315,168 @@ paths:
                 $ref: "#/components/schemas/Issue"
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+    patch:
+      tags: [Issue]
+      summary: Issue を変える
+      description: |
+        送った項目だけを変える。`due_date` と `priority` は `null` を送ると外れる。`labels` は、付けるラベルを丸ごと置き換える。
+        どれか 1 つでも規則に違反していれば、どの項目も変えずに 422 を返す。
+        ステータスを変えるときは move を使う。
+      operationId: updateIssue
+      parameters:
+        - $ref: "#/components/parameters/IssueKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                body: { type: string }
+                due_date: { type: [string, "null"], format: date }
+                priority: { $ref: "#/components/schemas/PriorityInput" }
+                labels: { type: array, items: { type: string }, description: ラベルの名前か id }
+                expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
+            example: { title: 見積書を送る（再送）, due_date: null, expected_updated_at: "2026-12-27T12:00:00.000Z" }
+      responses:
+        "200": { description: 変えた後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    delete:
+      tags: [Issue]
+      summary: Issue を削除する
+      description: コメントも削除する。取り消せない。課題キーの番号は再利用されない。
+      operationId: deleteIssue
+      parameters:
+        - $ref: "#/components/parameters/IssueKey"
+      responses:
+        "204": { description: 削除した }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/issues/{key}/move:
+    post:
+      tags: [Issue]
+      summary: Issue を別のステータスへ移す、または列の中で並べ替える
+      description: |
+        `status` の列の、`before` の Issue の直前に入れる。`before` を省くと列の末尾に入れる。
+        ステータスが変わったときだけ `updated_at` が変わる。別のプロジェクトへは移せない。
+      operationId: moveIssue
+      parameters:
+        - $ref: "#/components/parameters/IssueKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, description: 移動先のステータスの名前か id }
+                before: { type: [string, "null"], description: この課題キーの Issue の直前に入れる }
+                expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
+            example: { status: In Progress }
+      responses:
+        "200": { description: 移した後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/issues/{key}/links:
+    post:
+      tags: [Issue]
+      summary: Issue にリンクを追加する
+      operationId: addLink
+      parameters:
+        - $ref: "#/components/parameters/IssueKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/LinkInput"
+                - type: object
+                  properties:
+                    expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
+      responses:
+        "201": { description: 追加した後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/issues/{key}/links/{id}:
+    delete:
+      tags: [Issue]
+      summary: Issue からリンクを外す
+      operationId: removeLink
+      parameters:
+        - $ref: "#/components/parameters/IssueKey"
+        - $ref: "#/components/parameters/ItemID"
+        - $ref: "#/components/parameters/ExpectedUpdatedAtQuery"
+      responses:
+        "200": { description: 外した後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/issues/{key}/checklist:
+    post:
+      tags: [Issue]
+      summary: チェックリストに項目を加える
+      description: 末尾に加える。
+      operationId: addChecklistItem
+      parameters:
+        - $ref: "#/components/parameters/IssueKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, description: 100 文字以内 }
+                expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
+      responses:
+        "201": { description: 加えた後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/issues/{key}/checklist/{id}:
+    patch:
+      tags: [Issue]
+      summary: チェックリストの項目の完了の印を付ける、または外す
+      operationId: updateChecklistItem
+      parameters:
+        - $ref: "#/components/parameters/IssueKey"
+        - $ref: "#/components/parameters/ItemID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [is_done]
+              properties:
+                is_done: { type: boolean }
+                expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
+      responses:
+        "200": { description: 変えた後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Issue]
+      summary: チェックリストの項目を削除する
+      operationId: removeChecklistItem
+      parameters:
+        - $ref: "#/components/parameters/IssueKey"
+        - $ref: "#/components/parameters/ItemID"
+        - $ref: "#/components/parameters/ExpectedUpdatedAtQuery"
+      responses:
+        "200": { description: 削除した後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/issues/{key}/comments:
     get:
       tags: [Issue]
@@ -185,6 +494,38 @@ paths:
                 $ref: "#/components/schemas/CommentList"
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+    post:
+      tags: [Issue]
+      summary: Issue にコメントを付ける
+      description: コメントを付けても、Issue の `updated_at` は変わらない。
+      operationId: addComment
+      parameters:
+        - $ref: "#/components/parameters/IssueKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, description: 2000 文字以内 }
+      responses:
+        "201": { description: 付けたコメント, content: { application/json: { schema: { $ref: "#/components/schemas/Comment" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/issues/{key}/comments/{id}:
+    delete:
+      tags: [Issue]
+      summary: コメントを削除する
+      operationId: removeComment
+      parameters:
+        - $ref: "#/components/parameters/IssueKey"
+        - $ref: "#/components/parameters/ItemID"
+      responses:
+        "204": { description: 削除した }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/statuses:
     get:
       tags: [ステータスとラベル]
@@ -198,6 +539,88 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StatusList"
+    post:
+      tags: [ステータスとラベル]
+      summary: ステータスを作る
+      description: カンバンの一番右に列が増える。`category` を省くと `inProgress` になる。
+      operationId: createStatus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, description: 20 文字以内 }
+                category: { $ref: "#/components/schemas/StatusCategory" }
+            example: { name: レビュー待ち, category: inProgress }
+      responses:
+        "201": { description: 作ったステータス, content: { application/json: { schema: { $ref: "#/components/schemas/Status" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/statuses/order:
+    put:
+      tags: [ステータスとラベル]
+      summary: ステータスを並べ替える
+      description: 渡した順に左から並べる。渡さなかったステータスは、その後ろに今の順で並ぶ。
+      operationId: reorderStatuses
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statuses]
+              properties:
+                statuses: { type: array, items: { type: string }, description: ステータスの名前か id の配列 }
+            example: { statuses: [To Do, In Progress, Done] }
+      responses:
+        "200": { description: 並べ替えた後のステータス, content: { application/json: { schema: { $ref: "#/components/schemas/StatusList" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/statuses/{status}:
+    patch:
+      tags: [ステータスとラベル]
+      summary: ステータスを変える
+      description: 送った項目だけを変える。
+      operationId: updateStatus
+      parameters:
+        - $ref: "#/components/parameters/StatusRef"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, description: 20 文字以内 }
+                category: { $ref: "#/components/schemas/StatusCategory" }
+      responses:
+        "200": { description: 変えた後のステータス, content: { application/json: { schema: { $ref: "#/components/schemas/Status" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    delete:
+      tags: [ステータスとラベル]
+      summary: ステータスを削除する
+      description: |
+        Issue が残っているときは、`move_to` で移動先を指定する。指定しなければ 409 を返す。
+        移した Issue は、移動先の列の末尾に元の順で入り、`updated_at` が変わる。最後の 1 つは削除できない。
+      operationId: deleteStatus
+      parameters:
+        - $ref: "#/components/parameters/StatusRef"
+        - name: move_to
+          in: query
+          description: Issue の移動先のステータスの名前か id
+          schema: { type: string }
+      responses:
+        "204": { description: 削除した }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /api/labels:
     get:
       tags: [ステータスとラベル]
@@ -211,6 +634,60 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LabelList"
+    post:
+      tags: [ステータスとラベル]
+      summary: ラベルを作る
+      description: "`color` を省くと `gray` になる。"
+      operationId: createLabel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, description: 20 文字以内 }
+                color: { $ref: "#/components/schemas/PaletteColor" }
+            example: { name: 調べもの, color: cyan }
+      responses:
+        "201": { description: 作ったラベル, content: { application/json: { schema: { $ref: "#/components/schemas/Label" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/labels/{label}:
+    patch:
+      tags: [ステータスとラベル]
+      summary: ラベルを変える
+      description: 送った項目だけを変える。
+      operationId: updateLabel
+      parameters:
+        - $ref: "#/components/parameters/LabelRef"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, description: 20 文字以内 }
+                color: { $ref: "#/components/schemas/PaletteColor" }
+      responses:
+        "200": { description: 変えた後のラベル, content: { application/json: { schema: { $ref: "#/components/schemas/Label" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    delete:
+      tags: [ステータスとラベル]
+      summary: ラベルを削除する
+      description: 付いていた Issue からも外す（その Issue の `updated_at` は変わらない）。
+      operationId: deleteLabel
+      parameters:
+        - $ref: "#/components/parameters/LabelRef"
+      responses:
+        "204": { description: 削除した }
+        "404": { $ref: "#/components/responses/NotFound" }
 components:
   parameters:
     IncludeArchived:
@@ -224,9 +701,38 @@ components:
       required: true
       description: 課題キー（例：`WORK-12`）。大文字と小文字は区別しない。
       schema: { type: string }
+    ProjectKey:
+      name: key
+      in: path
+      required: true
+      description: プロジェクトのキー（例：`WORK`）。大文字と小文字は区別しない。
+      schema: { type: string }
+    StatusRef:
+      name: status
+      in: path
+      required: true
+      description: ステータスの名前か id。名前の大文字と小文字は区別しない。
+      schema: { type: string }
+    LabelRef:
+      name: label
+      in: path
+      required: true
+      description: ラベルの名前か id。名前の大文字と小文字は区別しない。
+      schema: { type: string }
+    ItemID:
+      name: id
+      in: path
+      required: true
+      description: リンク、チェックリストの項目、コメントの id
+      schema: { type: string, format: uuid }
+    ExpectedUpdatedAtQuery:
+      name: expected_updated_at
+      in: query
+      description: 読み込んだときの Issue の `updated_at`。その後に変更されていれば 409 を返す。
+      schema: { type: string, format: date-time }
   responses:
     BadRequest:
-      description: クエリの書き方が正しくない
+      description: クエリや本文の書き方が正しくない（例：必須の項目がない、JSON でない）
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -236,7 +742,12 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     Unprocessable:
-      description: 入力が規則に違反している（例：キーの形式が正しくない）
+      description: 入力が規則に違反している（例：タイトルが長すぎる）。`message` に従って直してから送り直す
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: 重複している、または今の状態とぶつかる（例：同じ名前がある、ほかの操作で変更されていた）
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -262,6 +773,23 @@ components:
     PaletteColor:
       type: string
       enum: [red, orange, yellow, green, cyan, blue, purple, gray]
+    ProjectIcon:
+      type: string
+      enum: [folder, briefcase, house, book, star, heart, cart, gameController, wrench, graduationCap, leaf, airplane]
+    PriorityInput:
+      type: [string, "null"]
+      enum: [low, medium, high, null]
+      description: 優先度。`null` は優先度なし。作成のときに省くと `medium` になる。
+    ExpectedUpdatedAt:
+      type: string
+      format: date-time
+      description: 読み込んだときの Issue の `updated_at`。その後に変更されていれば、何も変えずに 409 を返す。省くと確かめない。
+    LinkInput:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, format: uri, description: http か https の URL }
+        title: { type: string, description: 表示名（50 文字以内） }
     Link:
       type: object
       required: [id, url]
@@ -279,7 +807,7 @@ components:
         body: { type: string, description: 説明 }
         links: { type: array, items: { $ref: "#/components/schemas/Link" } }
         color: { $ref: "#/components/schemas/PaletteColor" }
-        icon: { type: string, description: アイコンの名前 }
+        icon: { $ref: "#/components/schemas/ProjectIcon" }
         is_archived: { type: boolean }
         issue_count: { type: integer, description: 所属する Issue の件数 }
         created_at: { type: string, format: date-time }

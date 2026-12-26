@@ -152,6 +152,38 @@ nonisolated struct IssueUseCases: Sendable {
 
     // MARK: - 項目の変更
 
+    /// 複数の項目をまとめて変更する。どれかが規則に違反していれば、どの項目も変更しない。
+    ///
+    /// `expectedUpdatedAt` を渡すと、保存されている更新日時とミリ秒の単位まで比べ、違えば変更しない。
+    ///
+    /// - Throws: Issue がない、ラベルがない、タイトルが規則に違反している、
+    ///   ほかの操作で変更されていたときは `DomainError`。
+    func update(_ issueID: Issue.ID, with changes: IssueChanges, expectedUpdatedAt: Date? = nil) async throws -> Issue {
+        if let labelIDs = changes.labelIDs {
+            let knownLabelIDs = Set(try await labels.fetchAll().map(\.id))
+            if let unknown = labelIDs.first(where: { !knownLabelIDs.contains($0) }) {
+                throw DomainError.labelNotFound(id: unknown)
+            }
+        }
+        return try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { issue in
+            if let title = changes.title {
+                try issue.retitle(to: title)
+            }
+            if let body = changes.body {
+                issue.updateBody(body)
+            }
+            if let dueDate = changes.dueDate {
+                issue.changeDueDate(to: dueDate)
+            }
+            if let priority = changes.priority {
+                issue.changePriority(to: priority)
+            }
+            if let labelIDs = changes.labelIDs {
+                issue.changeLabels(to: labelIDs)
+            }
+        }
+    }
+
     /// タイトルを変更する。
     func retitle(_ issueID: Issue.ID, to title: String) async throws -> Issue {
         try await modify(issueID) { try $0.retitle(to: title) }
@@ -181,22 +213,29 @@ nonisolated struct IssueUseCases: Sendable {
     /// リンクを末尾に追加する。
     ///
     /// - Throws: URL の形式が正しくない、表示名が長すぎる、同じ URL がすでにあるときは `DomainError`。
-    func addLink(to issueID: Issue.ID, url: String, title: String) async throws -> Issue {
+    func addLink(to issueID: Issue.ID, url: String, title: String, expectedUpdatedAt: Date? = nil) async throws -> Issue {
         let link = try ExternalLink(url: url, title: title)
-        return try await modify(issueID) { try $0.addLink(link) }
+        return try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { try $0.addLink(link) }
     }
 
     /// リンクを外す。
-    func removeLink(_ linkID: ExternalLink.ID, from issueID: Issue.ID) async throws -> Issue {
-        try await modify(issueID) { $0.removeLink(id: linkID) }
+    ///
+    /// - Throws: リンクがなければ `DomainError.linkNotFound`。
+    func removeLink(_ linkID: ExternalLink.ID, from issueID: Issue.ID, expectedUpdatedAt: Date? = nil) async throws -> Issue {
+        try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { issue in
+            guard issue.links.contains(where: { $0.id == linkID }) else {
+                throw DomainError.linkNotFound(id: linkID)
+            }
+            issue.removeLink(id: linkID)
+        }
     }
 
     /// チェックリストの末尾に項目を加える。
     ///
     /// - Throws: 文が空、または長すぎるときは `DomainError`。
-    func addChecklistItem(to issueID: Issue.ID, text: String) async throws -> Issue {
+    func addChecklistItem(to issueID: Issue.ID, text: String, expectedUpdatedAt: Date? = nil) async throws -> Issue {
         let item = try ChecklistItem(text: text)
-        return try await modify(issueID) { $0.addChecklistItem(item) }
+        return try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { $0.addChecklistItem(item) }
     }
 
     /// チェックリストの項目の完了の印を付け外しする。
@@ -204,9 +243,33 @@ nonisolated struct IssueUseCases: Sendable {
         try await modify(issueID) { $0.toggleChecklistItem(id: itemID) }
     }
 
+    /// チェックリストの項目の完了の印を、指定した状態にする。
+    ///
+    /// - Throws: 項目がなければ `DomainError.checklistItemNotFound`。
+    func setChecklistItem(
+        _ itemID: ChecklistItem.ID,
+        in issueID: Issue.ID,
+        isDone: Bool,
+        expectedUpdatedAt: Date? = nil
+    ) async throws -> Issue {
+        try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { issue in
+            guard issue.checklist.contains(where: { $0.id == itemID }) else {
+                throw DomainError.checklistItemNotFound(id: itemID)
+            }
+            issue.setChecklistItem(id: itemID, isDone: isDone)
+        }
+    }
+
     /// チェックリストの項目を削除する。
-    func removeChecklistItem(_ itemID: ChecklistItem.ID, from issueID: Issue.ID) async throws -> Issue {
-        try await modify(issueID) { $0.removeChecklistItem(id: itemID) }
+    ///
+    /// - Throws: 項目がなければ `DomainError.checklistItemNotFound`。
+    func removeChecklistItem(_ itemID: ChecklistItem.ID, from issueID: Issue.ID, expectedUpdatedAt: Date? = nil) async throws -> Issue {
+        try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { issue in
+            guard issue.checklist.contains(where: { $0.id == itemID }) else {
+                throw DomainError.checklistItemNotFound(id: itemID)
+            }
+            issue.removeChecklistItem(id: itemID)
+        }
     }
 
     // MARK: - 削除
@@ -256,11 +319,17 @@ nonisolated struct IssueUseCases: Sendable {
     /// 列内の順序を振り直した Issue をすべて返す。
     ///
     /// - Throws: Issue がなければ `DomainError.issueNotFound`、ステータスがなければ `DomainError.statusNotFound`。
-    func move(_ issueID: Issue.ID, toStatus statusID: Status.ID, before targetID: Issue.ID?) async throws -> [Issue] {
+    func move(
+        _ issueID: Issue.ID,
+        toStatus statusID: Status.ID,
+        before targetID: Issue.ID?,
+        expectedUpdatedAt: Date? = nil
+    ) async throws -> [Issue] {
+        var moving = try await find(issueID)
+        try Self.checkNotModified(moving, expectedUpdatedAt: expectedUpdatedAt)
         guard targetID != issueID else {
             return []
         }
-        var moving = try await find(issueID)
         guard try await statusList().status(id: statusID) != nil else {
             throw DomainError.statusNotFound(id: statusID)
         }
@@ -305,11 +374,30 @@ nonisolated struct IssueUseCases: Sendable {
     }
 
     /// Issue を読み込み、変更を加えて保存し、変更後の Issue を返す。
-    private func modify(_ issueID: Issue.ID, _ change: (inout Issue) throws -> Void) async throws -> Issue {
+    private func modify(
+        _ issueID: Issue.ID,
+        expectedUpdatedAt: Date? = nil,
+        _ change: (inout Issue) throws -> Void
+    ) async throws -> Issue {
         var issue = try await find(issueID)
+        try Self.checkNotModified(issue, expectedUpdatedAt: expectedUpdatedAt)
         try change(&issue)
         try await issues.save([issue])
         return issue
+    }
+
+    /// 呼び出し側が読み込んだ後に、Issue がほかの操作で変更されていないかを確かめる。
+    ///
+    /// API は日時をミリ秒の単位までしか返さないため、差が 1 ミリ秒未満なら同じ日時とみなす。
+    ///
+    /// - Throws: 変更されていれば `DomainError.issueModified`。
+    private static func checkNotModified(_ issue: Issue, expectedUpdatedAt: Date?) throws {
+        guard let expectedUpdatedAt else {
+            return
+        }
+        guard abs(expectedUpdatedAt.timeIntervalSince(issue.updatedAt)) < 0.001 else {
+            throw DomainError.issueModified(expected: expectedUpdatedAt, current: issue.updatedAt)
+        }
     }
 
     private func statusList() async throws -> StatusList {

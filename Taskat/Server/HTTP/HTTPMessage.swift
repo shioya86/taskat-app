@@ -39,7 +39,13 @@ nonisolated struct HTTPResponse: Sendable {
     static func json(_ status: Int, _ value: some Encodable) -> HTTPResponse {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        encoder.dateEncodingStrategy = .iso8601
+        // 日時はミリ秒まで書き出す。変更前の更新日時による確認で、同じ 1 秒の中の変更も見分けられるようにするため。
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            var container = encoder.singleValueContainer()
+            try container.encode(formatter.string(from: date))
+        }
         // 項目名はスネークケース（例：due_date）にする。curl やスクリプトで扱うときの慣例に合わせるため。
         encoder.keyEncodingStrategy = .convertToSnakeCase
         let body = (try? encoder.encode(value)) ?? Data("{}".utf8)

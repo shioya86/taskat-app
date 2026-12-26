@@ -42,6 +42,19 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// キーは英大文字で始まり、英大文字と数字だけからなる 2 文字以上 10 文字以下の文字列である。
     case invalidProjectKey(String)
 
+    /// 指定された id のリンクが Issue にない。
+    case linkNotFound(id: UUID)
+
+    /// 指定された id のチェックリストの項目が Issue にない。
+    case checklistItemNotFound(id: UUID)
+
+    /// 指定された id のコメントが Issue にない。
+    case commentNotFound(id: UUID)
+
+    /// 変更しようとした Issue が、読み込んだ後にほかの操作で変更されていた。
+    /// `expected` は呼び出し側が示した更新日時、`current` は保存されている更新日時。
+    case issueModified(expected: Date, current: Date)
+
     /// 指定されたキーのプロジェクトが見つからない。
     case projectKeyNotFound(String)
 

@@ -9,48 +9,110 @@ import Foundation
 
 /// 要求のメソッドとパスから、呼ぶユースケースを決める。
 ///
-/// URL とクエリを読み取ってユースケースを呼び、結果を JSON に変えるだけにする。業務の規則はユースケースに任せる。
-/// API を足したり変えたりしたときは、openapi.yaml も同じ PR で更新する。
+/// URL、クエリ、本文を読み取ってユースケースを呼び、結果を JSON に変えるだけにする。業務の規則はユースケースに任せる。
+/// API を足したり変えたりしたときは、`routes` と openapi.yaml を同じ PR で更新する。
 nonisolated struct APIRouter: Sendable {
     let useCases: UseCases
+
+    /// API でデータを変えたときに呼ぶ。画面のデータを読み込み直すために使う。
     let onDataChange: @Sendable () -> Void
+
+    /// パスの中の値（`{key}` など）。
+    typealias Parameters = [String: String]
+
+    /// 1 つの API。`pattern` の `{名前}` の部分は、パスの中の値として `Parameters` に入る。
+    struct Route: Sendable {
+        let method: String
+        let pattern: String
+        let handler: @Sendable (APIRouter, HTTPRequest, Parameters) async throws -> HTTPResponse
+
+        var segments: [String] {
+            pattern.split(separator: "/").map(String.init)
+        }
+    }
+
+    /// 公開する API の一覧。`GET /api` の案内にも使う。
+    static let routes: [Route] = [
+        Route(method: "GET", pattern: "/api") { router, _, _ in router.index() },
+        Route(method: "GET", pattern: "/api/health") { _, _, _ in .json(200, ["status": "ok"]) },
+        Route(method: "GET", pattern: "/api/openapi.yaml") { router, _, _ in router.openAPIDocument() },
+
+        Route(method: "GET", pattern: "/api/projects") { router, request, _ in try await router.listProjects(request) },
+        Route(method: "POST", pattern: "/api/projects") { router, request, _ in try await router.createProject(request) },
+        Route(method: "PUT", pattern: "/api/projects/order") { router, request, _ in try await router.reorderProjects(request) },
+        Route(method: "GET", pattern: "/api/projects/{key}") { router, _, parameters in try await router.getProject(parameters) },
+        Route(method: "PATCH", pattern: "/api/projects/{key}") { router, request, parameters in try await router.updateProject(request, parameters) },
+        Route(method: "DELETE", pattern: "/api/projects/{key}") { router, _, parameters in try await router.deleteProject(parameters) },
+        Route(method: "POST", pattern: "/api/projects/{key}/archive") { router, _, parameters in try await router.archiveProject(parameters, archived: true) },
+        Route(method: "POST", pattern: "/api/projects/{key}/unarchive") { router, _, parameters in try await router.archiveProject(parameters, archived: false) },
+
+        Route(method: "GET", pattern: "/api/issues") { router, request, _ in try await router.listIssues(request) },
+        Route(method: "POST", pattern: "/api/issues") { router, request, _ in try await router.createIssue(request) },
+        Route(method: "GET", pattern: "/api/issues/{key}") { router, _, parameters in try await router.getIssue(parameters) },
+        Route(method: "PATCH", pattern: "/api/issues/{key}") { router, request, parameters in try await router.updateIssue(request, parameters) },
+        Route(method: "DELETE", pattern: "/api/issues/{key}") { router, _, parameters in try await router.deleteIssue(parameters) },
+        Route(method: "POST", pattern: "/api/issues/{key}/move") { router, request, parameters in try await router.moveIssue(request, parameters) },
+        Route(method: "POST", pattern: "/api/issues/{key}/links") { router, request, parameters in try await router.addLink(request, parameters) },
+        Route(method: "DELETE", pattern: "/api/issues/{key}/links/{id}") { router, request, parameters in try await router.removeLink(request, parameters) },
+        Route(method: "POST", pattern: "/api/issues/{key}/checklist") { router, request, parameters in try await router.addChecklistItem(request, parameters) },
+        Route(method: "PATCH", pattern: "/api/issues/{key}/checklist/{id}") { router, request, parameters in try await router.updateChecklistItem(request, parameters) },
+        Route(method: "DELETE", pattern: "/api/issues/{key}/checklist/{id}") { router, request, parameters in try await router.removeChecklistItem(request, parameters) },
+        Route(method: "GET", pattern: "/api/issues/{key}/comments") { router, _, parameters in try await router.listComments(parameters) },
+        Route(method: "POST", pattern: "/api/issues/{key}/comments") { router, request, parameters in try await router.addComment(request, parameters) },
+        Route(method: "DELETE", pattern: "/api/issues/{key}/comments/{id}") { router, _, parameters in try await router.removeComment(parameters) },
+
+        Route(method: "GET", pattern: "/api/statuses") { router, _, _ in try await router.listStatuses() },
+        Route(method: "POST", pattern: "/api/statuses") { router, request, _ in try await router.createStatus(request) },
+        Route(method: "PUT", pattern: "/api/statuses/order") { router, request, _ in try await router.reorderStatuses(request) },
+        Route(method: "PATCH", pattern: "/api/statuses/{status}") { router, request, parameters in try await router.updateStatus(request, parameters) },
+        Route(method: "DELETE", pattern: "/api/statuses/{status}") { router, request, parameters in try await router.deleteStatus(request, parameters) },
+
+        Route(method: "GET", pattern: "/api/labels") { router, _, _ in try await router.listLabels() },
+        Route(method: "POST", pattern: "/api/labels") { router, request, _ in try await router.createLabel(request) },
+        Route(method: "PATCH", pattern: "/api/labels/{label}") { router, request, parameters in try await router.updateLabel(request, parameters) },
+        Route(method: "DELETE", pattern: "/api/labels/{label}") { router, _, parameters in try await router.deleteLabel(parameters) },
+    ]
 
     func route(_ request: HTTPRequest) async -> HTTPResponse {
         let segments = request.path.split(separator: "/").map(String.init)
-        guard segments.first == "api" else {
-            return notFound(request)
-        }
-        let rest = Array(segments.dropFirst())
-        do {
-            switch (request.method, rest.count) {
-            case ("GET", 0):
-                return index()
-            case ("GET", 1) where rest[0] == "health":
-                return .json(200, ["status": "ok"])
-            case ("GET", 1) where rest[0] == "openapi.yaml":
-                return openAPIDocument()
-            case ("GET", 1) where rest[0] == "projects":
-                return try await listProjects(request)
-            case ("GET", 2) where rest[0] == "projects":
-                return try await getProject(key: rest[1])
-            case ("GET", 1) where rest[0] == "statuses":
-                return .json(200, ListDTO(try await useCases.statuses.load().statuses.map(StatusDTO.init)))
-            case ("GET", 1) where rest[0] == "labels":
-                return .json(200, ListDTO(try await useCases.labels.list().map(LabelDTO.init)))
-            case ("GET", 1) where rest[0] == "issues":
-                return try await listIssues(request)
-            case ("GET", 2) where rest[0] == "issues":
-                return try await getIssue(key: rest[1])
-            case ("GET", 3) where rest[0] == "issues" && rest[2] == "comments":
-                return try await listComments(issueKey: rest[1])
-            default:
-                return notFound(request)
+        var pathMatched = false
+        for route in Self.routes {
+            guard let parameters = Self.match(route.segments, segments) else {
+                continue
             }
-        } catch let error as QueryError {
-            return .error(400, code: "invalid_query", message: error.message)
-        } catch {
-            return APIError.response(for: error)
+            pathMatched = true
+            guard route.method == request.method else {
+                continue
+            }
+            do {
+                return try await route.handler(self, request, parameters)
+            } catch let error as RequestError {
+                return .error(400, code: "invalid_request", message: error.message)
+            } catch {
+                return APIError.response(for: error)
+            }
         }
+        if pathMatched {
+            let allowed = Self.routes.filter { Self.match($0.segments, segments) != nil }.map(\.method)
+            return .error(405, code: "method_not_allowed", message: "\(request.path) で使えるメソッドは \(allowed.joined(separator: "、")) です。")
+        }
+        return .error(404, code: "not_found", message: "\(request.method) \(request.path) という API はありません。使える API は GET /api で確認できます。")
+    }
+
+    /// パスが型に合えば、パスの中の値を返す。合わなければ `nil` を返す。
+    private static func match(_ pattern: [String], _ segments: [String]) -> Parameters? {
+        guard pattern.count == segments.count else {
+            return nil
+        }
+        var parameters: Parameters = [:]
+        for (expected, actual) in zip(pattern, segments) {
+            if expected.hasPrefix("{") && expected.hasSuffix("}") {
+                parameters[String(expected.dropFirst().dropLast())] = actual
+            } else if expected != actual {
+                return nil
+            }
+        }
+        return parameters
     }
 
     // MARK: - 入口
@@ -67,17 +129,7 @@ nonisolated struct APIRouter: Sendable {
             name: "Taskat API",
             description: "Taskat（ローカルのカンバン形式のタスク管理）のデータを読み書きする API。詳しい使い方は openapi の定義を読むこと。",
             openapi: "\(APIServer.baseURL)/api/openapi.yaml",
-            endpoints: [
-                "GET /api/health",
-                "GET /api/openapi.yaml",
-                "GET /api/projects",
-                "GET /api/projects/{key}",
-                "GET /api/statuses",
-                "GET /api/labels",
-                "GET /api/issues",
-                "GET /api/issues/{key}",
-                "GET /api/issues/{key}/comments",
-            ]
+            endpoints: Self.routes.map { "\($0.method) \($0.pattern)" }
         ))
     }
 
@@ -96,84 +148,39 @@ nonisolated struct APIRouter: Sendable {
         ], body: data)
     }
 
-    // MARK: - プロジェクト
-
-    private func listProjects(_ request: HTTPRequest) async throws -> HTTPResponse {
-        let includeArchived = try boolQuery(request, "include_archived")
-        let projects = try await useCases.projects.list().filter { includeArchived || !$0.isArchived }
-        let counts = issueCounts(try await useCases.issues.list())
-        return .json(200, ListDTO(projects.map { ProjectDTO($0, issueCount: counts[$0.id] ?? 0) }))
-    }
-
-    private func getProject(key: String) async throws -> HTTPResponse {
-        let project = try await useCases.projects.find(key: key)
-        let counts = issueCounts(try await useCases.issues.list())
-        return .json(200, ProjectDTO(project, issueCount: counts[project.id] ?? 0))
-    }
-
-    private func issueCounts(_ issues: [Issue]) -> [Project.ID: Int] {
-        Dictionary(issues.map { ($0.projectID, 1) }, uniquingKeysWith: +)
-    }
-
-    // MARK: - Issue
-
-    private func listIssues(_ request: HTTPRequest) async throws -> HTTPResponse {
-        var query = IssueQuery()
-        query.projectKey = request.query["project"]
-        query.statusName = request.query["status"]
-        query.labelName = request.query["label"]
-        if let category = request.query["category"] {
-            guard let value = StatusCategory(rawValue: category) else {
-                throw QueryError(message: "category には todo、inProgress、done のどれかを指定してください。")
-            }
-            query.category = value
-        }
-        query.includeArchived = try boolQuery(request, "include_archived")
-
-        let issues = try await useCases.issues.list(matching: query)
-        let context = try await issueContext()
-        return .json(200, ListDTO(issues.map(context.dto(for:))))
-    }
-
-    private func getIssue(key: String) async throws -> HTTPResponse {
-        let issue = try await useCases.issues.find(key: key)
-        return .json(200, try await issueContext().dto(for: issue))
-    }
-
-    private func listComments(issueKey: String) async throws -> HTTPResponse {
-        let issue = try await useCases.issues.find(key: issueKey)
-        return .json(200, ListDTO(try await useCases.comments.list(of: issue.id).map(CommentDTO.init)))
-    }
-
-    private func issueContext() async throws -> IssueContext {
-        let comments = try await useCases.comments.list()
-        return IssueContext(
-            projects: Dictionary(uniqueKeysWithValues: try await useCases.projects.list().map { ($0.id, $0) }),
-            statusList: try await useCases.statuses.load(),
-            labels: Dictionary(uniqueKeysWithValues: try await useCases.labels.list().map { ($0.id, $0) }),
-            commentCounts: Dictionary(comments.map { ($0.issueID, 1) }, uniquingKeysWith: +)
-        )
-    }
-
     // MARK: - 補助
 
-    /// クエリの書き方の誤り。
-    private struct QueryError: Error {
-        let message: String
+    /// データを変えたことを知らせてから、応答を返す。
+    func changed(_ response: HTTPResponse) -> HTTPResponse {
+        onDataChange()
+        return response
     }
 
-    private func boolQuery(_ request: HTTPRequest, _ name: String) throws -> Bool {
+    func boolQuery(_ request: HTTPRequest, _ name: String) throws -> Bool {
         switch request.query[name]?.lowercased() {
         case nil, "false", "0":
             return false
         case "true", "1", "":
             return true
         default:
-            throw QueryError(message: "\(name) には true か false を指定してください。")
+            throw RequestError("\(name) には true か false を指定してください。")
         }
     }
 
-    private func notFound(_ request: HTTPRequest) -> HTTPResponse {
-        .error(404, code: "not_found", message: "\(request.method) \(request.path) という API はありません。使える API は GET /api で確認できます。")
+    /// パスの中の id を読み取る。
+    func uuid(_ parameters: Parameters, _ name: String) throws -> UUID {
+        guard let text = parameters[name], let id = UUID(uuidString: text) else {
+            throw RequestError("パスの \(name) には UUID を指定してください。")
+        }
+        return id
+    }
+
+    /// DELETE の要求で、変更前の更新日時をクエリから読み取る。DELETE には本文を付けないため。
+    func expectedUpdatedAt(fromQuery request: HTTPRequest) throws -> Date? {
+        guard let text = request.query["expected_updated_at"] else {
+            return nil
+        }
+        let body = try RequestBody(JSONSerialization.data(withJSONObject: ["expected_updated_at": text]))
+        return try body.dateTime("expected_updated_at")
     }
 }
