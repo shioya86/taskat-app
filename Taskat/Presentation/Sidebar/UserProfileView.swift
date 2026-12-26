@@ -17,6 +17,9 @@ import SwiftUI
 struct UserProfileView: View {
     private let profile = UserProfile.current
 
+    /// サーバーの状態。アプリの起動部分が環境に入れる。プレビューなどで入っていなければ、表示しない。
+    @Environment(APIServerStatus.self) private var serverStatus: APIServerStatus?
+
     var body: some View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
@@ -32,6 +35,10 @@ struct UserProfileView: View {
             .accessibilityElement(children: .combine)
 
             Spacer()
+
+            if let serverStatus {
+                ServerStatusIndicator(status: serverStatus)
+            }
 
             // 設定ウィンドウを開く。メニューの「Taskat ▸ 設定…」（⌘,）と同じウィンドウが開く。
             SettingsLink {

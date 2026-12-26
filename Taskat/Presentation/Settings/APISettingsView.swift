@@ -1,0 +1,90 @@
+//
+//  APISettingsView.swift
+//  Taskat
+//
+//  Created by shioya86 on 2026/12/27.
+//
+
+import AppKit
+import SwiftUI
+
+/// 設定ウィンドウの「API」タブ。AI や外部ツール向けのサーバーのアドレスと状態を表示する。
+struct APISettingsView: View {
+    let status: APIServerStatus
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("状態") {
+                    stateLabel
+                }
+                LabeledContent("アドレス") {
+                    HStack {
+                        Text(status.baseURL)
+                            .font(.body.monospaced())
+                            .textSelection(.enabled)
+                        Button {
+                            copy(status.baseURL)
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("アドレスをコピー")
+                    }
+                }
+            } header: {
+                Text("サーバー")
+            } footer: {
+                Text("アプリを起動している間、この Mac の中からだけ接続できます。ブラウザで開いた Web ページからの要求は受け付けません。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("動作の確認") {
+                HStack(alignment: .top) {
+                    Text(healthCommand)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                    Spacer()
+                    Button {
+                        copy(healthCommand)
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("コマンドをコピー")
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private var stateLabel: some View {
+        switch status.state {
+        case .starting:
+            Label("起動中", systemImage: "circle.dotted")
+                .foregroundStyle(.secondary)
+        case .running:
+            Label("動作中", systemImage: "circle.fill")
+                .foregroundStyle(.green)
+        case .failed(let message):
+            Label("起動できません：\(message)", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.red)
+        }
+    }
+
+    private var healthCommand: String {
+        "curl \(status.baseURL)/api/health"
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+#Preview {
+    APISettingsView(status: APIServerStatus(baseURL: "http://127.0.0.1:47600"))
+        .frame(width: 480, height: 360)
+}
