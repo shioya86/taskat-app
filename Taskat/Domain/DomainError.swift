@@ -65,4 +65,28 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
 
     /// 指定された id のラベルが見つからない。
     case labelNotFound(id: UUID)
+
+    /// 指定された id の Issue が見つからない。
+    case issueNotFound(id: UUID)
+
+    /// リンクの URL の形式が正しくない。URL は `http` か `https` で始まる。
+    case invalidLinkURL(String)
+
+    /// リンクの表示名が長すぎる。
+    case linkTitleTooLong(length: Int, limit: Int)
+
+    /// 同じ URL のリンクが、その Issue にすでにある。
+    case duplicateLink(URL)
+
+    /// チェックリストの項目の文が空（前後の空白を除いて 0 文字）だった。
+    case emptyChecklistItem
+
+    /// チェックリストの項目の文が長すぎる。
+    case checklistItemTooLong(length: Int, limit: Int)
+
+    /// コメントの本文が空（前後の空白と改行を除いて 0 文字）だった。
+    case emptyCommentBody
+
+    /// コメントの本文が長すぎる。
+    case commentBodyTooLong(length: Int, limit: Int)
 }

@@ -49,6 +49,22 @@ extension DomainError {
             "「\(name)」という名前のラベルはすでにあります。別の名前にしてください。"
         case .labelNotFound:
             "ラベルが見つかりません。"
+        case .issueNotFound:
+            "Issue が見つかりません。"
+        case .invalidLinkURL:
+            "URL は http:// か https:// で始まる形で入力してください（例：https://example.com/）。"
+        case .linkTitleTooLong(let length, let limit):
+            "リンクの表示名が長すぎます（\(length) / \(limit) 文字）。"
+        case .duplicateLink:
+            "同じ URL のリンクがすでにあります。"
+        case .emptyChecklistItem:
+            "チェックリストの項目を入力してください。"
+        case .checklistItemTooLong(let length, let limit):
+            "チェックリストの項目が長すぎます（\(length) / \(limit) 文字）。項目を分けてください。"
+        case .emptyCommentBody:
+            "コメントを入力してください。"
+        case .commentBodyTooLong(let length, let limit):
+            "コメントが長すぎます（\(length) / \(limit) 文字）。"
         }
     }
 }

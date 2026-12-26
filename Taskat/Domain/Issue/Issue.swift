@@ -49,14 +49,21 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// ラベルが存在するかは、ラベルを付ける側（ユースケース）が確認する。
     private(set) var labelIDs: Set<UUID>
 
+    /// 関連リンク。追加した順に並べる。同じ URL は 1 回だけ持てる。
+    private(set) var links: [IssueLink]
+
+    /// チェックリスト。追加した順に並べる。
+    private(set) var checklist: [ChecklistItem]
+
     /// 作成日時。
     let createdAt: Date
 
-    /// 最終更新日時。タイトル、説明、ステータス、期限、優先度、ラベルを変更すると更新される。
+    /// 最終更新日時。タイトル、説明、ステータス、期限、優先度、ラベル、リンク、チェックリストを変更すると更新される。
     private(set) var updatedAt: Date
 
     /// - Throws: タイトルが空なら `DomainError.emptyIssueTitle`。
     ///   50 文字を超えていれば `DomainError.issueTitleTooLong`。
+    ///   同じ URL のリンクが含まれていれば `DomainError.duplicateLink`。
     init(
         id: UUID = UUID(),
         projectID: UUID,
@@ -68,6 +75,8 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         priority: IssuePriority? = .default,
         position: Int = 0,
         labelIDs: Set<UUID> = [],
+        links: [IssueLink] = [],
+        checklist: [ChecklistItem] = [],
         createdAt: Date = .now,
         updatedAt: Date? = nil
     ) throws {
@@ -81,8 +90,13 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.priority = priority
         self.position = position
         self.labelIDs = labelIDs
+        self.links = []
+        self.checklist = checklist
         self.createdAt = createdAt
         self.updatedAt = updatedAt ?? createdAt
+        for link in links {
+            try appendLink(link)
+        }
     }
 
     /// タイトルを変更する。
@@ -130,6 +144,47 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         updatedAt = .now
     }
 
+    /// リンクを末尾に追加する。
+    ///
+    /// - Throws: 同じ URL のリンクがすでにあれば `DomainError.duplicateLink`。
+    mutating func addLink(_ link: IssueLink) throws {
+        try appendLink(link)
+        updatedAt = .now
+    }
+
+    /// 指定された id のリンクを外す。見つからなければ何もしない。
+    mutating func removeLink(id: IssueLink.ID) {
+        guard let index = links.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        links.remove(at: index)
+        updatedAt = .now
+    }
+
+    /// チェックリストの末尾に項目を加える。
+    mutating func addChecklistItem(_ item: ChecklistItem) {
+        checklist.append(item)
+        updatedAt = .now
+    }
+
+    /// チェックリストの項目の完了の印を付け外しする。見つからなければ何もしない。
+    mutating func toggleChecklistItem(id: ChecklistItem.ID) {
+        guard let index = checklist.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        checklist[index].isDone.toggle()
+        updatedAt = .now
+    }
+
+    /// チェックリストの項目を削除する。見つからなければ何もしない。
+    mutating func removeChecklistItem(id: ChecklistItem.ID) {
+        guard let index = checklist.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        checklist.remove(at: index)
+        updatedAt = .now
+    }
+
     /// 列内の順序を変更する。並べ替えは内容の変更ではないため、更新日時は変えない。
     mutating func updatePosition(_ newPosition: Int) {
         position = newPosition
@@ -144,6 +199,14 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
             return false
         }
         return dueDate < Self.startOfDay(now)
+    }
+
+    /// 重複を確かめてからリンクを末尾に加える。更新日時は変えない。
+    private mutating func appendLink(_ link: IssueLink) throws {
+        guard !links.contains(where: { $0.url == link.url }) else {
+            throw DomainError.duplicateLink(link.url)
+        }
+        links.append(link)
     }
 
     private static func startOfDay(_ date: Date) -> Date {

@@ -33,11 +33,11 @@ struct ContentView: View {
                         Divider()
                         IssueDetailView(
                             issue: issue,
-                            status: viewModel.status(of: issue),
-                            labels: viewModel.labels(of: issue),
-                            isOverdue: viewModel.isOverdue(issue),
+                            viewModel: viewModel,
                             onClose: { viewModel.isDetailPresented = false }
                         )
+                        // 選ぶ Issue が変わったら作り直し、入力途中の文字が次の Issue に残らないようにする。
+                        .id(issue.id)
                         .frame(width: 320)
                         .transition(.move(edge: .trailing))
                     }

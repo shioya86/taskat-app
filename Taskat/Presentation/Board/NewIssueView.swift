@@ -21,6 +21,8 @@ struct NewIssueView: View {
     @State private var dueDate = Date.now
     @State private var selectedLabelIDs: Set<IssueLabel.ID> = []
     @State private var priority: IssuePriority? = .default
+    @State private var links: [IssueLink] = []
+    @State private var checklist: [ChecklistItem] = []
     @State private var errorMessage: String?
 
     /// タイトルの文字数。Domain と同じく、前後の空白を除いて数える。
@@ -87,6 +89,27 @@ struct NewIssueView: View {
                 labelPicker
             }
 
+            Section("チェックリスト") {
+                ChecklistEditor(
+                    items: checklist,
+                    onAdd: { text in checklist.append(try ChecklistItem(text: text)) },
+                    onToggle: { id in
+                        if let index = checklist.firstIndex(where: { $0.id == id }) {
+                            checklist[index].isDone.toggle()
+                        }
+                    },
+                    onRemove: { id in checklist.removeAll { $0.id == id } }
+                )
+            }
+
+            Section("リンク") {
+                LinkListEditor(
+                    links: links,
+                    onAdd: addLink,
+                    onRemove: { id in links.removeAll { $0.id == id } }
+                )
+            }
+
             Section {
                 Toggle("期限を設定", isOn: $hasDueDate)
                 if hasDueDate {
@@ -100,7 +123,8 @@ struct NewIssueView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
+        // 欄が多く縦に長くなるため、高さを決めて、収まらない分はスクロールで見せる。
+        .frame(width: 480, height: 600)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("キャンセル") {
@@ -156,6 +180,15 @@ struct NewIssueView: View {
         }
     }
 
+    /// 作成前のリンクの一覧に加える。規則は Issue に保存するときと同じものを、ここで先に確かめる。
+    private func addLink(url: String, title: String) throws {
+        let link = try IssueLink(url: url, title: title)
+        guard !links.contains(where: { $0.url == link.url }) else {
+            throw DomainError.duplicateLink(link.url)
+        }
+        links.append(link)
+    }
+
     private func create() {
         guard let projectID else {
             return
@@ -167,7 +200,9 @@ struct NewIssueView: View {
                 body: bodyText,
                 dueDate: hasDueDate ? dueDate : nil,
                 priority: priority,
-                labelIDs: selectedLabelIDs
+                labelIDs: selectedLabelIDs,
+                links: links,
+                checklist: checklist
             )
             dismiss()
         } catch let error as DomainError {

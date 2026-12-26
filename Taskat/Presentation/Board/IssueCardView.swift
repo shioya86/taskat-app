@@ -14,6 +14,9 @@ struct IssueCardView: View {
     /// 付いているラベル。名前順に並べたものを渡す。
     var labels: [IssueLabel] = []
 
+    /// コメントの件数。0 なら表示しない。
+    var commentCount = 0
+
     /// 選択中なら枠をアクセントカラーで強調する。
     var isSelected = false
 
@@ -42,11 +45,26 @@ struct IssueCardView: View {
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let dueDate = issue.dueDate {
-                Label(dueDate.dueDateText, systemImage: "calendar")
-                    .font(.caption)
-                    .foregroundStyle(isOverdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-                    .help(isOverdue ? "期限切れ" : "期限")
+            if issue.dueDate != nil || !issue.checklist.isEmpty || commentCount > 0 {
+                HStack(spacing: 10) {
+                    if let dueDate = issue.dueDate {
+                        Label(dueDate.dueDateText, systemImage: "calendar")
+                            .foregroundStyle(isOverdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                            .help(isOverdue ? "期限切れ" : "期限")
+                    }
+                    if !issue.checklist.isEmpty {
+                        let doneCount = issue.checklist.filter(\.isDone).count
+                        Label("\(doneCount)/\(issue.checklist.count)", systemImage: "checklist")
+                            .foregroundStyle(.secondary)
+                            .help("チェックリスト（\(doneCount) / \(issue.checklist.count) 完了）")
+                    }
+                    if commentCount > 0 {
+                        Label("\(commentCount)", systemImage: "text.bubble")
+                            .foregroundStyle(.secondary)
+                            .help("コメント \(commentCount) 件")
+                    }
+                }
+                .font(.caption)
             }
         }
         .padding(10)

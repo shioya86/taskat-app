@@ -22,6 +22,9 @@ final class BoardViewModel {
     /// ラベルの一覧。名前順に並べて持つ。
     private(set) var labels: [IssueLabel]
 
+    /// すべての Issue のコメント。Issue の中ではなく、ここにまとめて持つ。
+    private(set) var comments: [IssueComment]
+
     /// サイドバーで選択中の項目。切り替えると、Issue の選択は解除する。
     var selectedItem: SidebarItem? {
         didSet {
@@ -51,11 +54,18 @@ final class BoardViewModel {
     /// 本来はリポジトリ（Data 層）が持つカウンター。リポジトリができるまでの代わり。
     private var lastIssueNumbers: [Project.ID: Int]
 
-    init(projects: [Project], statusList: StatusList, issues: [Issue], labels: [IssueLabel] = []) {
+    init(
+        projects: [Project],
+        statusList: StatusList,
+        issues: [Issue],
+        labels: [IssueLabel] = [],
+        comments: [IssueComment] = []
+    ) {
         self.projects = projects
         self.statusList = statusList
         self.issues = issues
         self.labels = labels.sorted(by: Self.labelOrder)
+        self.comments = comments
         self.lastIssueNumbers = Dictionary(
             issues.map { ($0.projectID, $0.key.number) },
             uniquingKeysWith: max
@@ -175,7 +185,9 @@ final class BoardViewModel {
         body: String,
         dueDate: Date?,
         priority: IssuePriority? = .default,
-        labelIDs: Set<IssueLabel.ID> = []
+        labelIDs: Set<IssueLabel.ID> = [],
+        links: [IssueLink] = [],
+        checklist: [ChecklistItem] = []
     ) throws {
         guard let project = projects.first(where: { $0.id == projectID }) else {
             throw DomainError.projectNotFound(id: projectID)
@@ -196,7 +208,9 @@ final class BoardViewModel {
             dueDate: dueDate,
             priority: priority,
             position: cellIssues(projectID: projectID, statusID: statusID).count,
-            labelIDs: labelIDs
+            labelIDs: labelIDs,
+            links: links,
+            checklist: checklist
         )
         issues.append(issue)
         lastIssueNumbers[projectID] = number
@@ -321,6 +335,76 @@ final class BoardViewModel {
         }
     }
 
+    // MARK: - リンク
+
+    /// Issue にリンクを追加する。
+    ///
+    /// - Throws: URL の形式が正しくない、表示名が長すぎる、同じ URL がすでにあるときは `DomainError`。
+    func addLink(to issueID: Issue.ID, url: String, title: String) throws {
+        let link = try IssueLink(url: url, title: title)
+        guard let index = issues.firstIndex(where: { $0.id == issueID }) else {
+            throw DomainError.issueNotFound(id: issueID)
+        }
+        try issues[index].addLink(link)
+    }
+
+    /// Issue からリンクを外す。
+    func removeLink(_ linkID: IssueLink.ID, from issueID: Issue.ID) {
+        updateIssue(id: issueID) { $0.removeLink(id: linkID) }
+    }
+
+    // MARK: - チェックリスト
+
+    /// Issue のチェックリストに項目を加える。
+    ///
+    /// - Throws: 文が空、または長すぎるときは `DomainError`。
+    func addChecklistItem(to issueID: Issue.ID, text: String) throws {
+        let item = try ChecklistItem(text: text)
+        guard issues.contains(where: { $0.id == issueID }) else {
+            throw DomainError.issueNotFound(id: issueID)
+        }
+        updateIssue(id: issueID) { $0.addChecklistItem(item) }
+    }
+
+    /// チェックリストの項目の完了の印を付け外しする。
+    func toggleChecklistItem(_ itemID: ChecklistItem.ID, in issueID: Issue.ID) {
+        updateIssue(id: issueID) { $0.toggleChecklistItem(id: itemID) }
+    }
+
+    /// チェックリストの項目を削除する。
+    func removeChecklistItem(_ itemID: ChecklistItem.ID, from issueID: Issue.ID) {
+        updateIssue(id: issueID) { $0.removeChecklistItem(id: itemID) }
+    }
+
+    // MARK: - コメント
+
+    /// Issue のコメント。古い順に並べる。
+    func comments(of issue: Issue) -> [IssueComment] {
+        comments
+            .filter { $0.issueID == issue.id }
+            .sorted { $0.createdAt < $1.createdAt }
+    }
+
+    /// Issue のコメントの件数。
+    func commentCount(of issue: Issue) -> Int {
+        comments.count { $0.issueID == issue.id }
+    }
+
+    /// Issue にコメントを付ける。コメントは Issue の内容の変更ではないため、Issue の更新日時は変えない。
+    ///
+    /// - Throws: 本文が空、または長すぎるときは `DomainError`。
+    func addComment(to issueID: Issue.ID, body: String) throws {
+        guard issues.contains(where: { $0.id == issueID }) else {
+            throw DomainError.issueNotFound(id: issueID)
+        }
+        comments.append(try IssueComment(issueID: issueID, body: body))
+    }
+
+    /// コメントを削除する。
+    func removeComment(_ commentID: IssueComment.ID) {
+        comments.removeAll { $0.id == commentID }
+    }
+
     private func updateIssue(id: Issue.ID, _ update: (inout Issue) -> Void) {
         guard let index = issues.firstIndex(where: { $0.id == id }) else {
             return
@@ -417,6 +501,27 @@ extension BoardViewModel {
             "確定申告の書類をそろえる": .high,
             "エアコンのフィルターを掃除する": .low,
         ]
+        // 仮データの Issue に付けるリンク。タイトルで指定する。
+        let linksByTitle: [String: [IssueLink]] = [
+            "提案資料を作る": [
+                try! IssueLink(url: "https://example.com/proposal/draft", title: "提案資料の下書き"),
+                try! IssueLink(url: "https://example.com/meeting/notes"),
+            ],
+        ]
+        // 仮データの Issue のチェックリスト。タイトルで指定する。
+        let checklistByTitle: [String: [ChecklistItem]] = [
+            "提案資料を作る": [
+                try! ChecklistItem(text: "現状の課題をまとめる", isDone: true),
+                try! ChecklistItem(text: "改善案と効果を書く", isDone: true),
+                try! ChecklistItem(text: "スケジュールを引く"),
+                try! ChecklistItem(text: "上長にレビューを依頼する"),
+            ],
+            "確定申告の書類をそろえる": [
+                try! ChecklistItem(text: "源泉徴収票", isDone: true),
+                try! ChecklistItem(text: "医療費の領収書"),
+                try! ChecklistItem(text: "ふるさと納税の受領証明書"),
+            ],
+        ]
         let noPriorityTitles: Set<String> = ["読みかけの本を読み終える", "写真を整理してアルバムを作る"]
 
         // 仮データの Issue に付けるラベル。タイトルで指定する。
@@ -448,10 +553,34 @@ extension BoardViewModel {
                     dueDate: issue.dueInDays.map { Calendar.current.date(byAdding: .day, value: $0, to: .now)! },
                     priority: noPriorityTitles.contains(issue.title) ? nil : priorityByTitle[issue.title] ?? .default,
                     position: position,
-                    labelIDs: labelsByTitle[issue.title] ?? []
+                    labelIDs: labelsByTitle[issue.title] ?? [],
+                    links: linksByTitle[issue.title] ?? [],
+                    checklist: checklistByTitle[issue.title] ?? []
                 ))
             }
         }
-        return BoardViewModel(projects: projects, statusList: statusList, issues: issues, labels: labels)
+        // 仮データのコメント。「提案資料を作る」に、人間と AI のやり取りの例を付ける。
+        var comments: [IssueComment] = []
+        if let proposal = issues.first(where: { $0.title == "提案資料を作る" }) {
+            comments = [
+                try! IssueComment(
+                    issueID: proposal.id,
+                    body: "現状の課題を 3 点にまとめました。改善案は来週の定例で相談したいです。",
+                    createdAt: Calendar.current.date(byAdding: .day, value: -2, to: .now)!
+                ),
+                try! IssueComment(
+                    issueID: proposal.id,
+                    body: "改善案の効果を試算し、資料の下書きに追記しました。\n前提にした数字は表の注記に書いています。",
+                    createdAt: Calendar.current.date(byAdding: .hour, value: -3, to: .now)!
+                ),
+            ]
+        }
+        return BoardViewModel(
+            projects: projects,
+            statusList: statusList,
+            issues: issues,
+            labels: labels,
+            comments: comments
+        )
     }
 }
