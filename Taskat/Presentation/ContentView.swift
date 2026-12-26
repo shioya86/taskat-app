@@ -80,6 +80,15 @@ struct ContentView: View {
         .onChange(of: appearanceMode, initial: true) { _, mode in
             NSApp.appearance = mode.nsAppearance
         }
+        // 起動時に、保存されているデータを読み込む。
+        .task {
+            await viewModel.load()
+        }
+        .alert("操作を完了できませんでした", isPresented: isShowingError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
         .sheet(isPresented: $viewModel.isAddingIssue) {
             NewIssueView(viewModel: viewModel)
         }
@@ -105,6 +114,18 @@ struct ContentView: View {
 }
 
 extension ContentView {
+    /// 失敗を知らせるダイアログを表示しているか。閉じたら、メッセージを消す。
+    private var isShowingError: Binding<Bool> {
+        Binding(
+            get: { viewModel.errorMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    viewModel.errorMessage = nil
+                }
+            }
+        )
+    }
+
     /// プロジェクトの削除の確認を表示しているか。閉じたら、削除の対象を外す。
     private var isConfirmingDeletion: Binding<Bool> {
         Binding(

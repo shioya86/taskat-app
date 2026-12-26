@@ -189,7 +189,7 @@ struct IssueDetailView: View {
         Section("チェックリスト") {
             ChecklistEditor(
                 items: issue.checklist,
-                onAdd: { text in try viewModel.addChecklistItem(to: issue.id, text: text) },
+                onAdd: { text in try await viewModel.addChecklistItem(to: issue.id, text: text) },
                 onToggle: { viewModel.toggleChecklistItem($0, in: issue.id) },
                 onRemove: { viewModel.removeChecklistItem($0, from: issue.id) }
             )
@@ -200,7 +200,7 @@ struct IssueDetailView: View {
         Section("リンク") {
             LinkListEditor(
                 links: issue.links,
-                onAdd: { url, title in try viewModel.addLink(to: issue.id, url: url, title: title) },
+                onAdd: { url, title in try await viewModel.addLink(to: issue.id, url: url, title: title) },
                 onRemove: { viewModel.removeLink($0, from: issue.id) }
             )
         }
@@ -211,7 +211,7 @@ struct IssueDetailView: View {
         Section("コメント") {
             CommentSection(
                 comments: viewModel.comments(of: issue),
-                onAdd: { body in try viewModel.addComment(to: issue.id, body: body) },
+                onAdd: { body in try await viewModel.addComment(to: issue.id, body: body) },
                 onRemove: { viewModel.removeComment($0) }
             )
         }
@@ -221,13 +221,15 @@ struct IssueDetailView: View {
 
     /// 入力中のタイトルを反映する。規則に違反していれば反映せず、理由を表示する。
     private func commitTitle() {
-        do {
-            try viewModel.retitleIssue(issue.id, to: titleDraft)
-            titleError = nil
-        } catch let error as DomainError {
-            titleError = error.message
-        } catch {
-            titleError = error.localizedDescription
+        Task {
+            do {
+                try await viewModel.retitleIssue(issue.id, to: titleDraft)
+                titleError = nil
+            } catch let error as DomainError {
+                titleError = error.message
+            } catch {
+                titleError = error.localizedDescription
+            }
         }
     }
 

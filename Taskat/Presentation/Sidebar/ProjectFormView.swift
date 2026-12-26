@@ -135,17 +135,19 @@ struct ProjectFormView: View {
     }
 
     private func save() {
-        do {
-            if let project {
-                try viewModel.updateProject(project.id, name: name, body: bodyText, links: links, color: color, icon: icon)
-            } else {
-                try viewModel.addProject(name: name, key: key, body: bodyText, links: links, color: color, icon: icon)
+        Task {
+            do {
+                if let project {
+                    try await viewModel.updateProject(project.id, name: name, body: bodyText, links: links, color: color, icon: icon)
+                } else {
+                    try await viewModel.addProject(name: name, key: key, body: bodyText, links: links, color: color, icon: icon)
+                }
+                dismiss()
+            } catch let error as DomainError {
+                errorMessage = error.message
+            } catch {
+                errorMessage = error.localizedDescription
             }
-            dismiss()
-        } catch let error as DomainError {
-            errorMessage = error.message
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 }

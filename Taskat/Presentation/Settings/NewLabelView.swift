@@ -79,13 +79,15 @@ struct NewLabelView: View {
     }
 
     private func create() {
-        do {
-            try viewModel.addLabel(name: name, color: color)
-            dismiss()
-        } catch let error as DomainError {
-            errorMessage = error.message
-        } catch {
-            errorMessage = error.localizedDescription
+        Task {
+            do {
+                try await viewModel.addLabel(name: name, color: color)
+                dismiss()
+            } catch let error as DomainError {
+                errorMessage = error.message
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 }

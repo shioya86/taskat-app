@@ -9,7 +9,20 @@ import SwiftUI
 
 @main
 struct TaskatApp: App {
-    @State private var viewModel = BoardViewModel.sample()
+    @State private var viewModel = Self.makeViewModel()
+
+    /// データを SwiftData に保存する ViewModel を組み立てる（コンポジションルート）。
+    ///
+    /// 保存先を開けなかったときは、メモリ上のリポジトリで起動し、変更が残らないことを知らせる。
+    private static func makeViewModel() -> BoardViewModel {
+        do {
+            return BoardViewModel(useCases: try .persistent())
+        } catch {
+            let viewModel = BoardViewModel(useCases: .inMemory())
+            viewModel.errorMessage = "データの保存先を開けませんでした。この状態で行った変更は、アプリを終了すると消えます。（\(error.localizedDescription)）"
+            return viewModel
+        }
+    }
 
     var body: some Scene {
         // ウィンドウは 1 つだけにする。⌘N を「新規ウィンドウ」ではなく「新規 Issue」に使うため。

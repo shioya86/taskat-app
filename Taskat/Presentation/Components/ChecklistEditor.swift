@@ -14,7 +14,7 @@ struct ChecklistEditor: View {
     let items: [ChecklistItem]
 
     /// 「追加」が押されたときに呼ばれる。規則に違反していれば `DomainError` を投げる。
-    let onAdd: (_ text: String) throws -> Void
+    let onAdd: (_ text: String) async throws -> Void
 
     /// 完了の印が押されたときに呼ばれる。
     let onToggle: (ChecklistItem.ID) -> Void
@@ -78,14 +78,16 @@ struct ChecklistEditor: View {
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
             return
         }
-        do {
-            try onAdd(text)
-            text = ""
-            errorMessage = nil
-        } catch let error as DomainError {
-            errorMessage = error.message
-        } catch {
-            errorMessage = error.localizedDescription
+        Task {
+            do {
+                try await onAdd(text)
+                text = ""
+                errorMessage = nil
+            } catch let error as DomainError {
+                errorMessage = error.message
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 }

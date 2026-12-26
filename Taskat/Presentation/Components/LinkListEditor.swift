@@ -14,7 +14,7 @@ struct LinkListEditor: View {
     let links: [ExternalLink]
 
     /// 「追加」が押されたときに呼ばれる。規則に違反していれば `DomainError` を投げる。
-    let onAdd: (_ url: String, _ title: String) throws -> Void
+    let onAdd: (_ url: String, _ title: String) async throws -> Void
 
     /// 削除のボタンが押されたときに呼ばれる。
     let onRemove: (ExternalLink.ID) -> Void
@@ -68,15 +68,17 @@ struct LinkListEditor: View {
         guard !url.trimmingCharacters(in: .whitespaces).isEmpty else {
             return
         }
-        do {
-            try onAdd(url, title)
-            url = ""
-            title = ""
-            errorMessage = nil
-        } catch let error as DomainError {
-            errorMessage = error.message
-        } catch {
-            errorMessage = error.localizedDescription
+        Task {
+            do {
+                try await onAdd(url, title)
+                url = ""
+                title = ""
+                errorMessage = nil
+            } catch let error as DomainError {
+                errorMessage = error.message
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 }

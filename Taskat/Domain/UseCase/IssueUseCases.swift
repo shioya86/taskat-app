@@ -1,0 +1,229 @@
+//
+//  IssueUseCases.swift
+//  Taskat
+//
+//  Created by shioya86 on 2026/12/27.
+//
+
+import Foundation
+
+/// Issue に対する操作。画面と、今後作る REST と MCP の入口から呼ぶ。
+///
+/// 複数のデータにまたがる規則を守る。
+/// - 番号の採番（リポジトリに振らせる）
+/// - アーカイブしたプロジェクトへの追加の拒否
+/// - 付けるラベル、移動先のステータスが存在するかの確認
+/// - 列内の順序の振り直し
+///
+/// 変更した Issue を返す。呼び出す側は、手元に持っている Issue をこれで置き換える。
+nonisolated struct IssueUseCases: Sendable {
+    let issues: any IssueRepository
+    let projects: any ProjectRepository
+    let statuses: any StatusRepository
+    let labels: any LabelRepository
+
+    /// すべての Issue を返す。並び順は決めない。
+    func list() async throws -> [Issue] {
+        try await issues.fetchAll()
+    }
+
+    /// Issue を作る。一番左のステータスの列の、同じプロジェクトの Issue の末尾に入る。
+    ///
+    /// - Throws: プロジェクトがない、アーカイブ済み、ラベルがない、タイトルが規則に違反している、
+    ///   同じ URL のリンクがあるときは `DomainError`。
+    func create(
+        projectID: Project.ID,
+        title: String,
+        body: String = "",
+        dueDate: Date? = nil,
+        priority: IssuePriority? = .default,
+        labelIDs: Set<IssueLabel.ID> = [],
+        links: [ExternalLink] = [],
+        checklist: [ChecklistItem] = []
+    ) async throws -> Issue {
+        guard let project = try await projects.fetchAll().first(where: { $0.id == projectID }) else {
+            throw DomainError.projectNotFound(id: projectID)
+        }
+        guard !project.isArchived else {
+            throw DomainError.projectArchived(name: project.name)
+        }
+        let knownLabelIDs = Set(try await labels.fetchAll().map(\.id))
+        if let unknown = labelIDs.first(where: { !knownLabelIDs.contains($0) }) {
+            throw DomainError.labelNotFound(id: unknown)
+        }
+        let statusID = try await statusList().first.id
+        let position = try await issues.fetchAll(projectID: projectID).count { $0.statusID == statusID }
+
+        // タイトルなどの規則を先に確かめてから番号を振る。規則に違反した入力で番号を使い切らないようにするため。
+        let draft = try Issue(
+            projectID: projectID,
+            key: IssueKey(projectKey: project.key, number: 1),
+            title: title,
+            body: body,
+            statusID: statusID,
+            links: links
+        )
+        let number = try await projects.nextIssueNumber(for: projectID)
+        let issue = try Issue(
+            id: draft.id,
+            projectID: projectID,
+            key: IssueKey(projectKey: project.key, number: number),
+            title: title,
+            body: body,
+            statusID: statusID,
+            dueDate: dueDate,
+            priority: priority,
+            position: position,
+            labelIDs: labelIDs,
+            links: links,
+            checklist: checklist
+        )
+        try await issues.save([issue])
+        return issue
+    }
+
+    // MARK: - 項目の変更
+
+    /// タイトルを変更する。
+    func retitle(_ issueID: Issue.ID, to title: String) async throws -> Issue {
+        try await modify(issueID) { try $0.retitle(to: title) }
+    }
+
+    /// 説明を変更する。
+    func updateBody(_ issueID: Issue.ID, to body: String) async throws -> Issue {
+        try await modify(issueID) { $0.updateBody(body) }
+    }
+
+    /// 期限を変更する。`nil` を渡すと期限を外す。
+    func changeDueDate(_ issueID: Issue.ID, to dueDate: Date?) async throws -> Issue {
+        try await modify(issueID) { $0.changeDueDate(to: dueDate) }
+    }
+
+    /// 優先度を変更する。`nil` を渡すと優先度なしにする。
+    func changePriority(_ issueID: Issue.ID, to priority: IssuePriority?) async throws -> Issue {
+        try await modify(issueID) { $0.changePriority(to: priority) }
+    }
+
+    /// 付けるラベルを変更する。存在しないラベルの id は無視する。
+    func changeLabels(_ issueID: Issue.ID, to labelIDs: Set<IssueLabel.ID>) async throws -> Issue {
+        let knownLabelIDs = Set(try await labels.fetchAll().map(\.id))
+        return try await modify(issueID) { $0.changeLabels(to: labelIDs.intersection(knownLabelIDs)) }
+    }
+
+    /// リンクを末尾に追加する。
+    ///
+    /// - Throws: URL の形式が正しくない、表示名が長すぎる、同じ URL がすでにあるときは `DomainError`。
+    func addLink(to issueID: Issue.ID, url: String, title: String) async throws -> Issue {
+        let link = try ExternalLink(url: url, title: title)
+        return try await modify(issueID) { try $0.addLink(link) }
+    }
+
+    /// リンクを外す。
+    func removeLink(_ linkID: ExternalLink.ID, from issueID: Issue.ID) async throws -> Issue {
+        try await modify(issueID) { $0.removeLink(id: linkID) }
+    }
+
+    /// チェックリストの末尾に項目を加える。
+    ///
+    /// - Throws: 文が空、または長すぎるときは `DomainError`。
+    func addChecklistItem(to issueID: Issue.ID, text: String) async throws -> Issue {
+        let item = try ChecklistItem(text: text)
+        return try await modify(issueID) { $0.addChecklistItem(item) }
+    }
+
+    /// チェックリストの項目の完了の印を付け外しする。
+    func toggleChecklistItem(_ itemID: ChecklistItem.ID, in issueID: Issue.ID) async throws -> Issue {
+        try await modify(issueID) { $0.toggleChecklistItem(id: itemID) }
+    }
+
+    /// チェックリストの項目を削除する。
+    func removeChecklistItem(_ itemID: ChecklistItem.ID, from issueID: Issue.ID) async throws -> Issue {
+        try await modify(issueID) { $0.removeChecklistItem(id: itemID) }
+    }
+
+    // MARK: - 移動
+
+    /// ステータスを変更する。ドラッグで別の列へ移したときと同じく、移動先の列の末尾に入れる。
+    ///
+    /// 列内の順序を振り直した Issue をすべて返す。
+    func changeStatus(_ issueID: Issue.ID, to statusID: Status.ID) async throws -> [Issue] {
+        let issue = try await find(issueID)
+        guard issue.statusID != statusID else {
+            return []
+        }
+        return try await move(issueID, toStatus: statusID, before: nil)
+    }
+
+    /// Issue を指定されたステータスの列へ移す。`targetID` の Issue の直前に入れ、`nil` なら末尾に入れる。
+    ///
+    /// 移動先の組み合わせ（プロジェクトとステータス）の順序を 0 からの連番に振り直す。
+    /// 別の列へ移したときは、移動元の組み合わせも振り直し、ステータスを変える（更新日時も変わる）。
+    /// 列内の並べ替えでは、更新日時を変えない。
+    ///
+    /// 列内の順序を振り直した Issue をすべて返す。
+    ///
+    /// - Throws: Issue がなければ `DomainError.issueNotFound`、ステータスがなければ `DomainError.statusNotFound`。
+    func move(_ issueID: Issue.ID, toStatus statusID: Status.ID, before targetID: Issue.ID?) async throws -> [Issue] {
+        guard targetID != issueID else {
+            return []
+        }
+        var moving = try await find(issueID)
+        guard try await statusList().status(id: statusID) != nil else {
+            throw DomainError.statusNotFound(id: statusID)
+        }
+        let sourceStatusID = moving.statusID
+        let projectIssues = try await issues.fetchAll(projectID: moving.projectID)
+
+        func cell(_ statusID: Status.ID) -> [Issue] {
+            projectIssues
+                .filter { $0.statusID == statusID && $0.id != issueID }
+                .sorted { $0.position < $1.position }
+        }
+
+        var destination = cell(statusID)
+        let insertIndex = targetID.flatMap { target in destination.firstIndex { $0.id == target } } ?? destination.count
+        moving.changeStatus(to: statusID)
+        destination.insert(moving, at: insertIndex)
+
+        var changed = renumbered(destination)
+        if sourceStatusID != statusID {
+            changed += renumbered(cell(sourceStatusID))
+        }
+        try await issues.save(changed)
+        return changed
+    }
+
+    // MARK: - Private
+
+    /// 並び順のとおりに、列内の順序を 0 からの連番に振り直す。
+    private func renumbered(_ orderedIssues: [Issue]) -> [Issue] {
+        orderedIssues.enumerated().map { position, issue in
+            var issue = issue
+            issue.updatePosition(position)
+            return issue
+        }
+    }
+
+    private func find(_ issueID: Issue.ID) async throws -> Issue {
+        guard let issue = try await issues.fetch(id: issueID) else {
+            throw DomainError.issueNotFound(id: issueID)
+        }
+        return issue
+    }
+
+    /// Issue を読み込み、変更を加えて保存し、変更後の Issue を返す。
+    private func modify(_ issueID: Issue.ID, _ change: (inout Issue) throws -> Void) async throws -> Issue {
+        var issue = try await find(issueID)
+        try change(&issue)
+        try await issues.save([issue])
+        return issue
+    }
+
+    private func statusList() async throws -> StatusList {
+        guard let statusList = try await statuses.fetch() else {
+            // 起動時にステータスの一覧を用意するため、通常は起きない。
+            return StatusList.defaults()
+        }
+        return statusList
+    }
+}

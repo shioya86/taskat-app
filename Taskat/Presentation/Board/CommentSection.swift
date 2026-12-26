@@ -14,7 +14,7 @@ struct CommentSection: View {
     let comments: [IssueComment]
 
     /// 「コメントする」が押されたときに呼ばれる。規則に違反していれば `DomainError` を投げる。
-    let onAdd: (_ body: String) throws -> Void
+    let onAdd: (_ body: String) async throws -> Void
 
     /// 削除のボタンが押されたときに呼ばれる。
     let onRemove: (IssueComment.ID) -> Void
@@ -67,14 +67,16 @@ struct CommentSection: View {
     }
 
     private func add() {
-        do {
-            try onAdd(text)
-            text = ""
-            errorMessage = nil
-        } catch let error as DomainError {
-            errorMessage = error.message
-        } catch {
-            errorMessage = error.localizedDescription
+        Task {
+            do {
+                try await onAdd(text)
+                text = ""
+                errorMessage = nil
+            } catch let error as DomainError {
+                errorMessage = error.message
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 }

@@ -150,22 +150,24 @@ struct NewIssueView: View {
         guard let projectID else {
             return
         }
-        do {
-            try viewModel.addIssue(
-                projectID: projectID,
-                title: title,
-                body: bodyText,
-                dueDate: hasDueDate ? dueDate : nil,
-                priority: priority,
-                labelIDs: selectedLabelIDs,
-                links: links,
-                checklist: checklist
-            )
-            dismiss()
-        } catch let error as DomainError {
-            errorMessage = error.message
-        } catch {
-            errorMessage = error.localizedDescription
+        Task {
+            do {
+                try await viewModel.addIssue(
+                    projectID: projectID,
+                    title: title,
+                    body: bodyText,
+                    dueDate: hasDueDate ? dueDate : nil,
+                    priority: priority,
+                    labelIDs: selectedLabelIDs,
+                    links: links,
+                    checklist: checklist
+                )
+                dismiss()
+            } catch let error as DomainError {
+                errorMessage = error.message
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 }
