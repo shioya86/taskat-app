@@ -15,13 +15,7 @@ struct BoardView: View {
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 16) {
                 ForEach(viewModel.statuses) { status in
-                    StatusColumnView(
-                        status: status,
-                        groups: viewModel.issueGroups(in: status),
-                        showsGroupHeaders: viewModel.isGroupedByProject,
-                        selectedIssueID: viewModel.selectedIssueID,
-                        onSelect: { viewModel.toggleSelection(of: $0) }
-                    )
+                    StatusColumnView(status: status, viewModel: viewModel)
                 }
             }
             .padding()

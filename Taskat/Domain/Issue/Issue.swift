@@ -36,6 +36,11 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 期限。日付だけを持ち、その日の 0 時（利用者のカレンダー）として保持する。`nil` なら期限なし。
     private(set) var dueDate: Date?
 
+    /// 列内の順序。同じプロジェクトかつ同じステータスの Issue の中での位置（0 始まり）。
+    ///
+    /// 連番の振り直しは、移動を行う側（ユースケース）が組み合わせ全体に対して行う。
+    private(set) var position: Int
+
     /// 作成日時。
     let createdAt: Date
 
@@ -52,6 +57,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         body: String = "",
         statusID: UUID,
         dueDate: Date? = nil,
+        position: Int = 0,
         createdAt: Date = .now,
         updatedAt: Date? = nil
     ) throws {
@@ -62,6 +68,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.body = body
         self.statusID = statusID
         self.dueDate = dueDate.map(Self.startOfDay)
+        self.position = position
         self.createdAt = createdAt
         self.updatedAt = updatedAt ?? createdAt
     }
@@ -91,6 +98,11 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     mutating func changeDueDate(to newDueDate: Date?) {
         dueDate = newDueDate.map(Self.startOfDay)
         updatedAt = .now
+    }
+
+    /// 列内の順序を変更する。並べ替えは内容の変更ではないため、更新日時は変えない。
+    mutating func updatePosition(_ newPosition: Int) {
+        position = newPosition
     }
 
     /// 期限切れかどうか。

@@ -5,7 +5,7 @@
 //  Created by shioya86 on 2026/12/27.
 //
 
-import Foundation
+import AppKit
 import Observation
 
 /// サイドバーとカンバンの表示に使うデータを持つ。
@@ -36,6 +36,12 @@ final class BoardViewModel {
 
     /// プロジェクトの追加画面を表示しているか。
     var isAddingProject = false
+
+    /// ドラッグ中の Issue。ドロップ先が受け付けるかの判定に使う。
+    var draggingIssueID: Issue.ID?
+
+    /// ドロップしたときに Issue が入る位置。カードのあいだに線を表示するために使う。
+    var dropIndicator: DropIndicator?
 
     /// プロジェクトごとに最後に振った Issue の番号。
     ///
@@ -98,12 +104,18 @@ final class BoardViewModel {
     /// 指定されたステータスの列に表示する Issue を、プロジェクトごとにまとめたもの。
     ///
     /// サイドバーの選択に合うプロジェクトを、サイドバーの並び順で返す。
-    /// Issue が 1 件もないプロジェクトも含める（見出しだけを表示する）。
+    /// Issue が 1 件もないプロジェクトも含める（見出しだけを表示する）。各まとまりの Issue は列内の順序で並べる。
     func issueGroups(in status: Status) -> [IssueGroup] {
-        let issuesInStatus = issues(in: status)
-        return visibleProjects.map { project in
-            IssueGroup(project: project, issues: issuesInStatus.filter { $0.projectID == project.id })
+        visibleProjects.map { project in
+            IssueGroup(project: project, status: status, issues: cellIssues(projectID: project.id, statusID: status.id))
         }
+    }
+
+    /// 指定されたプロジェクトとステータスの組み合わせの Issue を、列内の順序で返す。
+    private func cellIssues(projectID: Project.ID, statusID: Status.ID) -> [Issue] {
+        issues
+            .filter { $0.projectID == projectID && $0.statusID == statusID }
+            .sorted { $0.position < $1.position }
     }
 
     /// サイドバーの選択に合うプロジェクト。
@@ -113,25 +125,6 @@ final class BoardViewModel {
             projects
         case .project(let id):
             projects.filter { $0.id == id }
-        case nil:
-            []
-        }
-    }
-
-    /// サイドバーの選択に合う Issue のうち、指定されたステータスにある Issue。
-    ///
-    /// 列内の順序はまだ持たないため、当面はプロジェクトの並び順、その中では番号の順に並べる。
-    func issues(in status: Status) -> [Issue] {
-        visibleIssues.filter { $0.statusID == status.id }
-    }
-
-    /// サイドバーの選択に合う Issue。
-    private var visibleIssues: [Issue] {
-        switch selectedItem {
-        case .allIssues:
-            issues
-        case .project(let id):
-            issues.filter { $0.projectID == id }
         case nil:
             []
         }
@@ -177,13 +170,15 @@ final class BoardViewModel {
             throw DomainError.projectNotFound(id: projectID)
         }
         let number = (lastIssueNumbers[projectID] ?? 0) + 1
+        let statusID = statusList.first.id
         let issue = try Issue(
             projectID: projectID,
             key: IssueKey(projectKey: project.key, number: number),
             title: title,
             body: body,
-            statusID: statusList.first.id,
-            dueDate: dueDate
+            statusID: statusID,
+            dueDate: dueDate,
+            position: cellIssues(projectID: projectID, statusID: statusID).count
         )
         issues.append(issue)
         lastIssueNumbers[projectID] = number
@@ -210,6 +205,87 @@ final class BoardViewModel {
         selectedItem = .project(project.id)
     }
 
+    // MARK: - ドラッグによる移動
+
+    /// ドラッグ中の Issue を、指定されたまとまりに落とせるか。Issue は別のプロジェクトへは移せない。
+    func canDrop(into group: IssueGroup) -> Bool {
+        guard let draggingIssueID, let issue = issues.first(where: { $0.id == draggingIssueID }) else {
+            return false
+        }
+        return issue.projectID == group.project.id
+    }
+
+    /// ドラッグを始めたときに呼ぶ。ドラッグ中の Issue を記録し、終わったら記録と強調表示を消す。
+    ///
+    /// SwiftUI の従来のドラッグの仕組みには、ドラッグの終了を知らせる手段がない。
+    /// そこで、マウスのボタンが離されるのを 0.1 秒ごとに確かめて終了とみなす。
+    /// 落とした場合も、取り消した場合も、ウィンドウの外で離した場合も、同じように検知できる。
+    func beginDragging(_ issueID: Issue.ID) {
+        draggingIssueID = issueID
+        dragEndWatcher?.cancel()
+        dragEndWatcher = Task { [weak self] in
+            while NSEvent.pressedMouseButtons & 1 != 0 {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            // ドロップの処理（moveIssue）が先に終わるよう、少し待ってから消す。
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, let self, self.draggingIssueID == issueID else {
+                return
+            }
+            self.draggingIssueID = nil
+            self.dropIndicator = nil
+        }
+    }
+
+    /// ドラッグの終了を見張るタスク。
+    @ObservationIgnored private var dragEndWatcher: Task<Void, Never>?
+
+    /// ドラッグ中に、指定されたまとまりをどう見せるか。ドラッグしていなければ `nil`。
+    func dropState(for group: IssueGroup) -> DropState? {
+        guard draggingIssueID != nil else {
+            return nil
+        }
+        return canDrop(into: group) ? .allowed : .disallowed
+    }
+
+    /// Issue を指定されたステータスへ移し、`targetID` の Issue の前に入れる。`targetID` が `nil` なら末尾に入れる。
+    ///
+    /// 移動元と移動先の組み合わせの列内の順序を、0 からの連番に振り直す。
+    /// 本来はユースケースの仕事。ユースケースができるまでの代わりにここで行う。
+    func moveIssue(id: Issue.ID, toStatus statusID: Status.ID, before targetID: Issue.ID?) {
+        guard targetID != id,
+              let moving = issues.first(where: { $0.id == id }),
+              statusList.status(id: statusID) != nil
+        else {
+            return
+        }
+        let sourceStatusID = moving.statusID
+
+        var destination = cellIssues(projectID: moving.projectID, statusID: statusID).filter { $0.id != id }
+        let insertIndex = targetID.flatMap { target in destination.firstIndex { $0.id == target } } ?? destination.count
+        destination.insert(moving, at: insertIndex)
+
+        if sourceStatusID != statusID {
+            updateIssue(id: id) { $0.changeStatus(to: statusID) }
+            renumber(cellIssues(projectID: moving.projectID, statusID: sourceStatusID))
+        }
+        renumber(destination)
+    }
+
+    /// 並び順のとおりに、列内の順序を 0 からの連番に振り直す。
+    private func renumber(_ orderedIssues: [Issue]) {
+        for (position, issue) in orderedIssues.enumerated() {
+            updateIssue(id: issue.id) { $0.updatePosition(position) }
+        }
+    }
+
+    private func updateIssue(id: Issue.ID, _ update: (inout Issue) -> Void) {
+        guard let index = issues.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        update(&issues[index])
+    }
+
     // MARK: - 選択
 
     /// カードがクリックされたときに呼ぶ。選択中のカードをもう一度クリックすると、選択を解除する。
@@ -223,11 +299,34 @@ final class BoardViewModel {
 /// カンバンの 1 列の中で、同じプロジェクトに属する Issue のまとまり。
 struct IssueGroup: Identifiable {
     let project: Project
+    let status: Status
     let issues: [Issue]
 
     var id: Project.ID {
         project.id
     }
+}
+
+// MARK: - DropState
+
+/// ドラッグ中のまとまりの状態。
+enum DropState: Equatable {
+    /// ドラッグ中の Issue を落とせる（同じプロジェクト）。
+    case allowed
+
+    /// ドラッグ中の Issue を落とせない（別のプロジェクト）。
+    case disallowed
+}
+
+// MARK: - DropIndicator
+
+/// ドロップしたときに Issue が入る位置。
+enum DropIndicator: Equatable {
+    /// 指定された Issue のカードの前。
+    case before(Issue.ID)
+
+    /// 指定されたまとまり（プロジェクトとステータスの組み合わせ）の末尾。
+    case end(projectID: Project.ID, statusID: Status.ID)
 }
 
 // MARK: - 仮データ
@@ -269,14 +368,18 @@ extension BoardViewModel {
             let key = try! ProjectKey(sample.key)
             let project = try! Project(key: key, name: sample.name)
             projects.append(project)
+            var positions: [UUID: Int] = [:]
             for (index, issue) in sample.issues.enumerated() {
+                let position = positions[issue.statusID, default: 0]
+                positions[issue.statusID] = position + 1
                 issues.append(try! Issue(
                     projectID: project.id,
                     key: IssueKey(projectKey: key, number: index + 1),
                     title: issue.title,
                     body: issue.body,
                     statusID: issue.statusID,
-                    dueDate: issue.dueInDays.map { Calendar.current.date(byAdding: .day, value: $0, to: .now)! }
+                    dueDate: issue.dueInDays.map { Calendar.current.date(byAdding: .day, value: $0, to: .now)! },
+                    position: position
                 ))
             }
         }
