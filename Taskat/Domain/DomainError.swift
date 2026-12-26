@@ -28,4 +28,11 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
 
     /// ステータスの移動先の位置が範囲外だった。
     case statusIndexOutOfRange(index: Int, validRange: ClosedRange<Int>)
+
+    /// プロジェクトのキーの形式が正しくない。
+    /// キーは英大文字で始まり、英大文字と数字だけからなる 2 文字以上 10 文字以下の文字列である。
+    case invalidProjectKey(String)
+
+    /// プロジェクトの名前が空（前後の空白を除いて 0 文字）だった。
+    case emptyProjectName
 }
