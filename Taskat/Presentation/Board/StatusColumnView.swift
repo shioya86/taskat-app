@@ -45,7 +45,8 @@ struct StatusColumnView: View {
         .padding(8)
         .frame(width: 260)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        // 半透明の素材にして、背景のグラデーションがうっすら透けるようにする。
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
     }
 
     /// 1 つのまとまり（見出し、カード、末尾への落とし先）。ドラッグ中は、落とせるかどうかで見た目を変える。

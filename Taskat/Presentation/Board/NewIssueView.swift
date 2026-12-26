@@ -27,6 +27,23 @@ struct NewIssueView: View {
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // macOS のシートでは .navigationTitle が表示されないため、見出しを自分で置く。
+            VStack(alignment: .leading, spacing: 2) {
+                Text("新規 Issue")
+                    .font(.title2.bold())
+                Text("プロジェクトに Issue を追加します。作成した Issue は一番左の列に入ります。")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+
+            form
+        }
+    }
+
+    private var form: some View {
         Form {
             Section {
                 Picker("プロジェクト", selection: $projectID) {
@@ -37,8 +54,11 @@ struct NewIssueView: View {
                 }
             }
 
-            Section {
-                TextField("タイトル", text: $title)
+            // グループ表示のフォームでは、項目名を付けると入力欄が右寄せになる。
+            // 項目名は見出しに出し、入力欄は行の幅いっぱいの左寄せにする。
+            Section("タイトル") {
+                TextField("タイトル", text: $title, prompt: Text("簡潔に（例：ログイン画面の不具合を直す）"))
+                    .labelsHidden()
                 Text("\(titleLength) / \(Issue.titleLimit)")
                     .font(.caption)
                     .foregroundStyle(titleLength > Issue.titleLimit ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
@@ -65,7 +85,6 @@ struct NewIssueView: View {
         }
         .formStyle(.grouped)
         .frame(width: 480)
-        .navigationTitle("新規 Issue")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("キャンセル") {

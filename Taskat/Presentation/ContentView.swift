@@ -11,6 +11,9 @@ import SwiftUI
 struct ContentView: View {
     @Bindable var viewModel: BoardViewModel
 
+    /// 外観の設定。次に起動したときも同じ外観になるよう保存する。
+    @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .system
+
     var body: some View {
         NavigationSplitView {
             ProjectSidebarView(
@@ -38,10 +41,16 @@ struct ContentView: View {
                         .transition(.move(edge: .trailing))
                     }
                 }
+                .background {
+                    BoardBackground()
+                }
                 // 開閉のときだけアニメーションする。別の Issue に切り替えたときは中身を入れ替えるだけにする。
                 .animation(.default, value: viewModel.isDetailPresented)
                 .navigationTitle(title)
                 .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        appearanceMenu
+                    }
                     ToolbarItem(placement: .primaryAction) {
                         Button {
                             viewModel.isAddingIssue = true
@@ -58,12 +67,33 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 800, minHeight: 500)
+        .onChange(of: appearanceMode, initial: true) { _, mode in
+            NSApp.appearance = mode.nsAppearance
+        }
         .sheet(isPresented: $viewModel.isAddingIssue) {
             NewIssueView(viewModel: viewModel)
         }
         .sheet(isPresented: $viewModel.isAddingProject) {
             NewProjectView(viewModel: viewModel)
         }
+    }
+}
+
+extension ContentView {
+    /// 外観を切り替えるボタン。押すと、システム、ライト、ダークから選べるメニューが開く。
+    private var appearanceMenu: some View {
+        Menu {
+            Picker("外観", selection: $appearanceMode) {
+                ForEach(AppearanceMode.allCases) { mode in
+                    Label(mode.title, systemImage: mode.systemImage)
+                        .tag(mode)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label("外観", systemImage: appearanceMode.systemImage)
+        }
+        .help("外観（\(appearanceMode.title)）")
     }
 }
 

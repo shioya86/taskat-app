@@ -42,6 +42,8 @@ struct IssueCardView: View {
         }
         .padding(10)
         .background(.background, in: RoundedRectangle(cornerRadius: 8))
+        // 背景から少し浮いて見えるよう、ごく薄い影を付ける。
+        .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
         .contentShape(RoundedRectangle(cornerRadius: 8))
         .overlay {
             RoundedRectangle(cornerRadius: 8)
