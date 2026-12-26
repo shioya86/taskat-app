@@ -51,6 +51,13 @@ struct IssueDetailView: View {
 
             Section("情報") {
                 LabeledContent("ステータス", value: status?.name ?? "不明")
+                LabeledContent("優先度") {
+                    HStack(spacing: 4) {
+                        PriorityIcon(priority: issue.priority)
+                        Text(issue.priority.title)
+                            .foregroundStyle(issue.priority == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                    }
+                }
                 LabeledContent("期限") {
                     if let dueDate = issue.dueDate {
                         Text(isOverdue ? "\(dueDate.dueDateText)（期限切れ）" : dueDate.dueDateText)

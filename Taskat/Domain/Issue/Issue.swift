@@ -36,6 +36,9 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 期限。日付だけを持ち、その日の 0 時（利用者のカレンダー）として保持する。`nil` なら期限なし。
     private(set) var dueDate: Date?
 
+    /// 優先度。`nil` なら優先度なし。
+    private(set) var priority: IssuePriority?
+
     /// 列内の順序。同じプロジェクトかつ同じステータスの Issue の中での位置（0 始まり）。
     ///
     /// 連番の振り直しは、移動を行う側（ユースケース）が組み合わせ全体に対して行う。
@@ -49,7 +52,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 作成日時。
     let createdAt: Date
 
-    /// 最終更新日時。タイトル、説明、ステータス、期限、ラベルを変更すると更新される。
+    /// 最終更新日時。タイトル、説明、ステータス、期限、優先度、ラベルを変更すると更新される。
     private(set) var updatedAt: Date
 
     /// - Throws: タイトルが空なら `DomainError.emptyIssueTitle`。
@@ -62,6 +65,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         body: String = "",
         statusID: UUID,
         dueDate: Date? = nil,
+        priority: IssuePriority? = .default,
         position: Int = 0,
         labelIDs: Set<UUID> = [],
         createdAt: Date = .now,
@@ -74,6 +78,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.body = body
         self.statusID = statusID
         self.dueDate = dueDate.map(Self.startOfDay)
+        self.priority = priority
         self.position = position
         self.labelIDs = labelIDs
         self.createdAt = createdAt
@@ -104,6 +109,15 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 期限を変更する。時刻は切り捨てて日付だけを保持する。`nil` を渡すと期限を外す。過去の日付も設定できる。
     mutating func changeDueDate(to newDueDate: Date?) {
         dueDate = newDueDate.map(Self.startOfDay)
+        updatedAt = .now
+    }
+
+    /// 優先度を変更する。`nil` を渡すと優先度なしにする。
+    mutating func changePriority(to newPriority: IssuePriority?) {
+        guard newPriority != priority else {
+            return
+        }
+        priority = newPriority
         updatedAt = .now
     }
 

@@ -20,6 +20,7 @@ struct NewIssueView: View {
     @State private var hasDueDate = false
     @State private var dueDate = Date.now
     @State private var selectedLabelIDs: Set<IssueLabel.ID> = []
+    @State private var priority: IssuePriority? = .default
     @State private var errorMessage: String?
 
     /// タイトルの文字数。Domain と同じく、前後の空白を除いて数える。
@@ -70,6 +71,16 @@ struct NewIssueView: View {
                 TextField("説明", text: $bodyText, axis: .vertical)
                     .lineLimit(4...10)
                     .labelsHidden()
+            }
+
+            Section {
+                Picker("優先度", selection: $priority) {
+                    Text(IssuePriority?.none.title).tag(IssuePriority?.none)
+                    ForEach(IssuePriority.allCases, id: \.self) { option in
+                        Text(option.title).tag(Optional(option))
+                    }
+                }
+                .pickerStyle(.segmented)
             }
 
             Section("ラベル") {
@@ -155,6 +166,7 @@ struct NewIssueView: View {
                 title: title,
                 body: bodyText,
                 dueDate: hasDueDate ? dueDate : nil,
+                priority: priority,
                 labelIDs: selectedLabelIDs
             )
             dismiss()

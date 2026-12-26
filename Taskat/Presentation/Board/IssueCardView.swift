@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// カンバン上の 1 枚のカード。課題キー、タイトル、ラベル、説明の冒頭、期限を表示する。
+/// カンバン上の 1 枚のカード。課題キー、優先度、タイトル、ラベル、説明の冒頭、期限を表示する。
 struct IssueCardView: View {
     let issue: Issue
 
@@ -22,9 +22,14 @@ struct IssueCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(issue.key.description)
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                Text(issue.key.description)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                Spacer()
+                // 課題キーの長さによらず同じ位置に出るよう、右端に寄せる。
+                PriorityIcon(priority: issue.priority)
+            }
             Text(issue.title)
                 .font(.body)
                 .lineLimit(3)

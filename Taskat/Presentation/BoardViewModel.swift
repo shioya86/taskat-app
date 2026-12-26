@@ -174,6 +174,7 @@ final class BoardViewModel {
         title: String,
         body: String,
         dueDate: Date?,
+        priority: IssuePriority? = .default,
         labelIDs: Set<IssueLabel.ID> = []
     ) throws {
         guard let project = projects.first(where: { $0.id == projectID }) else {
@@ -193,6 +194,7 @@ final class BoardViewModel {
             body: body,
             statusID: statusID,
             dueDate: dueDate,
+            priority: priority,
             position: cellIssues(projectID: projectID, statusID: statusID).count,
             labelIDs: labelIDs
         )
@@ -407,6 +409,16 @@ extension BoardViewModel {
         let shopping = try! IssueLabel(name: "買い物", color: .orange)
         let labels = [contact, research, shopping]
 
+        // 仮データの Issue の優先度。タイトルで指定し、どちらにもなければ中にする。
+        let priorityByTitle: [String: IssuePriority] = [
+            "見積書を送る": .high,
+            "提案資料を作る": .high,
+            "定例会議の議事録をまとめる": .low,
+            "確定申告の書類をそろえる": .high,
+            "エアコンのフィルターを掃除する": .low,
+        ]
+        let noPriorityTitles: Set<String> = ["読みかけの本を読み終える", "写真を整理してアルバムを作る"]
+
         // 仮データの Issue に付けるラベル。タイトルで指定する。
         let labelsByTitle: [String: Set<UUID>] = [
             "見積書を送る": [contact.id],
@@ -434,6 +446,7 @@ extension BoardViewModel {
                     body: issue.body,
                     statusID: issue.statusID,
                     dueDate: issue.dueInDays.map { Calendar.current.date(byAdding: .day, value: $0, to: .now)! },
+                    priority: noPriorityTitles.contains(issue.title) ? nil : priorityByTitle[issue.title] ?? .default,
                     position: position,
                     labelIDs: labelsByTitle[issue.title] ?? []
                 ))
