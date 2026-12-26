@@ -199,6 +199,15 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     }
 
     /// チェックリストの項目を削除する。見つからなければ何もしない。
+    /// チェックリストの項目の完了の印を、指定した状態にする。すでにその状態なら何もしない。
+    mutating func setChecklistItem(id: ChecklistItem.ID, isDone: Bool) {
+        guard let index = checklist.firstIndex(where: { $0.id == id }), checklist[index].isDone != isDone else {
+            return
+        }
+        checklist[index].isDone = isDone
+        updatedAt = .now
+    }
+
     mutating func removeChecklistItem(id: ChecklistItem.ID) {
         guard let index = checklist.firstIndex(where: { $0.id == id }) else {
             return

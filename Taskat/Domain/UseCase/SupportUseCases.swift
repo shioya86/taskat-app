@@ -24,6 +24,20 @@ nonisolated struct StatusUseCases: Sendable {
         return defaults
     }
 
+    /// id か名前でステータスを探す。名前の大文字と小文字は区別しない。
+    ///
+    /// - Throws: ステータスがなければ `DomainError.statusNameNotFound`。
+    func find(_ reference: String) async throws -> Status {
+        let list = try await load()
+        if let id = UUID(uuidString: reference), let status = list.status(id: id) {
+            return status
+        }
+        guard let status = list.status(named: reference) else {
+            throw DomainError.statusNameNotFound(reference.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return status
+    }
+
     /// ステータスを一番右に追加する。
     ///
     /// - Throws: 名前が空、長すぎる、ほかのステータスと同じ名前のときは `DomainError`。
@@ -41,15 +55,18 @@ nonisolated struct StatusUseCases: Sendable {
         }
     }
 
-    /// ステータスの並び順を、渡した id の順にする。
+    /// ステータスの並び順を、渡した id の順にする。渡さなかったステータスは、その後ろに今の順で並ぶ。
     ///
-    /// - Throws: 渡した id がステータスの一覧と一致しなければ `DomainError.statusNotFound`。
+    /// - Throws: 渡した id のステータスがなければ `DomainError.statusNotFound`。
     func reorder(_ statusIDs: [Status.ID]) async throws -> StatusList {
         try await modify { list in
-            for id in list.statuses.map(\.id) where !statusIDs.contains(id) {
+            for id in statusIDs where list.status(id: id) == nil {
                 throw DomainError.statusNotFound(id: id)
             }
-            for (index, id) in statusIDs.enumerated() {
+            var seen = Set<Status.ID>()
+            let listed = statusIDs.filter { seen.insert($0).inserted }
+            let rest = list.statuses.map(\.id).filter { !seen.contains($0) }
+            for (index, id) in (listed + rest).enumerated() {
                 try list.move(id: id, to: index)
             }
         }
@@ -123,6 +140,21 @@ nonisolated struct LabelUseCases: Sendable {
         try await labels.fetchAll().sorted {
             $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
+    }
+
+    /// id か名前でラベルを探す。名前の大文字と小文字は区別しない。
+    ///
+    /// - Throws: ラベルがなければ `DomainError.labelNameNotFound`。
+    func find(_ reference: String) async throws -> IssueLabel {
+        let all = try await labels.fetchAll()
+        if let id = UUID(uuidString: reference), let label = all.first(where: { $0.id == id }) {
+            return label
+        }
+        let trimmed = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let label = all.first(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
+            throw DomainError.labelNameNotFound(trimmed)
+        }
+        return label
     }
 
     /// ラベルを作る。
@@ -209,6 +241,16 @@ nonisolated struct CommentUseCases: Sendable {
 
     /// コメントを削除する。
     func remove(_ commentID: IssueComment.ID) async throws {
+        try await comments.delete(id: commentID)
+    }
+
+    /// Issue のコメントを削除する。コメントがその Issue のものであることを確かめる。
+    ///
+    /// - Throws: その Issue に指定されたコメントがなければ `DomainError.commentNotFound`。
+    func remove(_ commentID: IssueComment.ID, from issueID: Issue.ID) async throws {
+        guard try await comments.fetchAll().contains(where: { $0.id == commentID && $0.issueID == issueID }) else {
+            throw DomainError.commentNotFound(id: commentID)
+        }
         try await comments.delete(id: commentID)
     }
 }

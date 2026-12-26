@@ -1,0 +1,217 @@
+//
+//  APIRouter+Issues.swift
+//  Taskat
+//
+//  Created by shioya86 on 2026/12/27.
+//
+
+import Foundation
+
+// Issue とコメントの API。
+extension APIRouter {
+    // MARK: - 読み取り
+
+    func listIssues(_ request: HTTPRequest) async throws -> HTTPResponse {
+        var query = IssueQuery()
+        query.projectKey = request.query["project"]
+        query.statusName = request.query["status"]
+        query.labelName = request.query["label"]
+        if let category = request.query["category"] {
+            guard let value = StatusCategory(rawValue: category) else {
+                throw RequestError("category には todo、inProgress、done のどれかを指定してください。")
+            }
+            query.category = value
+        }
+        query.includeArchived = try boolQuery(request, "include_archived")
+
+        let issues = try await useCases.issues.list(matching: query)
+        let context = try await issueContext()
+        return .json(200, ListDTO(issues.map(context.dto(for:))))
+    }
+
+    func getIssue(_ parameters: Parameters) async throws -> HTTPResponse {
+        try await issueResponse(try await issue(parameters))
+    }
+
+    func listComments(_ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        return .json(200, ListDTO(try await useCases.comments.list(of: issue.id).map(CommentDTO.init)))
+    }
+
+    // MARK: - 作成、変更、削除
+
+    func createIssue(_ request: HTTPRequest) async throws -> HTTPResponse {
+        let body = try RequestBody(request.body)
+        let project = try await useCases.projects.find(key: try body.requiredString("project"))
+        // 優先度は、送らなければ初期値（中）、null なら優先度なしにする。
+        let priority: IssuePriority? = body.contains("priority")
+            ? try body.enumValue("priority", as: IssuePriority.self)
+            : .default
+        let issue = try await useCases.issues.create(
+            projectID: project.id,
+            title: try body.requiredString("title"),
+            body: try body.string("body") ?? "",
+            dueDate: try body.date("due_date"),
+            priority: priority,
+            labelIDs: try await labelIDs(try body.stringArray("labels") ?? []),
+            links: try (body.links("links") ?? []).map { try ExternalLink(url: $0.url, title: $0.title) },
+            checklist: try (body.stringArray("checklist") ?? []).map { try ChecklistItem(text: $0) }
+        )
+        return changed(try await issueResponse(issue, status: 201))
+    }
+
+    func updateIssue(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        let body = try RequestBody(request.body)
+        var changes = IssueChanges()
+        changes.title = try body.string("title")
+        changes.body = try body.string("body")
+        if body.contains("due_date") {
+            changes.dueDate = .some(try body.date("due_date"))
+        }
+        if body.contains("priority") {
+            changes.priority = .some(try body.enumValue("priority", as: IssuePriority.self))
+        }
+        if let labels = try body.stringArray("labels") {
+            changes.labelIDs = try await labelIDs(labels)
+        }
+        let updated = try await useCases.issues.update(
+            issue.id,
+            with: changes,
+            expectedUpdatedAt: try body.dateTime("expected_updated_at")
+        )
+        return changed(try await issueResponse(updated))
+    }
+
+    func deleteIssue(_ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        _ = try await useCases.issues.delete(issue.id)
+        return changed(HTTPResponse(status: 204))
+    }
+
+    func moveIssue(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        let body = try RequestBody(request.body)
+        let status = try await useCases.statuses.find(try body.requiredString("status"))
+        let target = try await body.string("before").asyncMap { try await useCases.issues.find(key: $0) }
+        _ = try await useCases.issues.move(
+            issue.id,
+            toStatus: status.id,
+            before: target?.id,
+            expectedUpdatedAt: try body.dateTime("expected_updated_at")
+        )
+        return changed(try await issueResponse(try await useCases.issues.find(key: issue.key.description)))
+    }
+
+    // MARK: - リンクとチェックリスト
+
+    func addLink(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        let body = try RequestBody(request.body)
+        let updated = try await useCases.issues.addLink(
+            to: issue.id,
+            url: try body.requiredString("url"),
+            title: try body.string("title") ?? "",
+            expectedUpdatedAt: try body.dateTime("expected_updated_at")
+        )
+        return changed(try await issueResponse(updated, status: 201))
+    }
+
+    func removeLink(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        let updated = try await useCases.issues.removeLink(
+            try uuid(parameters, "id"),
+            from: issue.id,
+            expectedUpdatedAt: try expectedUpdatedAt(fromQuery: request)
+        )
+        return changed(try await issueResponse(updated))
+    }
+
+    func addChecklistItem(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        let body = try RequestBody(request.body)
+        let updated = try await useCases.issues.addChecklistItem(
+            to: issue.id,
+            text: try body.requiredString("text"),
+            expectedUpdatedAt: try body.dateTime("expected_updated_at")
+        )
+        return changed(try await issueResponse(updated, status: 201))
+    }
+
+    func updateChecklistItem(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        let body = try RequestBody(request.body)
+        let updated = try await useCases.issues.setChecklistItem(
+            try uuid(parameters, "id"),
+            in: issue.id,
+            isDone: try body.requiredBool("is_done"),
+            expectedUpdatedAt: try body.dateTime("expected_updated_at")
+        )
+        return changed(try await issueResponse(updated))
+    }
+
+    func removeChecklistItem(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        let updated = try await useCases.issues.removeChecklistItem(
+            try uuid(parameters, "id"),
+            from: issue.id,
+            expectedUpdatedAt: try expectedUpdatedAt(fromQuery: request)
+        )
+        return changed(try await issueResponse(updated))
+    }
+
+    // MARK: - コメント
+
+    func addComment(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        let body = try RequestBody(request.body)
+        let comment = try await useCases.comments.add(to: issue.id, body: try body.requiredString("body"))
+        return changed(.json(201, CommentDTO(comment)))
+    }
+
+    func removeComment(_ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        try await useCases.comments.remove(try uuid(parameters, "id"), from: issue.id)
+        return changed(HTTPResponse(status: 204))
+    }
+
+    // MARK: - 補助
+
+    /// パスの課題キーの Issue。
+    private func issue(_ parameters: Parameters) async throws -> Issue {
+        try await useCases.issues.find(key: parameters["key"] ?? "")
+    }
+
+    /// ラベルの名前か id の一覧を、id の集合にする。
+    private func labelIDs(_ references: [String]) async throws -> Set<IssueLabel.ID> {
+        var ids = Set<IssueLabel.ID>()
+        for reference in references {
+            ids.insert(try await useCases.labels.find(reference).id)
+        }
+        return ids
+    }
+
+    private func issueResponse(_ issue: Issue, status: Int = 200) async throws -> HTTPResponse {
+        .json(status, try await issueContext().dto(for: issue))
+    }
+
+    private func issueContext() async throws -> IssueContext {
+        let comments = try await useCases.comments.list()
+        return IssueContext(
+            projects: Dictionary(uniqueKeysWithValues: try await useCases.projects.list().map { ($0.id, $0) }),
+            statusList: try await useCases.statuses.load(),
+            labels: Dictionary(uniqueKeysWithValues: try await useCases.labels.list().map { ($0.id, $0) }),
+            commentCounts: Dictionary(comments.map { ($0.issueID, 1) }, uniquingKeysWith: +)
+        )
+    }
+}
+
+private extension Optional {
+    /// 値があれば、非同期の変換を施す。
+    func asyncMap<T>(_ transform: (Wrapped) async throws -> T) async rethrows -> T? {
+        guard let self else {
+            return nil
+        }
+        return try await transform(self)
+    }
+}

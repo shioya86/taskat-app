@@ -20,10 +20,11 @@ nonisolated enum APIError {
     static func status(of error: DomainError) -> Int {
         switch error {
         case .statusNotFound, .projectNotFound, .labelNotFound, .issueNotFound,
-             .projectKeyNotFound, .issueKeyNotFound, .statusNameNotFound, .labelNameNotFound:
+             .projectKeyNotFound, .issueKeyNotFound, .statusNameNotFound, .labelNameNotFound,
+             .linkNotFound, .checklistItemNotFound, .commentNotFound:
             404
         case .duplicateStatusName, .duplicateProjectKey, .duplicateLabelName, .duplicateLink,
-             .lastStatusCannotBeRemoved, .statusHasIssues, .projectArchived:
+             .lastStatusCannotBeRemoved, .statusHasIssues, .projectArchived, .issueModified:
             409
         default:
             422
@@ -32,14 +33,15 @@ nonisolated enum APIError {
 
     /// 機械が判定しやすいよう、エラーの種類をスネークケースの文字列で返す（例：`issue_key_not_found`）。
     static func code(of error: DomainError) -> String {
-        let name = String(describing: error).prefix { $0 != "(" }
+        let name = Array(String(describing: error).prefix { $0 != "(" })
         var code = ""
-        for character in name {
-            if character.isUppercase {
-                code += "_" + character.lowercased()
-            } else {
-                code.append(character)
+        for (index, character) in name.enumerated() {
+            // 大文字が続く部分（例：URL）は 1 語として扱い、その前にだけ区切りを入れる。
+            let previousIsUppercase = index > 0 && name[index - 1].isUppercase
+            if character.isUppercase && index > 0 && !previousIsUppercase {
+                code += "_"
             }
+            code += character.lowercased()
         }
         return code
     }
