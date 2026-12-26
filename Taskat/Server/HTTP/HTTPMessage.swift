@@ -40,6 +40,8 @@ nonisolated struct HTTPResponse: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
+        // 項目名はスネークケース（例：due_date）にする。curl やスクリプトで扱うときの慣例に合わせるため。
+        encoder.keyEncodingStrategy = .convertToSnakeCase
         let body = (try? encoder.encode(value)) ?? Data("{}".utf8)
         return HTTPResponse(status: status, headers: ["Content-Type": "application/json; charset=utf-8"], body: body)
     }

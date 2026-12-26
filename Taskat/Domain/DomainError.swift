@@ -42,6 +42,18 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// キーは英大文字で始まり、英大文字と数字だけからなる 2 文字以上 10 文字以下の文字列である。
     case invalidProjectKey(String)
 
+    /// 指定されたキーのプロジェクトが見つからない。
+    case projectKeyNotFound(String)
+
+    /// 指定された課題キーの Issue が見つからない。
+    case issueKeyNotFound(String)
+
+    /// 指定された名前のステータスが見つからない。
+    case statusNameNotFound(String)
+
+    /// 指定された名前のラベルが見つからない。
+    case labelNameNotFound(String)
+
     /// プロジェクトの名前が空（前後の空白を除いて 0 文字）だった。
     case emptyProjectName
 

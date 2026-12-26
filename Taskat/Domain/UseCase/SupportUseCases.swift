@@ -188,6 +188,13 @@ nonisolated struct CommentUseCases: Sendable {
         try await comments.fetchAll()
     }
 
+    /// Issue のコメントを、古い順に返す。
+    func list(of issueID: Issue.ID) async throws -> [IssueComment] {
+        try await comments.fetchAll()
+            .filter { $0.issueID == issueID }
+            .sorted { $0.createdAt < $1.createdAt }
+    }
+
     /// Issue にコメントを付ける。
     ///
     /// - Throws: Issue がない、本文が空、長すぎるときは `DomainError`。

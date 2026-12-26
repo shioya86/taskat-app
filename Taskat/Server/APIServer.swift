@@ -49,7 +49,8 @@ nonisolated final class APIServer: Sendable {
 /// サーバーは `127.0.0.1` だけで待ち受けるが、利用者のブラウザで開いたページの JavaScript からは要求が届く。
 /// トークンによる認証は持たず、次の 3 つの検証で防ぐ。
 /// - `Host` が `127.0.0.1` か `localhost` でなければ拒む（DNS リバインディングへの対策）
-/// - `Origin` が付いていれば拒む（Web ページからの要求への対策。curl や AI クライアントは付けない）
+/// - `Origin` が付いていれば拒む（Web ページからの要求への対策。curl や AI クライアントは付けない）。
+///   ただし、データを含まない OpenAPI の定義ファイルは、Swagger UI から読めるよう許す
 /// - 本文を送る要求は `Content-Type: application/json` に限る（ブラウザの「簡単な要求」による書き換えへの対策）
 nonisolated enum RequestGuard {
     static func check(_ request: HTTPRequest, port: UInt16) -> HTTPResponse? {
@@ -57,7 +58,9 @@ nonisolated enum RequestGuard {
         guard let host = request.header("Host")?.lowercased(), allowedHosts.contains(host) else {
             return .error(403, code: "forbidden_host", message: "Host ヘッダーは 127.0.0.1:\(port) か localhost:\(port) にしてください。")
         }
-        guard request.header("Origin") == nil else {
+        // OpenAPI の定義ファイルだけは、別に立ち上げた Swagger UI から読めるよう、Origin の付いた要求も受け付ける。
+        let isOpenAPIDocument = request.method == "GET" && request.path == "/api/openapi.yaml"
+        guard isOpenAPIDocument || request.header("Origin") == nil else {
             return .error(403, code: "forbidden_origin", message: "ブラウザからの要求は受け付けません。")
         }
         if ["POST", "PUT", "PATCH"].contains(request.method) {

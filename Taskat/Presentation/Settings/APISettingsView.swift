@@ -40,6 +40,28 @@ struct APISettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section {
+                HStack {
+                    Text(openAPIURL)
+                        .font(.body.monospaced())
+                        .textSelection(.enabled)
+                    Spacer()
+                    Button {
+                        copy(openAPIURL)
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("定義のアドレスをコピー")
+                }
+            } header: {
+                Text("API の定義（OpenAPI）")
+            } footer: {
+                Text("AI エージェントには、このアドレスを読んでから API を使うよう伝えてください。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("動作の確認") {
                 HStack(alignment: .top) {
                     Text(healthCommand)
@@ -72,6 +94,10 @@ struct APISettingsView: View {
             Label("起動できません：\(message)", systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.red)
         }
+    }
+
+    private var openAPIURL: String {
+        "\(status.baseURL)/api/openapi.yaml"
     }
 
     private var healthCommand: String {

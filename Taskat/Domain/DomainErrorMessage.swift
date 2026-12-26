@@ -7,10 +7,10 @@
 
 import Foundation
 
-extension DomainError {
-    /// 画面に表示するメッセージ。何が問題で、どうすればよいかを含める。
+nonisolated extension DomainError {
+    /// 利用者や AI エージェントに伝えるメッセージ。何が問題で、どうすればよいかを含める。
     ///
-    /// Domain は画面の言葉を持たないため、メッセージへの変換は Presentation 層で行う。
+    /// 画面と API（REST、MCP）で同じ説明を返すため、Domain に置く。
     var message: String {
         switch self {
         case .emptyStatusName:
@@ -37,6 +37,14 @@ extension DomainError {
             "プロジェクトの名前を入力してください。"
         case .duplicateProjectKey(let key):
             "キー「\(key)」のプロジェクトはすでにあります。別のキーにしてください。"
+        case .projectKeyNotFound(let key):
+            "キー「\(key)」のプロジェクトはありません。"
+        case .issueKeyNotFound(let key):
+            "課題キー「\(key)」の Issue はありません。"
+        case .statusNameNotFound(let name):
+            "「\(name)」という名前のステータスはありません。"
+        case .labelNameNotFound(let name):
+            "「\(name)」という名前のラベルはありません。"
         case .projectNotFound:
             "プロジェクトが見つかりません。"
         case .projectArchived(let name):

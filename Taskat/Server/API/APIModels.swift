@@ -1,0 +1,211 @@
+//
+//  APIModels.swift
+//  Taskat
+//
+//  Created by shioya86 on 2026/12/27.
+//
+
+import Foundation
+
+// API で返す JSON の形（DTO）。REST と MCP で共有する。
+// 項目名は Swift の書き方（camelCase）で書き、JSON にするときにスネークケースへ変換する。
+// 形を変えたときは、openapi.yaml も同じ PR で更新する。
+
+nonisolated struct ProjectDTO: Encodable, Sendable {
+    let id: UUID
+    let key: String
+    let name: String
+    let body: String
+    let links: [LinkDTO]
+    let color: String
+    let icon: String
+    let isArchived: Bool
+    let issueCount: Int
+    let createdAt: Date
+
+    init(_ project: Project, issueCount: Int) {
+        id = project.id
+        key = project.key.rawValue
+        name = project.name
+        body = project.body
+        links = project.links.map(LinkDTO.init)
+        color = project.color.rawValue
+        icon = project.icon.rawValue
+        isArchived = project.isArchived
+        self.issueCount = issueCount
+        createdAt = project.createdAt
+    }
+}
+
+nonisolated struct ProjectRefDTO: Encodable, Sendable {
+    let key: String
+    let name: String
+}
+
+nonisolated struct StatusDTO: Encodable, Sendable {
+    let id: UUID
+    let name: String
+    let category: String
+
+    init(_ status: Status) {
+        id = status.id
+        name = status.name
+        category = status.category.rawValue
+    }
+}
+
+nonisolated struct LabelDTO: Encodable, Sendable {
+    let id: UUID
+    let name: String
+    let color: String
+
+    init(_ label: IssueLabel) {
+        id = label.id
+        name = label.name
+        color = label.color.rawValue
+    }
+}
+
+nonisolated struct LinkDTO: Encodable, Sendable {
+    let id: UUID
+    let url: String
+    let title: String?
+
+    init(_ link: ExternalLink) {
+        id = link.id
+        url = link.url.absoluteString
+        title = link.title
+    }
+
+    // 値がないときも項目を省かず、null を書き出す。AI やスクリプトが、項目の有無で迷わないようにするため。
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(url, forKey: .url)
+        try container.encode(title, forKey: .title)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, url, title
+    }
+}
+
+nonisolated struct ChecklistItemDTO: Encodable, Sendable {
+    let id: UUID
+    let text: String
+    let isDone: Bool
+
+    init(_ item: ChecklistItem) {
+        id = item.id
+        text = item.text
+        isDone = item.isDone
+    }
+}
+
+nonisolated struct IssueDTO: Encodable, Sendable {
+    let id: UUID
+    let key: String
+    let title: String
+    let body: String
+    let project: ProjectRefDTO
+    let status: StatusDTO
+    let priority: String?
+    /// 期限。日付だけを `YYYY-MM-DD` の形で返す。
+    let dueDate: String?
+    let isOverdue: Bool
+    let position: Int
+    let labels: [LabelDTO]
+    let links: [LinkDTO]
+    let checklist: [ChecklistItemDTO]
+    let commentCount: Int
+    let createdAt: Date
+    let updatedAt: Date
+
+    // 値がないとき（優先度なし、期限なし）も項目を省かず、null を書き出す。
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(key, forKey: .key)
+        try container.encode(title, forKey: .title)
+        try container.encode(body, forKey: .body)
+        try container.encode(project, forKey: .project)
+        try container.encode(status, forKey: .status)
+        try container.encode(priority, forKey: .priority)
+        try container.encode(dueDate, forKey: .dueDate)
+        try container.encode(isOverdue, forKey: .isOverdue)
+        try container.encode(position, forKey: .position)
+        try container.encode(labels, forKey: .labels)
+        try container.encode(links, forKey: .links)
+        try container.encode(checklist, forKey: .checklist)
+        try container.encode(commentCount, forKey: .commentCount)
+        try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(updatedAt, forKey: .updatedAt)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, key, title, body, project, status, priority, dueDate, isOverdue, position
+        case labels, links, checklist, commentCount, createdAt, updatedAt
+    }
+}
+
+nonisolated struct CommentDTO: Encodable, Sendable {
+    let id: UUID
+    let body: String
+    let createdAt: Date
+
+    init(_ comment: IssueComment) {
+        id = comment.id
+        body = comment.body
+        createdAt = comment.createdAt
+    }
+}
+
+/// 一覧の応答。配列をそのまま返さず `items` に入れる。あとから件数などの項目を足せるようにするため。
+nonisolated struct ListDTO<Item: Encodable & Sendable>: Encodable, Sendable {
+    let items: [Item]
+    let count: Int
+
+    init(_ items: [Item]) {
+        self.items = items
+        count = items.count
+    }
+}
+
+/// Issue を DTO に変えるための、関連するデータのまとまり。
+nonisolated struct IssueContext: Sendable {
+    let projects: [Project.ID: Project]
+    let statusList: StatusList
+    let labels: [IssueLabel.ID: IssueLabel]
+    let commentCounts: [Issue.ID: Int]
+
+    /// 期限を `YYYY-MM-DD` にする。期限は利用者の Mac の暦での日付として保存しているため、その暦で書き出す。
+    private static func format(_ date: Date) -> String {
+        let components = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
+    }
+
+    func dto(for issue: Issue) -> IssueDTO {
+        let project = projects[issue.projectID]
+        let status = statusList.status(id: issue.statusID) ?? statusList.first
+        return IssueDTO(
+            id: issue.id,
+            key: issue.key.description,
+            title: issue.title,
+            body: issue.body,
+            project: ProjectRefDTO(key: issue.key.projectKey.rawValue, name: project?.name ?? ""),
+            status: StatusDTO(status),
+            priority: issue.priority?.rawValue,
+            dueDate: issue.dueDate.map(Self.format),
+            isOverdue: issue.isOverdue(statusCategory: status.category),
+            position: issue.position,
+            labels: issue.labelIDs.compactMap { labels[$0] }
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                .map(LabelDTO.init),
+            links: issue.links.map(LinkDTO.init),
+            checklist: issue.checklist.map(ChecklistItemDTO.init),
+            commentCount: commentCounts[issue.id] ?? 0,
+            createdAt: issue.createdAt,
+            updatedAt: issue.updatedAt
+        )
+    }
+}

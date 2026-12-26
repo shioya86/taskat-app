@@ -28,6 +28,73 @@ nonisolated struct IssueUseCases: Sendable {
         try await issues.fetchAll()
     }
 
+    /// 条件に合う Issue を返す。
+    ///
+    /// プロジェクトの並び順、ステータスの並び順（カンバンの左から右）、列内の順序の順に並べる。
+    /// アーカイブしたプロジェクトの Issue は、`includeArchived` が `true` のときだけ含める。
+    ///
+    /// - Throws: 指定されたプロジェクト、ステータス、ラベルがないときは `DomainError`。
+    func list(matching query: IssueQuery) async throws -> [Issue] {
+        let allProjects = try await projects.fetchAll()
+        let statusList = try await statusList()
+
+        var projectIDs = Set(allProjects.filter { query.includeArchived || !$0.isArchived }.map(\.id))
+        if let projectKey = query.projectKey {
+            let key = try ProjectKey(projectKey.trimmingCharacters(in: .whitespaces).uppercased())
+            guard let project = allProjects.first(where: { $0.key == key }) else {
+                throw DomainError.projectKeyNotFound(key.rawValue)
+            }
+            // キーを指定したときは、アーカイブしたプロジェクトでも返す。
+            projectIDs = [project.id]
+        }
+
+        var statusIDs = Set(statusList.statuses.map(\.id))
+        if let statusName = query.statusName {
+            guard let status = statusList.status(named: statusName) else {
+                throw DomainError.statusNameNotFound(statusName)
+            }
+            statusIDs = [status.id]
+        }
+        if let category = query.category {
+            statusIDs = statusIDs.filter { statusList.status(id: $0)?.category == category }
+        }
+
+        var requiredLabelID: IssueLabel.ID?
+        if let labelName = query.labelName {
+            let trimmed = labelName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let label = try await labels.fetchAll().first(where: {
+                $0.name.caseInsensitiveCompare(trimmed) == .orderedSame
+            }) else {
+                throw DomainError.labelNameNotFound(trimmed)
+            }
+            requiredLabelID = label.id
+        }
+
+        let projectOrder = Dictionary(uniqueKeysWithValues: allProjects.enumerated().map { ($1.id, $0) })
+        let statusOrder = Dictionary(uniqueKeysWithValues: statusList.statuses.enumerated().map { ($1.id, $0) })
+        return try await issues.fetchAll()
+            .filter { issue in
+                projectIDs.contains(issue.projectID)
+                    && statusIDs.contains(issue.statusID)
+                    && requiredLabelID.map { issue.labelIDs.contains($0) } ?? true
+            }
+            .sorted {
+                (projectOrder[$0.projectID] ?? .max, statusOrder[$0.statusID] ?? .max, $0.position)
+                    < (projectOrder[$1.projectID] ?? .max, statusOrder[$1.statusID] ?? .max, $1.position)
+            }
+    }
+
+    /// 課題キー（例：`WORK-12`）で Issue を探す。大文字と小文字は区別しない。
+    ///
+    /// - Throws: 課題キーの形式が正しくない、Issue がないときは `DomainError`。
+    func find(key: String) async throws -> Issue {
+        let issueKey = try IssueKey(parsing: key.trimmingCharacters(in: .whitespaces).uppercased())
+        guard let issue = try await issues.fetchAll().first(where: { $0.key == issueKey }) else {
+            throw DomainError.issueKeyNotFound(issueKey.description)
+        }
+        return issue
+    }
+
     /// Issue を作る。一番左のステータスの列の、同じプロジェクトの Issue の末尾に入る。
     ///
     /// - Throws: プロジェクトがない、アーカイブ済み、ラベルがない、タイトルが規則に違反している、

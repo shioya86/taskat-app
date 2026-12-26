@@ -1,0 +1,28 @@
+//
+//  IssueQuery.swift
+//  Taskat
+//
+//  Created by shioya86 on 2026/12/27.
+//
+
+import Foundation
+
+/// Issue の一覧を絞り込む条件。指定しなかった条件では絞り込まない。
+///
+/// AI エージェントや人間が指定しやすいよう、プロジェクトはキー、ステータスとラベルは名前で指定する。
+nonisolated struct IssueQuery: Sendable {
+    /// プロジェクトのキー（例：`WORK`）。大文字と小文字は区別しない。
+    var projectKey: String?
+
+    /// ステータスの名前（例：`In Progress`）。大文字と小文字は区別しない。
+    var statusName: String?
+
+    /// ステータスのカテゴリ。
+    var category: StatusCategory?
+
+    /// ラベルの名前。大文字と小文字は区別しない。
+    var labelName: String?
+
+    /// アーカイブしたプロジェクトの Issue も含めるか。プロジェクトのキーを指定したときは、この値によらず含める。
+    var includeArchived = false
+}

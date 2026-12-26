@@ -20,6 +20,17 @@ nonisolated struct ProjectUseCases: Sendable {
         try await projects.fetchAll()
     }
 
+    /// キーでプロジェクトを探す。大文字と小文字は区別しない。
+    ///
+    /// - Throws: キーの形式が正しくない、プロジェクトがないときは `DomainError`。
+    func find(key: String) async throws -> Project {
+        let projectKey = try ProjectKey(key.trimmingCharacters(in: .whitespaces).uppercased())
+        guard let project = try await projects.fetchAll().first(where: { $0.key == projectKey }) else {
+            throw DomainError.projectKeyNotFound(projectKey.rawValue)
+        }
+        return project
+    }
+
     /// プロジェクトを作る。並び順の末尾に入る。
     ///
     /// - Throws: キーの形式が正しくない、同じキーのプロジェクトがある、名前が空、

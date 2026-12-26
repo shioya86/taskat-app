@@ -55,6 +55,13 @@ struct ServerStatusIndicator: View {
                         .textSelection(.enabled)
                 }
                 GridRow {
+                    Text("定義")
+                        .foregroundStyle(.secondary)
+                    Text("\(status.baseURL)/api/openapi.yaml")
+                        .font(.callout.monospaced())
+                        .textSelection(.enabled)
+                }
+                GridRow {
                     Text("MCP")
                         .foregroundStyle(.secondary)
                     Label("未対応（今後追加します）", systemImage: "circle.dashed")
@@ -67,7 +74,7 @@ struct ServerStatusIndicator: View {
                 .foregroundStyle(.secondary)
         }
         .padding(16)
-        .frame(width: 320, alignment: .leading)
+        .frame(width: 380, alignment: .leading)
     }
 
     @ViewBuilder
