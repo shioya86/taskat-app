@@ -1,5 +1,5 @@
 //
-//  LabelColor+Color.swift
+//  PaletteColor+Color.swift
 //  Taskat
 //
 //  Created by shioya86 on 2026/12/27.
@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-extension LabelColor {
+extension PaletteColor {
     /// 画面に表示する色。システムの色を使い、ライトモードとダークモードで自動的に見やすい色にする。
     var color: Color {
         switch self {

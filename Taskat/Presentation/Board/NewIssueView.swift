@@ -21,7 +21,7 @@ struct NewIssueView: View {
     @State private var dueDate = Date.now
     @State private var selectedLabelIDs: Set<IssueLabel.ID> = []
     @State private var priority: IssuePriority? = .default
-    @State private var links: [IssueLink] = []
+    @State private var links: [ExternalLink] = []
     @State private var checklist: [ChecklistItem] = []
     @State private var errorMessage: String?
 
@@ -51,7 +51,7 @@ struct NewIssueView: View {
         Form {
             Section {
                 Picker("プロジェクト", selection: $projectID) {
-                    ForEach(viewModel.projects) { project in
+                    ForEach(viewModel.activeProjects) { project in
                         Text("\(project.name) (\(project.key.rawValue))")
                             .tag(Optional(project.id))
                     }
@@ -139,7 +139,7 @@ struct NewIssueView: View {
 
     /// 作成前のリンクの一覧に加える。規則は Issue に保存するときと同じものを、ここで先に確かめる。
     private func addLink(url: String, title: String) throws {
-        let link = try IssueLink(url: url, title: title)
+        let link = try ExternalLink(url: url, title: title)
         guard !links.contains(where: { $0.url == link.url }) else {
             throw DomainError.duplicateLink(link.url)
         }

@@ -50,7 +50,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     private(set) var labelIDs: Set<UUID>
 
     /// 関連リンク。追加した順に並べる。同じ URL は 1 回だけ持てる。
-    private(set) var links: [IssueLink]
+    private(set) var links: [ExternalLink]
 
     /// チェックリスト。追加した順に並べる。
     private(set) var checklist: [ChecklistItem]
@@ -76,7 +76,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         priority: IssuePriority? = .default,
         position: Int = 0,
         labelIDs: Set<UUID> = [],
-        links: [IssueLink] = [],
+        links: [ExternalLink] = [],
         checklist: [ChecklistItem] = [],
         createdAt: Date = .now,
         updatedAt: Date? = nil
@@ -162,13 +162,13 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// リンクを末尾に追加する。
     ///
     /// - Throws: 同じ URL のリンクがすでにあれば `DomainError.duplicateLink`。
-    mutating func addLink(_ link: IssueLink) throws {
+    mutating func addLink(_ link: ExternalLink) throws {
         try appendLink(link)
         updatedAt = .now
     }
 
     /// 指定された id のリンクを外す。見つからなければ何もしない。
-    mutating func removeLink(id: IssueLink.ID) {
+    mutating func removeLink(id: ExternalLink.ID) {
         guard let index = links.firstIndex(where: { $0.id == id }) else {
             return
         }
@@ -217,7 +217,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     }
 
     /// 重複を確かめてからリンクを末尾に加える。更新日時は変えない。
-    private mutating func appendLink(_ link: IssueLink) throws {
+    private mutating func appendLink(_ link: ExternalLink) throws {
         guard !links.contains(where: { $0.url == link.url }) else {
             throw DomainError.duplicateLink(link.url)
         }

@@ -13,7 +13,7 @@ struct NewLabelView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var color: LabelColor = .gray
+    @State private var color: PaletteColor = .gray
     @State private var errorMessage: String?
 
     var body: some View {
@@ -49,7 +49,7 @@ struct NewLabelView: View {
             }
 
             Section("色") {
-                colorPicker
+                PaletteColorPicker(selection: $color)
             }
 
             if let errorMessage {
@@ -69,31 +69,6 @@ struct NewLabelView: View {
                 Button("作成") {
                     create()
                 }
-            }
-        }
-    }
-
-    /// 8 色の丸を横に並べ、選んだ色を枠で囲む。
-    private var colorPicker: some View {
-        HStack(spacing: 10) {
-            ForEach(LabelColor.allCases, id: \.self) { option in
-                Button {
-                    color = option
-                } label: {
-                    Circle()
-                        .fill(option.color)
-                        .frame(width: 20, height: 20)
-                        .padding(3)
-                        .overlay {
-                            if option == color {
-                                Circle().strokeBorder(.primary, lineWidth: 2)
-                            }
-                        }
-                }
-                .buttonStyle(.plain)
-                .help(option.title)
-                .accessibilityLabel(option.title)
-                .accessibilityAddTraits(option == color ? .isSelected : [])
             }
         }
     }

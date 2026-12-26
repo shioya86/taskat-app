@@ -17,10 +17,16 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             ProjectSidebarView(
-                projects: viewModel.projects,
+                projects: viewModel.activeProjects,
+                archivedProjects: viewModel.archivedProjects,
                 allIssuesCount: viewModel.allIssuesCount,
                 selection: $viewModel.selectedItem,
-                onAddProject: { viewModel.isAddingProject = true }
+                onAddProject: { viewModel.isAddingProject = true },
+                onEditProject: { viewModel.editingProject = $0 },
+                onDeleteProject: { viewModel.projectPendingDeletion = $0 },
+                onMoveProjects: { viewModel.moveProjects(fromOffsets: $0, toOffset: $1) },
+                onArchiveProject: { viewModel.archiveProject($0.id) },
+                onUnarchiveProject: { viewModel.unarchiveProject($0.id) }
             )
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
@@ -38,7 +44,7 @@ struct ContentView: View {
                         )
                         // 選ぶ Issue が変わったら作り直し、入力途中の文字が次の Issue に残らないようにする。
                         .id(issue.id)
-                        // 4 つのタブの名前が収まる幅にする。
+                        // タブの名前が収まる幅にする。
                         .frame(width: 420)
                         .transition(.move(edge: .trailing))
                     }
@@ -49,6 +55,8 @@ struct ContentView: View {
                 // 開閉のときだけアニメーションする。別の Issue に切り替えたときは中身を入れ替えるだけにする。
                 .animation(.default, value: viewModel.isDetailPresented)
                 .navigationTitle(title)
+                // アーカイブしたプロジェクトを表示しているときは、タイトルの下に添える。
+                .navigationSubtitle(viewModel.isSelectedProjectArchived ? "アーカイブ済み" : "")
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         appearanceMenu
@@ -76,12 +84,55 @@ struct ContentView: View {
             NewIssueView(viewModel: viewModel)
         }
         .sheet(isPresented: $viewModel.isAddingProject) {
-            NewProjectView(viewModel: viewModel)
+            ProjectFormView(viewModel: viewModel)
+        }
+        .sheet(item: $viewModel.editingProject) { project in
+            ProjectFormView(viewModel: viewModel, project: project)
+        }
+        .alert(
+            deletionTitle,
+            isPresented: isConfirmingDeletion,
+            presenting: viewModel.projectPendingDeletion
+        ) { project in
+            Button("削除", role: .destructive) {
+                viewModel.deleteProject(project.id)
+            }
+            Button("キャンセル", role: .cancel) {}
+        } message: { project in
+            Text(deletionMessage(for: project))
         }
     }
 }
 
 extension ContentView {
+    /// プロジェクトの削除の確認を表示しているか。閉じたら、削除の対象を外す。
+    private var isConfirmingDeletion: Binding<Bool> {
+        Binding(
+            get: { viewModel.projectPendingDeletion != nil },
+            set: { isPresented in
+                if !isPresented {
+                    viewModel.projectPendingDeletion = nil
+                }
+            }
+        )
+    }
+
+    private var deletionTitle: String {
+        guard let project = viewModel.projectPendingDeletion else {
+            return ""
+        }
+        return "プロジェクト「\(project.name)」を削除しますか？"
+    }
+
+    /// 削除の確認の本文。消える Issue の件数を示す。
+    private func deletionMessage(for project: Project) -> String {
+        let count = viewModel.issueCount(in: project.id)
+        if count == 0 {
+            return "このプロジェクトには Issue がありません。この操作は取り消せません。"
+        }
+        return "所属する \(count) 件の Issue と、そのコメントもすべて削除されます。この操作は取り消せません。"
+    }
+
     /// 外観を切り替えるボタン。押すと、システム、ライト、ダークから選べるメニューが開く。
     private var appearanceMenu: some View {
         Menu {

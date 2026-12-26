@@ -33,6 +33,8 @@ extension DomainError {
             "キー「\(key)」のプロジェクトはすでにあります。別のキーにしてください。"
         case .projectNotFound:
             "プロジェクトが見つかりません。"
+        case .projectArchived(let name):
+            "プロジェクト「\(name)」はアーカイブ済みのため、Issue を追加できません。先にアーカイブを解除してください。"
         case .invalidIssueKey(let text):
             "課題キー「\(text)」の形式が正しくありません（例：WORK-12）。"
         case .invalidIssueNumber:

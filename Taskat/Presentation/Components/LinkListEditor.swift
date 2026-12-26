@@ -11,13 +11,13 @@ import SwiftUI
 ///
 /// フォームの `Section` の中に置く。リンクは押すとブラウザで開く。
 struct LinkListEditor: View {
-    let links: [IssueLink]
+    let links: [ExternalLink]
 
     /// 「追加」が押されたときに呼ばれる。規則に違反していれば `DomainError` を投げる。
     let onAdd: (_ url: String, _ title: String) throws -> Void
 
     /// 削除のボタンが押されたときに呼ばれる。
-    let onRemove: (IssueLink.ID) -> Void
+    let onRemove: (ExternalLink.ID) -> Void
 
     @State private var url = ""
     @State private var title = ""

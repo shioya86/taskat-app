@@ -78,6 +78,8 @@ struct StatusColumnView: View {
 
     private func groupHeader(_ project: Project) -> some View {
         HStack(spacing: 6) {
+            project.iconImage
+                .font(.caption)
             Text(project.name)
                 .font(.caption.bold())
             Text(project.key.rawValue)

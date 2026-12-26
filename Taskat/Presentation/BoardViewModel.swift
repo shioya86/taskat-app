@@ -43,6 +43,12 @@ final class BoardViewModel {
     /// プロジェクトの追加画面を表示しているか。
     var isAddingProject = false
 
+    /// 編集画面で編集中のプロジェクト。`nil` なら編集画面を表示しない。
+    var editingProject: Project?
+
+    /// 削除の確認を表示しているプロジェクト。`nil` なら確認を表示しない。
+    var projectPendingDeletion: Project?
+
     /// ドラッグ中の Issue。ドロップ先が受け付けるかの判定に使う。
     var draggingIssueID: Issue.ID?
 
@@ -85,9 +91,28 @@ final class BoardViewModel {
         }
     }
 
-    /// すべての Issue の件数。
+    /// 「すべて」に表示する Issue の件数。アーカイブしたプロジェクトの Issue は数えない。
     var allIssuesCount: Int {
-        issues.count
+        let activeIDs = Set(activeProjects.map(\.id))
+        return issues.count { activeIDs.contains($0.projectID) }
+    }
+
+    /// アーカイブしていないプロジェクト。サイドバーの「プロジェクト」の一覧に、この順で並べる。
+    var activeProjects: [Project] {
+        projects.filter { !$0.isArchived }
+    }
+
+    /// アーカイブしたプロジェクト。サイドバーの「アーカイブ済み」に並べる。
+    var archivedProjects: [Project] {
+        projects.filter(\.isArchived)
+    }
+
+    /// サイドバーで選んでいるプロジェクトがアーカイブ済みか。
+    var isSelectedProjectArchived: Bool {
+        guard case .project(let id) = selectedItem else {
+            return false
+        }
+        return projects.first { $0.id == id }?.isArchived ?? false
     }
 
     /// 選択中の Issue。選択されていなければ `nil`。
@@ -136,8 +161,9 @@ final class BoardViewModel {
     private var visibleProjects: [Project] {
         switch selectedItem {
         case .allIssues:
-            projects
+            activeProjects
         case .project(let id):
+            // アーカイブしたプロジェクトも、サイドバーの「アーカイブ済み」から選べば表示する。
             projects.filter { $0.id == id }
         case nil:
             []
@@ -159,19 +185,19 @@ final class BoardViewModel {
 
     // MARK: - 追加
 
-    /// Issue を追加できるか。プロジェクトが 1 つもなければ追加できない。
+    /// Issue を追加できるか。アーカイブしていないプロジェクトが 1 つもなければ追加できない。
     var canAddIssue: Bool {
-        !projects.isEmpty
+        !activeProjects.isEmpty
     }
 
     /// Issue の追加画面で、初めから選んでおくプロジェクト。
     ///
-    /// サイドバーでプロジェクトを選んでいればそのプロジェクト、それ以外は一番上のプロジェクト。
+    /// サイドバーでアーカイブしていないプロジェクトを選んでいればそのプロジェクト、それ以外は一番上のプロジェクト。
     var defaultProjectIDForNewIssue: Project.ID? {
-        if case .project(let id) = selectedItem {
+        if case .project(let id) = selectedItem, activeProjects.contains(where: { $0.id == id }) {
             return id
         }
-        return projects.first?.id
+        return activeProjects.first?.id
     }
 
     /// Issue を追加し、追加した Issue を選択して詳細パネルを開く。
@@ -186,11 +212,15 @@ final class BoardViewModel {
         dueDate: Date?,
         priority: IssuePriority? = .default,
         labelIDs: Set<IssueLabel.ID> = [],
-        links: [IssueLink] = [],
+        links: [ExternalLink] = [],
         checklist: [ChecklistItem] = []
     ) throws {
         guard let project = projects.first(where: { $0.id == projectID }) else {
             throw DomainError.projectNotFound(id: projectID)
+        }
+        // アーカイブしたプロジェクトへの追加を拒むのは、本来はユースケースの仕事。ユースケースができるまでの代わりにここで行う。
+        guard !project.isArchived else {
+            throw DomainError.projectArchived(name: project.name)
         }
         // ラベルが存在するかの確認は、本来はユースケースの仕事。ユースケースができるまでの代わりにここで行う。
         let knownLabelIDs = Set(labels.map(\.id))
@@ -227,14 +257,102 @@ final class BoardViewModel {
     /// キーの重複の確認は、本来はユースケースの仕事。ユースケースができるまでの代わりにここで行う。
     ///
     /// - Throws: Domain の規則に違反したら `DomainError`。
-    func addProject(name: String, key: String) throws {
+    func addProject(
+        name: String,
+        key: String,
+        body: String = "",
+        links: [ExternalLink] = [],
+        color: PaletteColor = .blue,
+        icon: ProjectIcon = .folder
+    ) throws {
         let projectKey = try ProjectKey(key)
         guard !projects.contains(where: { $0.key == projectKey }) else {
             throw DomainError.duplicateProjectKey(projectKey.rawValue)
         }
-        let project = try Project(key: projectKey, name: name)
+        let project = try Project(key: projectKey, name: name, body: body, links: links, color: color, icon: icon)
         projects.append(project)
         selectedItem = .project(project.id)
+    }
+
+    /// プロジェクトの名前、説明、リンク、色、アイコンをまとめて変更する。
+    ///
+    /// どれかが規則に違反していれば、どれも変更しない。
+    ///
+    /// - Throws: 名前が空、同じ URL のリンクがあるときは `DomainError`。
+    func updateProject(
+        _ projectID: Project.ID,
+        name: String,
+        body: String,
+        links: [ExternalLink],
+        color: PaletteColor,
+        icon: ProjectIcon
+    ) throws {
+        guard let index = projects.firstIndex(where: { $0.id == projectID }) else {
+            throw DomainError.projectNotFound(id: projectID)
+        }
+        // 写しに変更を加え、すべて規則を満たしたときだけ書き戻す。
+        var project = projects[index]
+        try project.rename(to: name)
+        project.updateBody(body)
+        try project.replaceLinks(with: links)
+        project.color = color
+        project.icon = icon
+        projects[index] = project
+    }
+
+    /// プロジェクトを削除する。所属する Issue と、その Issue のコメントもまとめて削除する。
+    func deleteProject(_ projectID: Project.ID) {
+        let removedIssueIDs = Set(issues.filter { $0.projectID == projectID }.map(\.id))
+        comments.removeAll { removedIssueIDs.contains($0.issueID) }
+        issues.removeAll { $0.projectID == projectID }
+        projects.removeAll { $0.id == projectID }
+        lastIssueNumbers[projectID] = nil
+
+        if selectedItem == .project(projectID) {
+            selectedItem = .allIssues
+        }
+        if let selectedIssueID, removedIssueIDs.contains(selectedIssueID) {
+            self.selectedIssueID = nil
+        }
+    }
+
+    /// サイドバーの「プロジェクト」の一覧で、並び順を変える。「すべて」の表示の区切りも、この順番に並ぶ。
+    ///
+    /// 引数の意味は SwiftUI の `onMove` と同じで、番号はアーカイブしていないプロジェクトの一覧での位置。
+    /// `destination` は、移す前の一覧での挿入位置。
+    func moveProjects(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var active = activeProjects
+        let moving = source.map { active[$0] }
+        // 挿入位置より前にあった要素を取り除いた分だけ、挿入位置を前にずらす。
+        let insertIndex = destination - source.count { $0 < destination }
+        for index in source.reversed() {
+            active.remove(at: index)
+        }
+        active.insert(contentsOf: moving, at: insertIndex)
+        projects = active + archivedProjects
+    }
+
+    /// プロジェクトをアーカイブする。サイドバーの「アーカイブ済み」に移り、「すべて」の表示から消える。
+    func archiveProject(_ projectID: Project.ID) {
+        guard let index = projects.firstIndex(where: { $0.id == projectID }) else {
+            return
+        }
+        projects[index].archive()
+    }
+
+    /// プロジェクトのアーカイブを解除する。サイドバーの「プロジェクト」の一覧の末尾に戻る。
+    func unarchiveProject(_ projectID: Project.ID) {
+        guard let index = projects.firstIndex(where: { $0.id == projectID }) else {
+            return
+        }
+        var project = projects.remove(at: index)
+        project.unarchive()
+        projects.insert(project, at: activeProjects.count)
+    }
+
+    /// プロジェクトに所属する Issue の件数。
+    func issueCount(in projectID: Project.ID) -> Int {
+        issues.count { $0.projectID == projectID }
     }
 
     /// ラベルを追加する。
@@ -242,7 +360,7 @@ final class BoardViewModel {
     /// 名前の重複の確認は、本来はユースケースの仕事。ユースケースができるまでの代わりにここで行う。
     ///
     /// - Throws: Domain の規則に違反したら `DomainError`。
-    func addLabel(name: String, color: LabelColor) throws {
+    func addLabel(name: String, color: PaletteColor) throws {
         let label = try IssueLabel(name: name, color: color)
         guard !labels.contains(where: { $0.name.caseInsensitiveCompare(label.name) == .orderedSame }) else {
             throw DomainError.duplicateLabelName(label.name)
@@ -384,7 +502,7 @@ final class BoardViewModel {
     ///
     /// - Throws: URL の形式が正しくない、表示名が長すぎる、同じ URL がすでにあるときは `DomainError`。
     func addLink(to issueID: Issue.ID, url: String, title: String) throws {
-        let link = try IssueLink(url: url, title: title)
+        let link = try ExternalLink(url: url, title: title)
         guard let index = issues.firstIndex(where: { $0.id == issueID }) else {
             throw DomainError.issueNotFound(id: issueID)
         }
@@ -392,7 +510,7 @@ final class BoardViewModel {
     }
 
     /// Issue からリンクを外す。
-    func removeLink(_ linkID: IssueLink.ID, from issueID: Issue.ID) {
+    func removeLink(_ linkID: ExternalLink.ID, from issueID: Issue.ID) {
         updateIssue(id: issueID) { $0.removeLink(id: linkID) }
     }
 
@@ -545,10 +663,10 @@ extension BoardViewModel {
             "エアコンのフィルターを掃除する": .low,
         ]
         // 仮データの Issue に付けるリンク。タイトルで指定する。
-        let linksByTitle: [String: [IssueLink]] = [
+        let linksByTitle: [String: [ExternalLink]] = [
             "提案資料を作る": [
-                try! IssueLink(url: "https://example.com/proposal/draft", title: "提案資料の下書き"),
-                try! IssueLink(url: "https://example.com/meeting/notes"),
+                try! ExternalLink(url: "https://example.com/proposal/draft", title: "提案資料の下書き"),
+                try! ExternalLink(url: "https://example.com/meeting/notes"),
             ],
         ]
         // 仮データの Issue のチェックリスト。タイトルで指定する。
@@ -577,11 +695,33 @@ extension BoardViewModel {
             "自転車のタイヤを交換する": [shopping.id, research.id],
         ]
 
+        // 仮データのプロジェクトの説明とリンク。キーで指定する。
+        let projectBodies: [String: String] = [
+            "WORK": "会社の業務。打ち合わせの準備、資料作成、事務手続きを入れる。",
+            "HOME": "家のことと手続き。",
+        ]
+        let projectLinks: [String: [ExternalLink]] = [
+            "WORK": [try! ExternalLink(url: "https://example.com/team/wiki", title: "チームの Wiki")],
+        ]
+
+        let projectStyles: [String: (color: PaletteColor, icon: ProjectIcon)] = [
+            "WORK": (.blue, .briefcase),
+            "HOME": (.green, .house),
+            "HOBBY": (.orange, .gameController),
+        ]
+
         var projects: [Project] = []
         var issues: [Issue] = []
         for sample in samples {
             let key = try! ProjectKey(sample.key)
-            let project = try! Project(key: key, name: sample.name)
+            let project = try! Project(
+                key: key,
+                name: sample.name,
+                body: projectBodies[sample.key] ?? "",
+                links: projectLinks[sample.key] ?? [],
+                color: projectStyles[sample.key]?.color ?? .blue,
+                icon: projectStyles[sample.key]?.icon ?? .folder
+            )
             projects.append(project)
             var positions: [UUID: Int] = [:]
             for (index, issue) in sample.issues.enumerated() {

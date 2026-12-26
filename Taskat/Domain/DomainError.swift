@@ -42,6 +42,9 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// 指定された id のプロジェクトが見つからない。
     case projectNotFound(id: UUID)
 
+    /// アーカイブしたプロジェクトに Issue を追加しようとした。
+    case projectArchived(name: String)
+
     /// 課題キーの形式が正しくない。課題キーはプロジェクトのキーと 1 以上の番号をハイフンでつないだ文字列である（例：`PROJ-12`）。
     case invalidIssueKey(String)
 
@@ -75,7 +78,7 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// リンクの表示名が長すぎる。
     case linkTitleTooLong(length: Int, limit: Int)
 
-    /// 同じ URL のリンクが、その Issue にすでにある。
+    /// 同じ URL のリンクが、その Issue やプロジェクトにすでにある。
     case duplicateLink(URL)
 
     /// チェックリストの項目の文が空（前後の空白を除いて 0 文字）だった。

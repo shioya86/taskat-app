@@ -25,10 +25,10 @@ nonisolated struct IssueLabel: Identifiable, Equatable, Sendable {
     private(set) var name: String
 
     /// 表示に使う色。
-    var color: LabelColor
+    var color: PaletteColor
 
     /// - Throws: 名前が空なら `DomainError.emptyLabelName`、長すぎれば `DomainError.labelNameTooLong`。
-    init(id: UUID = UUID(), name: String, color: LabelColor = .gray) throws {
+    init(id: UUID = UUID(), name: String, color: PaletteColor = .gray) throws {
         self.id = id
         self.name = try Self.validatedName(name)
         self.color = color

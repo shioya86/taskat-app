@@ -1,5 +1,5 @@
 //
-//  IssueLink.swift
+//  ExternalLink.swift
 //  Taskat
 //
 //  Created by shioya86 on 2026/12/27.
@@ -7,11 +7,11 @@
 
 import Foundation
 
-/// Issue に関係する URL（資料、プルリクエスト、外部のチケットなど）。1 つの Issue に複数持てる。
+/// Issue やプロジェクトに関係する URL（資料、プルリクエスト、外部のチケット、リポジトリなど）。複数持てる。
 ///
 /// 1 つのリンクだけで判断できる規則（URL の形式、表示名の長さ）は、この型が守る。
-/// 同じ Issue の中での URL の重複の禁止は、`Issue` が守る。
-nonisolated struct IssueLink: Identifiable, Equatable, Sendable {
+/// 同じ Issue やプロジェクトの中での URL の重複の禁止は、リンクを持つ側（`Issue`、`Project`）が守る。
+nonisolated struct ExternalLink: Identifiable, Equatable, Sendable {
     /// 表示名の最大文字数。
     static let titleLimit = 50
 
@@ -30,6 +30,18 @@ nonisolated struct IssueLink: Identifiable, Equatable, Sendable {
         self.id = id
         self.url = try Self.validatedURL(url)
         self.title = try Self.validatedTitle(title)
+    }
+
+    /// 同じ URL のリンクが含まれていないか確かめる。リンクを持つ側（`Issue`、`Project`）が使う。
+    ///
+    /// - Throws: 同じ URL のリンクがあれば `DomainError.duplicateLink`。
+    static func checkNoDuplicates(_ links: [ExternalLink]) throws {
+        var seen: Set<URL> = []
+        for link in links {
+            guard seen.insert(link.url).inserted else {
+                throw DomainError.duplicateLink(link.url)
+            }
+        }
     }
 
     private static func validatedURL(_ text: String) throws -> URL {

@@ -8,14 +8,38 @@
 import SwiftUI
 
 /// サイドバー。全 Issue を対象にした項目と、プロジェクトの一覧を表示する。選んだ項目が `selection` に入る。
+/// アーカイブしたプロジェクトは、一番下の閉じた「アーカイブ済み」の区切りにまとめる。
 /// 左下には、この Mac のユーザーのアイコンと名前を表示する。
 struct ProjectSidebarView: View {
+    /// アーカイブしていないプロジェクト。
     let projects: [Project]
+
+    /// アーカイブしたプロジェクト。
+    let archivedProjects: [Project]
+
     let allIssuesCount: Int
     @Binding var selection: SidebarItem?
 
     /// 「プロジェクト」の見出しの「＋」ボタンが押されたときに呼ばれる。
     let onAddProject: () -> Void
+
+    /// 右クリックのメニューで「プロジェクトを編集…」が選ばれたときに呼ばれる。
+    let onEditProject: (Project) -> Void
+
+    /// 右クリックのメニューで「プロジェクトを削除…」が選ばれたときに呼ばれる。
+    let onDeleteProject: (Project) -> Void
+
+    /// プロジェクトがドラッグで並べ替えられたときに呼ばれる。
+    let onMoveProjects: (IndexSet, Int) -> Void
+
+    /// 右クリックのメニューで「アーカイブ」が選ばれたときに呼ばれる。
+    let onArchiveProject: (Project) -> Void
+
+    /// 右クリックのメニューで「アーカイブを解除」が選ばれたときに呼ばれる。
+    let onUnarchiveProject: (Project) -> Void
+
+    /// 「アーカイブ済み」の区切りを開いているか。初めは閉じておく。
+    @State private var showsArchived = false
 
     var body: some View {
         List(selection: $selection) {
@@ -27,15 +51,9 @@ struct ProjectSidebarView: View {
 
             Section {
                 ForEach(projects) { project in
-                    HStack {
-                        Label(project.name, systemImage: "folder")
-                        Spacer()
-                        Text(project.key.rawValue)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
-                    .tag(SidebarItem.project(project.id))
+                    projectRow(project)
                 }
+                .onMove(perform: onMoveProjects)
             } header: {
                 HStack {
                     Text("プロジェクト")
@@ -50,6 +68,14 @@ struct ProjectSidebarView: View {
                 // 右端に寄りすぎないよう、右側に余白を取る。
                 .padding(.trailing, 16)
             }
+
+            if !archivedProjects.isEmpty {
+                Section("アーカイブ済み", isExpanded: $showsArchived) {
+                    ForEach(archivedProjects) { project in
+                        projectRow(project)
+                    }
+                }
+            }
         }
         // macOS 26 の、スクロールする内容の端に置くバーとして配置する。
         // リストの内容がバーの下に隠れるとき、OS 標準のぼかしがかかる。
@@ -59,14 +85,58 @@ struct ProjectSidebarView: View {
     }
 }
 
+extension ProjectSidebarView {
+    /// プロジェクトの 1 行。アイコン、名前、キーを並べ、右クリックのメニューを付ける。
+    private func projectRow(_ project: Project) -> some View {
+        HStack {
+            Label {
+                Text(project.name)
+            } icon: {
+                project.iconImage
+            }
+            Spacer()
+            Text(project.key.rawValue)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+        }
+        .tag(SidebarItem.project(project.id))
+        // マウスを乗せると説明を表示する。
+        .help(project.body)
+        .contextMenu {
+            Button("プロジェクトを編集…") {
+                onEditProject(project)
+            }
+            if project.isArchived {
+                Button("アーカイブを解除") {
+                    onUnarchiveProject(project)
+                }
+            } else {
+                Button("アーカイブ") {
+                    onArchiveProject(project)
+                }
+            }
+            Divider()
+            Button("プロジェクトを削除…", role: .destructive) {
+                onDeleteProject(project)
+            }
+        }
+    }
+}
+
 #Preview {
     @Previewable @State var selection: SidebarItem? = .allIssues
     let viewModel = BoardViewModel.sample()
     ProjectSidebarView(
-        projects: viewModel.projects,
+        projects: viewModel.activeProjects,
+        archivedProjects: viewModel.archivedProjects,
         allIssuesCount: viewModel.allIssuesCount,
         selection: $selection,
-        onAddProject: {}
+        onAddProject: {},
+        onEditProject: { _ in },
+        onDeleteProject: { _ in },
+        onMoveProjects: { _, _ in },
+        onArchiveProject: { _ in },
+        onUnarchiveProject: { _ in }
     )
         .frame(width: 220, height: 300)
 }
