@@ -1,0 +1,97 @@
+{
+  "tools": [
+    {
+      "name": "list_projects",
+      "title": "プロジェクトの一覧",
+      "description": "プロジェクトの一覧を、サイドバーの並び順で返す。各プロジェクトのキー（例：WORK）は、Issue の課題キー（例：WORK-12）の先頭に使われる。",
+      "rest": { "method": "GET", "path": "/api/projects" },
+      "annotations": { "readOnlyHint": true },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "include_archived": { "type": "boolean", "description": "アーカイブしたプロジェクトも含めるか。省略すると含めない。" }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_project",
+      "title": "プロジェクトの取得",
+      "description": "キーを指定して、プロジェクトを 1 つ返す。",
+      "rest": { "method": "GET", "path": "/api/projects/{key}" },
+      "annotations": { "readOnlyHint": true },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": { "type": "string", "description": "プロジェクトのキー（例：WORK）。" }
+        },
+        "required": ["key"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_issues",
+      "title": "Issue の一覧",
+      "description": "Issue の一覧を返す。条件を指定すると絞り込む。並びは、プロジェクトの並び順、ステータスの並び順（カンバンの左から右）、列内の順。アーカイブしたプロジェクトの Issue は、include_archived か project を指定したときだけ含める。説明、リンク、チェックリストも含む。コメントは件数だけを含み、本文は list_comments で読む。",
+      "rest": { "method": "GET", "path": "/api/issues" },
+      "annotations": { "readOnlyHint": true },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": { "type": "string", "description": "プロジェクトのキー（例：WORK）。" },
+          "status": { "type": "string", "description": "ステータスの名前（例：In Progress）。使える名前は list_statuses で確かめる。" },
+          "category": { "type": "string", "enum": ["todo", "inProgress", "done"], "description": "ステータスのカテゴリ。" },
+          "label": { "type": "string", "description": "ラベルの名前。このラベルが付いた Issue に絞る。" },
+          "include_archived": { "type": "boolean", "description": "アーカイブしたプロジェクトの Issue も含めるか。" }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_issue",
+      "title": "Issue の取得",
+      "description": "課題キーを指定して、Issue を 1 つ返す。結果の updated_at は、変更のツールの expected_updated_at に渡すと、ほかの操作との食い違いを検出できる。",
+      "rest": { "method": "GET", "path": "/api/issues/{key}" },
+      "annotations": { "readOnlyHint": true },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": { "type": "string", "description": "課題キー（例：WORK-12）。大文字と小文字は区別しない。" }
+        },
+        "required": ["key"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_comments",
+      "title": "コメントの一覧",
+      "description": "Issue のコメントを、古い順に返す。",
+      "rest": { "method": "GET", "path": "/api/issues/{key}/comments" },
+      "annotations": { "readOnlyHint": true },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": { "type": "string", "description": "課題キー（例：WORK-12）。" }
+        },
+        "required": ["key"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_statuses",
+      "title": "ステータスの一覧",
+      "description": "ステータス（カンバンの列）の一覧を、並び順で返す。各ステータスは、todo、inProgress、done のどれかのカテゴリに属する。",
+      "rest": { "method": "GET", "path": "/api/statuses" },
+      "annotations": { "readOnlyHint": true },
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "list_labels",
+      "title": "ラベルの一覧",
+      "description": "ラベルの一覧を返す。",
+      "rest": { "method": "GET", "path": "/api/labels" },
+      "annotations": { "readOnlyHint": true },
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    }
+  ]
+}

@@ -8,7 +8,7 @@
 import AppKit
 import SwiftUI
 
-/// 設定ウィンドウの「API」タブ。AI や外部ツール向けのサーバーのアドレスと状態を表示する。
+/// 設定ウィンドウの「API」タブ。AI や外部ツール向けのサーバー（REST と MCP）のアドレスと状態を表示する。
 struct APISettingsView: View {
     let status: APIServerStatus
 
@@ -62,6 +62,41 @@ struct APISettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section {
+                HStack {
+                    Text(mcpURL)
+                        .font(.body.monospaced())
+                        .textSelection(.enabled)
+                    Spacer()
+                    Button {
+                        copy(mcpURL)
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("MCP のアドレスをコピー")
+                }
+                HStack(alignment: .top) {
+                    Text(claudeCodeCommand)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                    Spacer()
+                    Button {
+                        copy(claudeCodeCommand)
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("コマンドをコピー")
+                }
+            } header: {
+                Text("MCP")
+            } footer: {
+                Text("AI クライアントにこのアドレスを登録すると、Taskat の操作をツールとして使えます。Claude Code には、上のコマンドで登録できます。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("動作の確認") {
                 HStack(alignment: .top) {
                     Text(healthCommand)
@@ -98,6 +133,14 @@ struct APISettingsView: View {
 
     private var openAPIURL: String {
         "\(status.baseURL)/api/openapi.yaml"
+    }
+
+    private var mcpURL: String {
+        "\(status.baseURL)/mcp"
+    }
+
+    private var claudeCodeCommand: String {
+        "claude mcp add --transport http taskat \(mcpURL)"
     }
 
     private var healthCommand: String {
