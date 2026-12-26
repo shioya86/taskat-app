@@ -33,10 +33,13 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 現在のステータス。
     private(set) var statusID: UUID
 
+    /// 期限。日付だけを持ち、その日の 0 時（利用者のカレンダー）として保持する。`nil` なら期限なし。
+    private(set) var dueDate: Date?
+
     /// 作成日時。
     let createdAt: Date
 
-    /// 最終更新日時。タイトル、説明、ステータスを変更すると更新される。
+    /// 最終更新日時。タイトル、説明、ステータス、期限を変更すると更新される。
     private(set) var updatedAt: Date
 
     /// - Throws: タイトルが空なら `DomainError.emptyIssueTitle`。
@@ -48,6 +51,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         title: String,
         body: String = "",
         statusID: UUID,
+        dueDate: Date? = nil,
         createdAt: Date = .now,
         updatedAt: Date? = nil
     ) throws {
@@ -57,6 +61,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.title = try Self.validatedTitle(title)
         self.body = body
         self.statusID = statusID
+        self.dueDate = dueDate.map(Self.startOfDay)
         self.createdAt = createdAt
         self.updatedAt = updatedAt ?? createdAt
     }
@@ -80,6 +85,27 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     mutating func changeStatus(to newStatusID: UUID) {
         statusID = newStatusID
         updatedAt = .now
+    }
+
+    /// 期限を変更する。時刻は切り捨てて日付だけを保持する。`nil` を渡すと期限を外す。過去の日付も設定できる。
+    mutating func changeDueDate(to newDueDate: Date?) {
+        dueDate = newDueDate.map(Self.startOfDay)
+        updatedAt = .now
+    }
+
+    /// 期限切れかどうか。
+    ///
+    /// ステータスのカテゴリが `done` 以外で、期限の日付が `now` の日付より前なら期限切れとする。
+    /// 期限当日はまだ期限切れではない。
+    func isOverdue(statusCategory: StatusCategory, now: Date = .now) -> Bool {
+        guard let dueDate, statusCategory != .done else {
+            return false
+        }
+        return dueDate < Self.startOfDay(now)
+    }
+
+    private static func startOfDay(_ date: Date) -> Date {
+        Calendar.current.startOfDay(for: date)
     }
 
     private static func validatedTitle(_ title: String) throws -> String {

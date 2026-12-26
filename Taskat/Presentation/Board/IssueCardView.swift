@@ -1,0 +1,79 @@
+//
+//  IssueCardView.swift
+//  Taskat
+//
+//  Created by shioya86 on 2026/12/27.
+//
+
+import SwiftUI
+
+/// カンバン上の 1 枚のカード。課題キー、タイトル、説明の冒頭、期限を表示する。
+struct IssueCardView: View {
+    let issue: Issue
+
+    /// 選択中なら枠をアクセントカラーで強調する。
+    var isSelected = false
+
+    /// 期限切れなら期限を赤く表示する。
+    var isOverdue = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(issue.key.description)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+            Text(issue.title)
+                .font(.body)
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !bodyPreview.isEmpty {
+                Text(bodyPreview)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let dueDate = issue.dueDate {
+                Label(dueDate.dueDateText, systemImage: "calendar")
+                    .font(.caption)
+                    .foregroundStyle(isOverdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .help(isOverdue ? "期限切れ" : "期限")
+            }
+        }
+        .padding(10)
+        .background(.background, in: RoundedRectangle(cornerRadius: 8))
+        .contentShape(RoundedRectangle(cornerRadius: 8))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator),
+                              lineWidth: isSelected ? 2 : 1)
+        }
+    }
+
+    /// 説明の冒頭。改行を空白に置き換えて 1 つの文として詰める。説明が空なら空文字列。
+    private var bodyPreview: String {
+        issue.body
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+}
+
+extension Date {
+    /// 期限の表示用の文字列（例：2027-01-01）。利用者のタイムゾーンで日付を求める。
+    var dueDateText: String {
+        formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+    }
+}
+
+#Preview {
+    let viewModel = BoardViewModel.sample()
+    VStack {
+        IssueCardView(issue: viewModel.issues[0])
+        IssueCardView(issue: viewModel.issues[1], isSelected: true)
+        IssueCardView(issue: viewModel.issues[0], isOverdue: true)
+    }
+        .frame(width: 240)
+        .padding()
+}
