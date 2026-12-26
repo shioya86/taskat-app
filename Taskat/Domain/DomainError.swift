@@ -5,10 +5,27 @@
 //  Created by shioya86 on 2026/12/27.
 //
 
+import Foundation
+
 /// Domain の規則に違反したときに投げるエラー。
 ///
 /// 呼び出し側（画面、REST、MCP）は、このエラーをそれぞれの表現に変換して利用者や AI エージェントに返す。
 nonisolated enum DomainError: Error, Equatable, Sendable {
     /// ステータスの名前が空（前後の空白を除いて 0 文字）だった。
     case emptyStatusName
+
+    /// 同じ名前のステータスがすでにある。名前の比較では大文字と小文字を区別しない。
+    case duplicateStatusName(String)
+
+    /// ステータスが 1 つもない一覧を作ろうとした。
+    case emptyStatusList
+
+    /// 最後の 1 つのステータスを削除しようとした。ステータスは最低 1 つ必要である。
+    case lastStatusCannotBeRemoved
+
+    /// 指定された id のステータスが見つからない。
+    case statusNotFound(id: UUID)
+
+    /// ステータスの移動先の位置が範囲外だった。
+    case statusIndexOutOfRange(index: Int, validRange: ClosedRange<Int>)
 }
