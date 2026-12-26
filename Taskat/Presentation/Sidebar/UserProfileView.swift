@@ -10,6 +10,7 @@ import Collaboration
 import SwiftUI
 
 /// この Mac のユーザーのアイコンと名前。サイドバーの左下に表示し、誰のタスクかを示す。
+/// 右端には、設定ウィンドウを開くボタンを置く。
 ///
 /// 名前は macOS のユーザーアカウントのフルネーム、アイコンはアカウントの写真を使う。
 /// 写真を読めなかったときは、名前の頭文字を丸の中に表示する。
@@ -18,18 +19,30 @@ struct UserProfileView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            avatar
-                .frame(width: 28, height: 28)
-                .clipShape(Circle())
-            Text(profile.name)
-                .font(.callout)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            HStack(spacing: 8) {
+                avatar
+                    .frame(width: 28, height: 28)
+                    .clipShape(Circle())
+                Text(profile.name)
+                    .font(.callout)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            // アイコンと名前を 1 つのまとまりとして読み上げる。設定のボタンは別に読み上げる。
+            .accessibilityElement(children: .combine)
+
             Spacer()
+
+            // 設定ウィンドウを開く。メニューの「Taskat ▸ 設定…」（⌘,）と同じウィンドウが開く。
+            SettingsLink {
+                Image(systemName: "gearshape")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("設定")
+            .help("設定（⌘,）")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder

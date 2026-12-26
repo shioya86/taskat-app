@@ -34,6 +34,7 @@ struct ContentView: View {
                         IssueDetailView(
                             issue: issue,
                             status: viewModel.status(of: issue),
+                            labels: viewModel.labels(of: issue),
                             isOverdue: viewModel.isOverdue(issue),
                             onClose: { viewModel.isDetailPresented = false }
                         )

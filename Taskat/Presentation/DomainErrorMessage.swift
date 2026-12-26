@@ -41,6 +41,14 @@ extension DomainError {
             "タイトルを入力してください。"
         case .issueTitleTooLong(let length, let limit):
             "タイトルが長すぎます（\(length) / \(limit) 文字）。要点だけの短い文にしてください。"
+        case .emptyLabelName:
+            "ラベルの名前を入力してください。"
+        case .labelNameTooLong(let length, let limit):
+            "ラベルの名前が長すぎます（\(length) / \(limit) 文字）。短い語にしてください。"
+        case .duplicateLabelName(let name):
+            "「\(name)」という名前のラベルはすでにあります。別の名前にしてください。"
+        case .labelNotFound:
+            "ラベルが見つかりません。"
         }
     }
 }

@@ -19,6 +19,7 @@ struct NewIssueView: View {
     @State private var bodyText = ""
     @State private var hasDueDate = false
     @State private var dueDate = Date.now
+    @State private var selectedLabelIDs: Set<IssueLabel.ID> = []
     @State private var errorMessage: String?
 
     /// タイトルの文字数。Domain と同じく、前後の空白を除いて数える。
@@ -71,6 +72,10 @@ struct NewIssueView: View {
                     .labelsHidden()
             }
 
+            Section("ラベル") {
+                labelPicker
+            }
+
             Section {
                 Toggle("期限を設定", isOn: $hasDueDate)
                 if hasDueDate {
@@ -103,6 +108,43 @@ struct NewIssueView: View {
         }
     }
 
+    /// ラベルの札を並べ、押すたびに付け外しする。付けたラベルには印を付けて濃く表示する。
+    @ViewBuilder
+    private var labelPicker: some View {
+        if viewModel.labels.isEmpty {
+            Text("ラベルはまだありません。設定（⌘,）の「ラベル」で追加できます。")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        } else {
+            FlowLayout(spacing: 6) {
+                ForEach(viewModel.labels) { label in
+                    let isSelected = selectedLabelIDs.contains(label.id)
+                    Button {
+                        if isSelected {
+                            selectedLabelIDs.remove(label.id)
+                        } else {
+                            selectedLabelIDs.insert(label.id)
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(label.color.color)
+                            Text(label.name)
+                        }
+                        .font(.callout)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(label.color.color.opacity(isSelected ? 0.25 : 0.08), in: Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private func create() {
         guard let projectID else {
             return
@@ -112,7 +154,8 @@ struct NewIssueView: View {
                 projectID: projectID,
                 title: title,
                 body: bodyText,
-                dueDate: hasDueDate ? dueDate : nil
+                dueDate: hasDueDate ? dueDate : nil,
+                labelIDs: selectedLabelIDs
             )
             dismiss()
         } catch let error as DomainError {

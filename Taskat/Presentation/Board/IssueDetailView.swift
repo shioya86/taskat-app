@@ -11,6 +11,10 @@ import SwiftUI
 struct IssueDetailView: View {
     let issue: Issue
     let status: Status?
+
+    /// 付いているラベル。名前順に並べたものを渡す。
+    let labels: [IssueLabel]
+
     let isOverdue: Bool
 
     /// 閉じるボタンか Esc キーが押されたときに呼ばれる。
@@ -60,6 +64,15 @@ struct IssueDetailView: View {
                 LabeledContent("更新日時", value: issue.updatedAt.formatted(date: .numeric, time: .shortened))
             }
 
+            Section("ラベル") {
+                if labels.isEmpty {
+                    Text("ラベルはありません")
+                        .foregroundStyle(.secondary)
+                } else {
+                    LabelChipList(labels: labels)
+                }
+            }
+
             Section("説明") {
                 if issue.body.isEmpty {
                     Text("説明はありません")
@@ -80,6 +93,7 @@ struct IssueDetailView: View {
     IssueDetailView(
         issue: issue,
         status: viewModel.status(of: issue),
+        labels: viewModel.labels(of: issue),
         isOverdue: viewModel.isOverdue(issue),
         onClose: {}
     )

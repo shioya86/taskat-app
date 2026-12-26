@@ -41,10 +41,15 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 連番の振り直しは、移動を行う側（ユースケース）が組み合わせ全体に対して行う。
     private(set) var position: Int
 
+    /// 付いているラベル。付けなくてもよく、同じラベルは 1 回だけ付く。
+    ///
+    /// ラベルが存在するかは、ラベルを付ける側（ユースケース）が確認する。
+    private(set) var labelIDs: Set<UUID>
+
     /// 作成日時。
     let createdAt: Date
 
-    /// 最終更新日時。タイトル、説明、ステータス、期限を変更すると更新される。
+    /// 最終更新日時。タイトル、説明、ステータス、期限、ラベルを変更すると更新される。
     private(set) var updatedAt: Date
 
     /// - Throws: タイトルが空なら `DomainError.emptyIssueTitle`。
@@ -58,6 +63,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         statusID: UUID,
         dueDate: Date? = nil,
         position: Int = 0,
+        labelIDs: Set<UUID> = [],
         createdAt: Date = .now,
         updatedAt: Date? = nil
     ) throws {
@@ -69,6 +75,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.statusID = statusID
         self.dueDate = dueDate.map(Self.startOfDay)
         self.position = position
+        self.labelIDs = labelIDs
         self.createdAt = createdAt
         self.updatedAt = updatedAt ?? createdAt
     }
@@ -97,6 +104,15 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 期限を変更する。時刻は切り捨てて日付だけを保持する。`nil` を渡すと期限を外す。過去の日付も設定できる。
     mutating func changeDueDate(to newDueDate: Date?) {
         dueDate = newDueDate.map(Self.startOfDay)
+        updatedAt = .now
+    }
+
+    /// 付けるラベルを変更する。渡した集合で置き換える。ラベルが存在するかは、呼び出す側が確認する。
+    mutating func changeLabels(to newLabelIDs: Set<UUID>) {
+        guard newLabelIDs != labelIDs else {
+            return
+        }
+        labelIDs = newLabelIDs
         updatedAt = .now
     }
 

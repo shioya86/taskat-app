@@ -110,6 +110,7 @@ private struct DraggableIssueCard: View {
         } label: {
             IssueCardView(
                 issue: issue,
+                labels: viewModel.labels(of: issue),
                 isSelected: issue.id == viewModel.selectedIssueID,
                 isOverdue: issue.isOverdue(statusCategory: group.status.category)
             )

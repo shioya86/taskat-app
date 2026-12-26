@@ -53,4 +53,16 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
 
     /// Issue のタイトルが長すぎる。タイトルは要点だけの短い文にする。
     case issueTitleTooLong(length: Int, limit: Int)
+
+    /// ラベルの名前が空（前後の空白を除いて 0 文字）だった。
+    case emptyLabelName
+
+    /// ラベルの名前が長すぎる。ラベルは短い語にする。
+    case labelNameTooLong(length: Int, limit: Int)
+
+    /// 同じ名前のラベルがすでにある。名前の比較では大文字と小文字を区別しない。
+    case duplicateLabelName(String)
+
+    /// 指定された id のラベルが見つからない。
+    case labelNotFound(id: UUID)
 }

@@ -30,5 +30,10 @@ struct TaskatApp: App {
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             }
         }
+
+        // 設定ウィンドウ。メニューの「Taskat ▸ 設定…」と ⌘, は、SwiftUI が自動で用意する。
+        Settings {
+            SettingsView(viewModel: viewModel)
+        }
     }
 }

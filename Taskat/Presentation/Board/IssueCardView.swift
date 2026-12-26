@@ -7,9 +7,12 @@
 
 import SwiftUI
 
-/// カンバン上の 1 枚のカード。課題キー、タイトル、説明の冒頭、期限を表示する。
+/// カンバン上の 1 枚のカード。課題キー、タイトル、ラベル、説明の冒頭、期限を表示する。
 struct IssueCardView: View {
     let issue: Issue
+
+    /// 付いているラベル。名前順に並べたものを渡す。
+    var labels: [IssueLabel] = []
 
     /// 選択中なら枠をアクセントカラーで強調する。
     var isSelected = false
@@ -26,6 +29,7 @@ struct IssueCardView: View {
                 .font(.body)
                 .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            LabelChipList(labels: labels)
             if !bodyPreview.isEmpty {
                 Text(bodyPreview)
                     .font(.caption)
@@ -72,7 +76,7 @@ extension Date {
 #Preview {
     let viewModel = BoardViewModel.sample()
     VStack {
-        IssueCardView(issue: viewModel.issues[0])
+        IssueCardView(issue: viewModel.issues[0], labels: viewModel.labels(of: viewModel.issues[0]))
         IssueCardView(issue: viewModel.issues[1], isSelected: true)
         IssueCardView(issue: viewModel.issues[0], isOverdue: true)
     }

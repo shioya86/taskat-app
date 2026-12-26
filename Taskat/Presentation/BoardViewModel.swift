@@ -19,6 +19,9 @@ final class BoardViewModel {
     private(set) var statusList: StatusList
     private(set) var issues: [Issue]
 
+    /// ラベルの一覧。名前順に並べて持つ。
+    private(set) var labels: [IssueLabel]
+
     /// サイドバーで選択中の項目。切り替えると、Issue の選択は解除する。
     var selectedItem: SidebarItem? {
         didSet {
@@ -48,10 +51,11 @@ final class BoardViewModel {
     /// 本来はリポジトリ（Data 層）が持つカウンター。リポジトリができるまでの代わり。
     private var lastIssueNumbers: [Project.ID: Int]
 
-    init(projects: [Project], statusList: StatusList, issues: [Issue]) {
+    init(projects: [Project], statusList: StatusList, issues: [Issue], labels: [IssueLabel] = []) {
         self.projects = projects
         self.statusList = statusList
         self.issues = issues
+        self.labels = labels.sorted(by: Self.labelOrder)
         self.lastIssueNumbers = Dictionary(
             issues.map { ($0.projectID, $0.key.number) },
             uniquingKeysWith: max
@@ -165,9 +169,20 @@ final class BoardViewModel {
     /// 番号の採番は、本来はリポジトリの仕事。リポジトリができるまでの代わりにここで行う。
     ///
     /// - Throws: Domain の規則に違反したら `DomainError`。
-    func addIssue(projectID: Project.ID, title: String, body: String, dueDate: Date?) throws {
+    func addIssue(
+        projectID: Project.ID,
+        title: String,
+        body: String,
+        dueDate: Date?,
+        labelIDs: Set<IssueLabel.ID> = []
+    ) throws {
         guard let project = projects.first(where: { $0.id == projectID }) else {
             throw DomainError.projectNotFound(id: projectID)
+        }
+        // ラベルが存在するかの確認は、本来はユースケースの仕事。ユースケースができるまでの代わりにここで行う。
+        let knownLabelIDs = Set(labels.map(\.id))
+        if let unknown = labelIDs.first(where: { !knownLabelIDs.contains($0) }) {
+            throw DomainError.labelNotFound(id: unknown)
         }
         let number = (lastIssueNumbers[projectID] ?? 0) + 1
         let statusID = statusList.first.id
@@ -178,7 +193,8 @@ final class BoardViewModel {
             body: body,
             statusID: statusID,
             dueDate: dueDate,
-            position: cellIssues(projectID: projectID, statusID: statusID).count
+            position: cellIssues(projectID: projectID, statusID: statusID).count,
+            labelIDs: labelIDs
         )
         issues.append(issue)
         lastIssueNumbers[projectID] = number
@@ -203,6 +219,30 @@ final class BoardViewModel {
         let project = try Project(key: projectKey, name: name)
         projects.append(project)
         selectedItem = .project(project.id)
+    }
+
+    /// ラベルを追加する。
+    ///
+    /// 名前の重複の確認は、本来はユースケースの仕事。ユースケースができるまでの代わりにここで行う。
+    ///
+    /// - Throws: Domain の規則に違反したら `DomainError`。
+    func addLabel(name: String, color: LabelColor) throws {
+        let label = try IssueLabel(name: name, color: color)
+        guard !labels.contains(where: { $0.name.caseInsensitiveCompare(label.name) == .orderedSame }) else {
+            throw DomainError.duplicateLabelName(label.name)
+        }
+        labels.append(label)
+        labels.sort(by: Self.labelOrder)
+    }
+
+    /// Issue に付いているラベル。ラベルの一覧と同じ名前順に並べる。
+    func labels(of issue: Issue) -> [IssueLabel] {
+        labels.filter { issue.labelIDs.contains($0.id) }
+    }
+
+    /// ラベルの並び順。名前順で、数字は数の大きさで比べる（例：「v2」は「v10」より前）。
+    private static func labelOrder(_ a: IssueLabel, _ b: IssueLabel) -> Bool {
+        a.name.localizedStandardCompare(b.name) == .orderedAscending
     }
 
     // MARK: - ドラッグによる移動
@@ -362,6 +402,21 @@ extension BoardViewModel {
             ]),
         ]
 
+        let contact = try! IssueLabel(name: "連絡", color: .blue)
+        let research = try! IssueLabel(name: "調べもの", color: .purple)
+        let shopping = try! IssueLabel(name: "買い物", color: .orange)
+        let labels = [contact, research, shopping]
+
+        // 仮データの Issue に付けるラベル。タイトルで指定する。
+        let labelsByTitle: [String: Set<UUID>] = [
+            "見積書を送る": [contact.id],
+            "来期の予算案を確認する": [research.id],
+            "新メンバーのアカウントを申請する": [contact.id],
+            "粗大ごみの回収を申し込む": [contact.id],
+            "確定申告の書類をそろえる": [research.id, contact.id],
+            "自転車のタイヤを交換する": [shopping.id, research.id],
+        ]
+
         var projects: [Project] = []
         var issues: [Issue] = []
         for sample in samples {
@@ -379,10 +434,11 @@ extension BoardViewModel {
                     body: issue.body,
                     statusID: issue.statusID,
                     dueDate: issue.dueInDays.map { Calendar.current.date(byAdding: .day, value: $0, to: .now)! },
-                    position: position
+                    position: position,
+                    labelIDs: labelsByTitle[issue.title] ?? []
                 ))
             }
         }
-        return BoardViewModel(projects: projects, statusList: statusList, issues: issues)
+        return BoardViewModel(projects: projects, statusList: statusList, issues: issues, labels: labels)
     }
 }
