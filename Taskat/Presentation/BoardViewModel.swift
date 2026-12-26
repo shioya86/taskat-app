@@ -90,6 +90,34 @@ final class BoardViewModel {
         statusList.statuses
     }
 
+    /// カンバンの列の中を、プロジェクトごとの見出しで区切って表示するか。「すべて」を選んでいるときに区切る。
+    var isGroupedByProject: Bool {
+        selectedItem == .allIssues
+    }
+
+    /// 指定されたステータスの列に表示する Issue を、プロジェクトごとにまとめたもの。
+    ///
+    /// サイドバーの選択に合うプロジェクトを、サイドバーの並び順で返す。
+    /// Issue が 1 件もないプロジェクトも含める（見出しだけを表示する）。
+    func issueGroups(in status: Status) -> [IssueGroup] {
+        let issuesInStatus = issues(in: status)
+        return visibleProjects.map { project in
+            IssueGroup(project: project, issues: issuesInStatus.filter { $0.projectID == project.id })
+        }
+    }
+
+    /// サイドバーの選択に合うプロジェクト。
+    private var visibleProjects: [Project] {
+        switch selectedItem {
+        case .allIssues:
+            projects
+        case .project(let id):
+            projects.filter { $0.id == id }
+        case nil:
+            []
+        }
+    }
+
     /// サイドバーの選択に合う Issue のうち、指定されたステータスにある Issue。
     ///
     /// 列内の順序はまだ持たないため、当面はプロジェクトの並び順、その中では番号の順に並べる。
@@ -187,6 +215,18 @@ final class BoardViewModel {
     /// カードがクリックされたときに呼ぶ。選択中のカードをもう一度クリックすると、選択を解除する。
     func toggleSelection(of issue: Issue) {
         selectedIssueID = (selectedIssueID == issue.id) ? nil : issue.id
+    }
+}
+
+// MARK: - IssueGroup
+
+/// カンバンの 1 列の中で、同じプロジェクトに属する Issue のまとまり。
+struct IssueGroup: Identifiable {
+    let project: Project
+    let issues: [Issue]
+
+    var id: Project.ID {
+        project.id
     }
 }
 

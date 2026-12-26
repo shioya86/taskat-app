@@ -17,7 +17,8 @@ struct BoardView: View {
                 ForEach(viewModel.statuses) { status in
                     StatusColumnView(
                         status: status,
-                        issues: viewModel.issues(in: status),
+                        groups: viewModel.issueGroups(in: status),
+                        showsGroupHeaders: viewModel.isGroupedByProject,
                         selectedIssueID: viewModel.selectedIssueID,
                         onSelect: { viewModel.toggleSelection(of: $0) }
                     )
