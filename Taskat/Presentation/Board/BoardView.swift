@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// 選択中のプロジェクトのカンバン。ステータスの列を左から右へ並べる。
+/// 選択中の項目のカンバン。ステータスの列を左から右へ並べる。
 struct BoardView: View {
     let viewModel: BoardViewModel
 

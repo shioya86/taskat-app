@@ -9,9 +9,26 @@ import SwiftUI
 
 @main
 struct TaskatApp: App {
+    @State private var viewModel = BoardViewModel.sample()
+
     var body: some Scene {
-        WindowGroup {
-            ContentView()
+        // ウィンドウは 1 つだけにする。⌘N を「新規ウィンドウ」ではなく「新規 Issue」に使うため。
+        Window("Taskat", id: "main") {
+            ContentView(viewModel: viewModel)
+        }
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("新規 Issue") {
+                    viewModel.isAddingIssue = true
+                }
+                .keyboardShortcut("n")
+                .disabled(!viewModel.canAddIssue)
+
+                Button("新規プロジェクト") {
+                    viewModel.isAddingProject = true
+                }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+            }
         }
     }
 }

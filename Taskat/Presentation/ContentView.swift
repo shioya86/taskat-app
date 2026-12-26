@@ -9,49 +9,64 @@ import SwiftUI
 
 /// 画面全体。左にサイドバー、中央に選択中の項目のカンバン、右に選択中の Issue の詳細を表示する。
 struct ContentView: View {
-    @State private var viewModel = BoardViewModel.sample()
+    @Bindable var viewModel: BoardViewModel
 
     var body: some View {
         NavigationSplitView {
             ProjectSidebarView(
                 projects: viewModel.projects,
                 allIssuesCount: viewModel.allIssuesCount,
-                selection: $viewModel.selectedItem
+                selection: $viewModel.selectedItem,
+                onAddProject: { viewModel.isAddingProject = true }
             )
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
             if let title = viewModel.selectedItemTitle {
-                BoardView(viewModel: viewModel)
-                    .navigationTitle(title)
-                    .inspector(isPresented: $viewModel.isDetailPresented) {
-                        if let issue = viewModel.selectedIssue {
-                            IssueDetailView(
-                                issue: issue,
-                                status: viewModel.status(of: issue),
-                                isOverdue: viewModel.isOverdue(issue)
-                            )
-                                .inspectorColumnWidth(min: 260, ideal: 320)
-                        }
+                // 詳細パネルは標準のインスペクター（.inspector）を使わず、カンバンの横に並べる。
+                // インスペクターはツールバーを含むウィンドウ全体の高さで開き、ツールバーの配置を変えてしまうため。
+                HStack(spacing: 0) {
+                    BoardView(viewModel: viewModel)
+                    if let issue = viewModel.selectedIssue {
+                        Divider()
+                        IssueDetailView(
+                            issue: issue,
+                            status: viewModel.status(of: issue),
+                            isOverdue: viewModel.isOverdue(issue),
+                            onClose: { viewModel.isDetailPresented = false }
+                        )
+                        .frame(width: 320)
+                        .transition(.move(edge: .trailing))
                     }
-                    .toolbar {
-                        ToolbarItem {
-                            Button {
-                                viewModel.isDetailPresented = false
-                            } label: {
-                                Label("詳細を閉じる", systemImage: "sidebar.right")
-                            }
-                            .disabled(!viewModel.isDetailPresented)
-                            .help("詳細を閉じる")
+                }
+                // 開閉のときだけアニメーションする。別の Issue に切り替えたときは中身を入れ替えるだけにする。
+                .animation(.default, value: viewModel.isDetailPresented)
+                .navigationTitle(title)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            viewModel.isAddingIssue = true
+                        } label: {
+                            Label("新規 Issue", systemImage: "plus")
+                                .labelStyle(.titleAndIcon)
                         }
+                        .disabled(!viewModel.canAddIssue)
+                        .help("新規 Issue（⌘N）")
                     }
+                }
             } else {
                 ContentUnavailableView("サイドバーから項目を選択してください", systemImage: "sidebar.left")
             }
         }
         .frame(minWidth: 800, minHeight: 500)
+        .sheet(isPresented: $viewModel.isAddingIssue) {
+            NewIssueView(viewModel: viewModel)
+        }
+        .sheet(isPresented: $viewModel.isAddingProject) {
+            NewProjectView(viewModel: viewModel)
+        }
     }
 }
 
 #Preview {
-    ContentView()
+    ContentView(viewModel: .sample())
 }

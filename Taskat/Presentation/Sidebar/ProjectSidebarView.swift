@@ -13,6 +13,9 @@ struct ProjectSidebarView: View {
     let allIssuesCount: Int
     @Binding var selection: SidebarItem?
 
+    /// 「プロジェクト」の見出しの「＋」ボタンが押されたときに呼ばれる。
+    let onAddProject: () -> Void
+
     var body: some View {
         List(selection: $selection) {
             Section("Issue") {
@@ -21,7 +24,7 @@ struct ProjectSidebarView: View {
                     .tag(SidebarItem.allIssues)
             }
 
-            Section("プロジェクト") {
+            Section {
                 ForEach(projects) { project in
                     HStack {
                         Label(project.name, systemImage: "folder")
@@ -32,6 +35,19 @@ struct ProjectSidebarView: View {
                     }
                     .tag(SidebarItem.project(project.id))
                 }
+            } header: {
+                HStack {
+                    Text("プロジェクト")
+                    Spacer()
+                    Button(action: onAddProject) {
+                        Image(systemName: "plus")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("新規プロジェクト")
+                    .help("新規プロジェクト（⇧⌘N）")
+                }
+                // 右端に寄りすぎないよう、右側に余白を取る。
+                .padding(.trailing, 16)
             }
         }
     }
@@ -43,7 +59,8 @@ struct ProjectSidebarView: View {
     ProjectSidebarView(
         projects: viewModel.projects,
         allIssuesCount: viewModel.allIssuesCount,
-        selection: $selection
+        selection: $selection,
+        onAddProject: {}
     )
         .frame(width: 220, height: 300)
 }

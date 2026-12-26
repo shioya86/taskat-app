@@ -13,15 +13,36 @@ struct IssueDetailView: View {
     let status: Status?
     let isOverdue: Bool
 
+    /// 閉じるボタンか Esc キーが押されたときに呼ばれる。
+    let onClose: () -> Void
+
     var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(issue.key.description)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.borderless)
+                .keyboardShortcut(.cancelAction)
+                .help("詳細を閉じる（Esc）")
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+
+            details
+        }
+    }
+
+    private var details: some View {
         Form {
             Section {
                 Text(issue.title)
                     .font(.title3.bold())
                     .textSelection(.enabled)
-            } header: {
-                Text(issue.key.description)
-                    .font(.caption.monospaced())
             }
 
             Section("情報") {
@@ -56,6 +77,11 @@ struct IssueDetailView: View {
 #Preview {
     let viewModel = BoardViewModel.sample()
     let issue = viewModel.issues[3]
-    IssueDetailView(issue: issue, status: viewModel.status(of: issue), isOverdue: viewModel.isOverdue(issue))
+    IssueDetailView(
+        issue: issue,
+        status: viewModel.status(of: issue),
+        isOverdue: viewModel.isOverdue(issue),
+        onClose: {}
+    )
         .frame(width: 320, height: 500)
 }

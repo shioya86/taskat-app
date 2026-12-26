@@ -31,10 +31,25 @@ final class BoardViewModel {
     /// カンバンで選択中の Issue。選択中は詳細パネルを開く。
     var selectedIssueID: Issue.ID?
 
+    /// Issue の追加画面を表示しているか。
+    var isAddingIssue = false
+
+    /// プロジェクトの追加画面を表示しているか。
+    var isAddingProject = false
+
+    /// プロジェクトごとに最後に振った Issue の番号。
+    ///
+    /// 本来はリポジトリ（Data 層）が持つカウンター。リポジトリができるまでの代わり。
+    private var lastIssueNumbers: [Project.ID: Int]
+
     init(projects: [Project], statusList: StatusList, issues: [Issue]) {
         self.projects = projects
         self.statusList = statusList
         self.issues = issues
+        self.lastIssueNumbers = Dictionary(
+            issues.map { ($0.projectID, $0.key.number) },
+            uniquingKeysWith: max
+        )
         self.selectedItem = .allIssues
     }
 
@@ -106,6 +121,68 @@ final class BoardViewModel {
         }
         return issue.isOverdue(statusCategory: status.category)
     }
+
+    // MARK: - 追加
+
+    /// Issue を追加できるか。プロジェクトが 1 つもなければ追加できない。
+    var canAddIssue: Bool {
+        !projects.isEmpty
+    }
+
+    /// Issue の追加画面で、初めから選んでおくプロジェクト。
+    ///
+    /// サイドバーでプロジェクトを選んでいればそのプロジェクト、それ以外は一番上のプロジェクト。
+    var defaultProjectIDForNewIssue: Project.ID? {
+        if case .project(let id) = selectedItem {
+            return id
+        }
+        return projects.first?.id
+    }
+
+    /// Issue を追加し、追加した Issue を選択して詳細パネルを開く。
+    ///
+    /// 番号の採番は、本来はリポジトリの仕事。リポジトリができるまでの代わりにここで行う。
+    ///
+    /// - Throws: Domain の規則に違反したら `DomainError`。
+    func addIssue(projectID: Project.ID, title: String, body: String, dueDate: Date?) throws {
+        guard let project = projects.first(where: { $0.id == projectID }) else {
+            throw DomainError.projectNotFound(id: projectID)
+        }
+        let number = (lastIssueNumbers[projectID] ?? 0) + 1
+        let issue = try Issue(
+            projectID: projectID,
+            key: IssueKey(projectKey: project.key, number: number),
+            title: title,
+            body: body,
+            statusID: statusList.first.id,
+            dueDate: dueDate
+        )
+        issues.append(issue)
+        lastIssueNumbers[projectID] = number
+
+        // 別のプロジェクトを表示中なら、追加先のプロジェクトに切り替えてから選択する。
+        if case .project(let id) = selectedItem, id != projectID {
+            selectedItem = .project(projectID)
+        }
+        selectedIssueID = issue.id
+    }
+
+    /// プロジェクトを追加し、サイドバーで選択する。
+    ///
+    /// キーの重複の確認は、本来はユースケースの仕事。ユースケースができるまでの代わりにここで行う。
+    ///
+    /// - Throws: Domain の規則に違反したら `DomainError`。
+    func addProject(name: String, key: String) throws {
+        let projectKey = try ProjectKey(key)
+        guard !projects.contains(where: { $0.key == projectKey }) else {
+            throw DomainError.duplicateProjectKey(projectKey.rawValue)
+        }
+        let project = try Project(key: projectKey, name: name)
+        projects.append(project)
+        selectedItem = .project(project.id)
+    }
+
+    // MARK: - 選択
 
     /// カードがクリックされたときに呼ぶ。選択中のカードをもう一度クリックすると、選択を解除する。
     func toggleSelection(of issue: Issue) {
