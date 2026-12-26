@@ -38,7 +38,8 @@ struct ContentView: View {
                         )
                         // 選ぶ Issue が変わったら作り直し、入力途中の文字が次の Issue に残らないようにする。
                         .id(issue.id)
-                        .frame(width: 320)
+                        // 4 つのタブの名前が収まる幅にする。
+                        .frame(width: 420)
                         .transition(.move(edge: .trailing))
                     }
                 }

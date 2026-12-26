@@ -9,13 +9,50 @@ import SwiftUI
 
 /// Issue の詳細。カンバンの右側の詳細パネルに表示する。
 ///
-/// リンクなどの追加や削除は、ここから ViewModel を通して行う。
+/// 表示と編集を分けず、各項目をその場で変更できる。変更は ViewModel を通して行う。
+/// ステータス、優先度、期限、ラベルは選んだ時点で反映する。
+/// タイトルは Return を押したときか入力欄から離れたとき、説明は入力欄から離れたときに反映する。
 struct IssueDetailView: View {
     let issue: Issue
     let viewModel: BoardViewModel
 
     /// 閉じるボタンか Esc キーが押されたときに呼ばれる。
     let onClose: () -> Void
+
+    /// 入力中のタイトル。反映するまでは Issue のタイトルとは別に持つ。
+    @State private var titleDraft: String
+
+    /// 入力中の説明。反映するまでは Issue の説明とは別に持つ。
+    @State private var bodyDraft: String
+
+    /// タイトルが規則に違反していたときのメッセージ。
+    @State private var titleError: String?
+
+    @FocusState private var focusedField: Field?
+
+    private enum Field {
+        case title
+        case body
+    }
+
+    /// 表示中のタブ。
+    @State private var selectedTab: DetailTab = .details
+
+    /// 詳細パネルのタブ。数が増えていく項目（チェックリスト、コメント）を、それぞれのタブに分ける。
+    /// リンクは数が多くならないため、「詳細」タブに含める。
+    private enum DetailTab: Hashable, CaseIterable {
+        case details
+        case checklist
+        case comments
+    }
+
+    init(issue: Issue, viewModel: BoardViewModel, onClose: @escaping () -> Void) {
+        self.issue = issue
+        self.viewModel = viewModel
+        self.onClose = onClose
+        _titleDraft = State(initialValue: issue.title)
+        _bodyDraft = State(initialValue: issue.body)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,82 +71,142 @@ struct IssueDetailView: View {
             .padding(.horizontal, 20)
             .padding(.top, 12)
 
-            details
+            titleField
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+
+            Picker("表示", selection: $selectedTab) {
+                ForEach(DetailTab.allCases, id: \.self) { tab in
+                    Text(title(of: tab)).tag(tab)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+
+            // タイトルとタブは上部に固定し、その下だけを切り替える。
+            Form {
+                switch selectedTab {
+                case .details: detailsContent
+                case .checklist: checklistSection
+                case .comments: commentSection
+                }
+            }
+            .formStyle(.grouped)
+        }
+        // 入力欄から離れたら、入力中のタイトルと説明を反映する。
+        .onChange(of: focusedField) { oldValue, _ in
+            switch oldValue {
+            case .title: commitTitle()
+            case .body: commitBody()
+            case nil: break
+            }
+        }
+        // 入力中のまま詳細パネルを閉じたり、別の Issue を選んだりしたときも、入力を失わないよう反映する。
+        .onDisappear {
+            commitTitle()
+            commitBody()
         }
     }
 
-    private var details: some View {
-        Form {
-            Section {
-                Text(issue.title)
-                    .font(.title3.bold())
-                    .textSelection(.enabled)
-            }
-
-            Section("情報") {
-                LabeledContent("ステータス", value: viewModel.status(of: issue)?.name ?? "不明")
-                LabeledContent("優先度") {
-                    HStack(spacing: 4) {
-                        PriorityIcon(priority: issue.priority)
-                        Text(issue.priority.title)
-                            .foregroundStyle(issue.priority == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-                    }
+    /// タイトルの入力欄。タブを切り替えても常に表示する。
+    private var titleField: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            TextField("タイトル", text: $titleDraft, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.title3.bold())
+                .labelsHidden()
+                .focused($focusedField, equals: .title)
+                // 長いタイトルを折り返して見せるため複数行の入力欄にしているが、タイトルは 1 行の文なので、
+                // Return では改行を入れずに確定する。
+                .onKeyPress(.return) {
+                    commitTitle()
+                    return .handled
                 }
-                LabeledContent("期限") {
-                    if let dueDate = issue.dueDate {
-                        Text(isOverdue ? "\(dueDate.dueDateText)（期限切れ）" : dueDate.dueDateText)
-                            .foregroundStyle(isOverdue ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
-                    } else {
-                        Text("なし")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                LabeledContent("作成日時", value: issue.createdAt.formatted(date: .numeric, time: .shortened))
-                LabeledContent("更新日時", value: issue.updatedAt.formatted(date: .numeric, time: .shortened))
+            if let titleError {
+                Text(titleError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
             }
-
-            Section("ラベル") {
-                if labels.isEmpty {
-                    Text("ラベルはありません")
-                        .foregroundStyle(.secondary)
-                } else {
-                    LabelChipList(labels: labels)
-                }
-            }
-
-            Section("チェックリスト") {
-                ChecklistEditor(
-                    items: issue.checklist,
-                    onAdd: { text in try viewModel.addChecklistItem(to: issue.id, text: text) },
-                    onToggle: { viewModel.toggleChecklistItem($0, in: issue.id) },
-                    onRemove: { viewModel.removeChecklistItem($0, from: issue.id) }
-                )
-            }
-
-            Section("リンク") {
-                LinkListEditor(
-                    links: issue.links,
-                    onAdd: { url, title in try viewModel.addLink(to: issue.id, url: url, title: title) },
-                    onRemove: { viewModel.removeLink($0, from: issue.id) }
-                )
-            }
-
-            Section("説明") {
-                if issue.body.isEmpty {
-                    Text("説明はありません")
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(issue.body)
-                        .textSelection(.enabled)
-                }
-            }
-
-            commentSection
         }
-        .formStyle(.grouped)
     }
 
-    /// コメントの欄。説明の後ろ、詳細パネルの一番下に置く。
+    /// タブに表示する名前。コメントのタブには件数を添える。
+    private func title(of tab: DetailTab) -> String {
+        switch tab {
+        case .details: "詳細"
+        case .checklist: issue.checklist.isEmpty ? "チェックリスト" : "チェックリスト (\(issue.checklist.count))"
+        case .comments: commentCount == 0 ? "コメント" : "コメント (\(commentCount))"
+        }
+    }
+
+    private var commentCount: Int {
+        viewModel.commentCount(of: issue)
+    }
+
+    /// 「詳細」タブの中身。
+    @ViewBuilder
+    private var detailsContent: some View {
+        Section("情報") {
+            Picker("ステータス", selection: statusBinding) {
+                ForEach(viewModel.statuses) { status in
+                    Text(status.name).tag(status.id)
+                }
+            }
+            LabeledContent("優先度") {
+                PriorityPicker(selection: priorityBinding)
+                    .labelsHidden()
+            }
+            Toggle("期限を設定", isOn: hasDueDateBinding)
+            if issue.dueDate != nil {
+                DatePicker("期限", selection: dueDateBinding, displayedComponents: .date)
+                if viewModel.isOverdue(issue) {
+                    Text("期限切れです")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            }
+            LabeledContent("作成日時", value: issue.createdAt.formatted(date: .numeric, time: .shortened))
+            LabeledContent("更新日時", value: issue.updatedAt.formatted(date: .numeric, time: .shortened))
+        }
+
+        Section("ラベル") {
+            LabelPicker(labels: viewModel.labels, selection: labelsBinding)
+        }
+
+        linksSection
+
+        Section("説明") {
+            TextField("説明", text: $bodyDraft, prompt: Text("説明を書く"), axis: .vertical)
+                .lineLimit(3...12)
+                .labelsHidden()
+                .focused($focusedField, equals: .body)
+        }
+    }
+
+    private var checklistSection: some View {
+        Section("チェックリスト") {
+            ChecklistEditor(
+                items: issue.checklist,
+                onAdd: { text in try viewModel.addChecklistItem(to: issue.id, text: text) },
+                onToggle: { viewModel.toggleChecklistItem($0, in: issue.id) },
+                onRemove: { viewModel.removeChecklistItem($0, from: issue.id) }
+            )
+        }
+    }
+
+    private var linksSection: some View {
+        Section("リンク") {
+            LinkListEditor(
+                links: issue.links,
+                onAdd: { url, title in try viewModel.addLink(to: issue.id, url: url, title: title) },
+                onRemove: { viewModel.removeLink($0, from: issue.id) }
+            )
+        }
+    }
+
+    /// 「コメント」タブの中身。
     private var commentSection: some View {
         Section("コメント") {
             CommentSection(
@@ -120,12 +217,61 @@ struct IssueDetailView: View {
         }
     }
 
-    private var labels: [IssueLabel] {
-        viewModel.labels(of: issue)
+    // MARK: - 反映
+
+    /// 入力中のタイトルを反映する。規則に違反していれば反映せず、理由を表示する。
+    private func commitTitle() {
+        do {
+            try viewModel.retitleIssue(issue.id, to: titleDraft)
+            titleError = nil
+        } catch let error as DomainError {
+            titleError = error.message
+        } catch {
+            titleError = error.localizedDescription
+        }
     }
 
-    private var isOverdue: Bool {
-        viewModel.isOverdue(issue)
+    /// 入力中の説明を反映する。
+    private func commitBody() {
+        viewModel.updateIssueBody(issue.id, to: bodyDraft)
+    }
+
+    // MARK: - 選んだ時点で反映する項目
+
+    private var statusBinding: Binding<Status.ID> {
+        Binding(
+            get: { issue.statusID },
+            set: { viewModel.changeIssueStatus(issue.id, to: $0) }
+        )
+    }
+
+    private var priorityBinding: Binding<IssuePriority?> {
+        Binding(
+            get: { issue.priority },
+            set: { viewModel.changeIssuePriority(issue.id, to: $0) }
+        )
+    }
+
+    /// 期限の有無。オンにしたときは今日を期限にする。
+    private var hasDueDateBinding: Binding<Bool> {
+        Binding(
+            get: { issue.dueDate != nil },
+            set: { viewModel.changeIssueDueDate(issue.id, to: $0 ? .now : nil) }
+        )
+    }
+
+    private var dueDateBinding: Binding<Date> {
+        Binding(
+            get: { issue.dueDate ?? .now },
+            set: { viewModel.changeIssueDueDate(issue.id, to: $0) }
+        )
+    }
+
+    private var labelsBinding: Binding<Set<IssueLabel.ID>> {
+        Binding(
+            get: { issue.labelIDs },
+            set: { viewModel.changeIssueLabels(issue.id, to: $0) }
+        )
     }
 }
 
@@ -136,5 +282,5 @@ struct IssueDetailView: View {
         viewModel: viewModel,
         onClose: {}
     )
-        .frame(width: 320, height: 500)
+        .frame(width: 420, height: 700)
 }

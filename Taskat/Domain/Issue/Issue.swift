@@ -59,6 +59,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     let createdAt: Date
 
     /// 最終更新日時。タイトル、説明、ステータス、期限、優先度、ラベル、リンク、チェックリストを変更すると更新される。
+    /// 変更用のメソッドに今と同じ値を渡したときは更新しない。
     private(set) var updatedAt: Date
 
     /// - Throws: タイトルが空なら `DomainError.emptyIssueTitle`。
@@ -104,25 +105,39 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// - Throws: タイトルが空なら `DomainError.emptyIssueTitle`。
     ///   50 文字を超えていれば `DomainError.issueTitleTooLong`。
     mutating func retitle(to newTitle: String) throws {
-        title = try Self.validatedTitle(newTitle)
+        let validated = try Self.validatedTitle(newTitle)
+        guard validated != title else {
+            return
+        }
+        title = validated
         updatedAt = .now
     }
 
     /// 説明を変更する。
     mutating func updateBody(_ newBody: String) {
+        guard newBody != body else {
+            return
+        }
         body = newBody
         updatedAt = .now
     }
 
     /// ステータスを変更する。移動先のステータスが存在するかは、呼び出す側が確認する。
     mutating func changeStatus(to newStatusID: UUID) {
+        guard newStatusID != statusID else {
+            return
+        }
         statusID = newStatusID
         updatedAt = .now
     }
 
     /// 期限を変更する。時刻は切り捨てて日付だけを保持する。`nil` を渡すと期限を外す。過去の日付も設定できる。
     mutating func changeDueDate(to newDueDate: Date?) {
-        dueDate = newDueDate.map(Self.startOfDay)
+        let normalized = newDueDate.map(Self.startOfDay)
+        guard normalized != dueDate else {
+            return
+        }
+        dueDate = normalized
         updatedAt = .now
     }
 
@@ -213,8 +228,15 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         Calendar.current.startOfDay(for: date)
     }
 
+    /// タイトルを規則に合わせて整え、規則を満たすか確かめる。
+    ///
+    /// タイトルは 1 行の文にするため、改行は空白に置き換える（貼り付けや AI エージェントの入力で混ざることがある）。
     private static func validatedTitle(_ title: String) throws -> String {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = title
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
         guard !trimmed.isEmpty else {
             throw DomainError.emptyIssueTitle
         }

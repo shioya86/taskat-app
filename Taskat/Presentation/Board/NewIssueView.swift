@@ -76,17 +76,11 @@ struct NewIssueView: View {
             }
 
             Section {
-                Picker("優先度", selection: $priority) {
-                    Text(IssuePriority?.none.title).tag(IssuePriority?.none)
-                    ForEach(IssuePriority.allCases, id: \.self) { option in
-                        Text(option.title).tag(Optional(option))
-                    }
-                }
-                .pickerStyle(.segmented)
+                PriorityPicker(selection: $priority)
             }
 
             Section("ラベル") {
-                labelPicker
+                LabelPicker(labels: viewModel.labels, selection: $selectedLabelIDs)
             }
 
             Section("チェックリスト") {
@@ -140,43 +134,6 @@ struct NewIssueView: View {
         }
         .onAppear {
             projectID = viewModel.defaultProjectIDForNewIssue
-        }
-    }
-
-    /// ラベルの札を並べ、押すたびに付け外しする。付けたラベルには印を付けて濃く表示する。
-    @ViewBuilder
-    private var labelPicker: some View {
-        if viewModel.labels.isEmpty {
-            Text("ラベルはまだありません。設定（⌘,）の「ラベル」で追加できます。")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        } else {
-            FlowLayout(spacing: 6) {
-                ForEach(viewModel.labels) { label in
-                    let isSelected = selectedLabelIDs.contains(label.id)
-                    Button {
-                        if isSelected {
-                            selectedLabelIDs.remove(label.id)
-                        } else {
-                            selectedLabelIDs.insert(label.id)
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(label.color.color)
-                            Text(label.name)
-                        }
-                        .font(.callout)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(label.color.color.opacity(isSelected ? 0.25 : 0.08), in: Capsule())
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

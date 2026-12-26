@@ -335,6 +335,49 @@ final class BoardViewModel {
         }
     }
 
+    // MARK: - 編集
+
+    /// Issue のタイトルを変更する。
+    ///
+    /// - Throws: タイトルが空、または長すぎるときは `DomainError`。
+    func retitleIssue(_ issueID: Issue.ID, to title: String) throws {
+        guard let index = issues.firstIndex(where: { $0.id == issueID }) else {
+            throw DomainError.issueNotFound(id: issueID)
+        }
+        try issues[index].retitle(to: title)
+    }
+
+    /// Issue の説明を変更する。
+    func updateIssueBody(_ issueID: Issue.ID, to body: String) {
+        updateIssue(id: issueID) { $0.updateBody(body) }
+    }
+
+    /// Issue のステータスを変更する。ドラッグで別の列へ移したときと同じく、移動先の列の末尾に入れる。
+    func changeIssueStatus(_ issueID: Issue.ID, to statusID: Status.ID) {
+        guard let issue = issues.first(where: { $0.id == issueID }), issue.statusID != statusID else {
+            return
+        }
+        moveIssue(id: issueID, toStatus: statusID, before: nil)
+    }
+
+    /// Issue の期限を変更する。`nil` を渡すと期限を外す。
+    func changeIssueDueDate(_ issueID: Issue.ID, to dueDate: Date?) {
+        updateIssue(id: issueID) { $0.changeDueDate(to: dueDate) }
+    }
+
+    /// Issue の優先度を変更する。`nil` を渡すと優先度なしにする。
+    func changeIssuePriority(_ issueID: Issue.ID, to priority: IssuePriority?) {
+        updateIssue(id: issueID) { $0.changePriority(to: priority) }
+    }
+
+    /// Issue に付けるラベルを変更する。存在しないラベルの id は無視する。
+    ///
+    /// ラベルが存在するかの確認は、本来はユースケースの仕事。ユースケースができるまでの代わりにここで行う。
+    func changeIssueLabels(_ issueID: Issue.ID, to labelIDs: Set<IssueLabel.ID>) {
+        let knownLabelIDs = Set(labels.map(\.id))
+        updateIssue(id: issueID) { $0.changeLabels(to: labelIDs.intersection(knownLabelIDs)) }
+    }
+
     // MARK: - リンク
 
     /// Issue にリンクを追加する。
