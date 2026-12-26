@@ -8,8 +8,11 @@
 import Foundation
 
 /// ステータスに対する操作。
+///
+/// 変更後のステータスの一覧を返す。呼び出す側は、手元の一覧をこれで置き換える。
 nonisolated struct StatusUseCases: Sendable {
     let statuses: any StatusRepository
+    let issues: any IssueRepository
 
     /// ステータスの一覧を返す。まだ一度も保存していなければ、初期値（To Do、In Progress、Done）を保存して返す。
     func load() async throws -> StatusList {
@@ -19,6 +22,94 @@ nonisolated struct StatusUseCases: Sendable {
         let defaults = StatusList.defaults()
         try await statuses.save(defaults)
         return defaults
+    }
+
+    /// ステータスを一番右に追加する。
+    ///
+    /// - Throws: 名前が空、長すぎる、ほかのステータスと同じ名前のときは `DomainError`。
+    func add(name: String, category: StatusCategory) async throws -> StatusList {
+        try await modify { _ = try $0.add(name: name, category: category) }
+    }
+
+    /// ステータスの名前とカテゴリをまとめて変更する。名前が規則に違反していれば、カテゴリも変更しない。
+    ///
+    /// - Throws: ステータスがない、名前が空、長すぎる、ほかのステータスと同じ名前のときは `DomainError`。
+    func update(_ statusID: Status.ID, name: String, category: StatusCategory) async throws -> StatusList {
+        try await modify { list in
+            try list.rename(id: statusID, to: name)
+            try list.changeCategory(id: statusID, to: category)
+        }
+    }
+
+    /// ステータスの並び順を、渡した id の順にする。
+    ///
+    /// - Throws: 渡した id がステータスの一覧と一致しなければ `DomainError.statusNotFound`。
+    func reorder(_ statusIDs: [Status.ID]) async throws -> StatusList {
+        try await modify { list in
+            for id in list.statuses.map(\.id) where !statusIDs.contains(id) {
+                throw DomainError.statusNotFound(id: id)
+            }
+            for (index, id) in statusIDs.enumerated() {
+                try list.move(id: id, to: index)
+            }
+        }
+    }
+
+    /// ステータスを削除する。
+    ///
+    /// Issue が残っていれば、`destinationID` のステータスへ移す。
+    /// 移した Issue は、移動先の列の、同じプロジェクトの Issue の末尾に、元の並び順のまま入る。
+    /// ステータスが変わるため、移した Issue の更新日時は変わる。
+    /// 途中で失敗しても、存在しないステータスを Issue が指したままにならないよう、Issue を移してからステータスを消す。
+    ///
+    /// 変更後のステータスの一覧と、移した Issue を返す。
+    ///
+    /// - Throws: ステータスがない、最後の 1 つ、Issue が残っているのに移動先がない、
+    ///   移動先が自分自身または存在しないときは `DomainError`。
+    func delete(
+        _ statusID: Status.ID,
+        movingIssuesTo destinationID: Status.ID?
+    ) async throws -> (statusList: StatusList, movedIssues: [Issue]) {
+        var list = try await load()
+        guard let status = list.status(id: statusID) else {
+            throw DomainError.statusNotFound(id: statusID)
+        }
+        try list.remove(id: statusID)
+
+        let allIssues = try await issues.fetchAll()
+        let leaving = allIssues.filter { $0.statusID == statusID }
+        var moved: [Issue] = []
+        if !leaving.isEmpty {
+            guard let destinationID else {
+                throw DomainError.statusHasIssues(name: status.name, count: leaving.count)
+            }
+            guard destinationID != statusID else {
+                throw DomainError.invalidStatusDestination
+            }
+            guard list.status(id: destinationID) != nil else {
+                throw DomainError.statusNotFound(id: destinationID)
+            }
+            for (projectID, projectIssues) in Dictionary(grouping: leaving, by: \.projectID) {
+                let start = allIssues.count { $0.projectID == projectID && $0.statusID == destinationID }
+                for (offset, issue) in projectIssues.sorted(by: { $0.position < $1.position }).enumerated() {
+                    var issue = issue
+                    issue.changeStatus(to: destinationID)
+                    issue.updatePosition(start + offset)
+                    moved.append(issue)
+                }
+            }
+            try await issues.save(moved)
+        }
+        try await statuses.save(list)
+        return (list, moved)
+    }
+
+    /// ステータスの一覧を読み込み、変更を加えて保存し、変更後の一覧を返す。
+    private func modify(_ change: (inout StatusList) throws -> Void) async throws -> StatusList {
+        var list = try await load()
+        try change(&list)
+        try await statuses.save(list)
+        return list
     }
 }
 
@@ -133,7 +224,7 @@ nonisolated struct UseCases: Sendable {
         self.projects = ProjectUseCases(projects: projects, issues: issues, comments: comments)
         self.issues = IssueUseCases(issues: issues, comments: comments, projects: projects, statuses: statuses, labels: labels)
         self.comments = CommentUseCases(comments: comments, issues: issues)
-        self.statuses = StatusUseCases(statuses: statuses)
+        self.statuses = StatusUseCases(statuses: statuses, issues: issues)
         self.labels = LabelUseCases(labels: labels, issues: issues)
     }
 }

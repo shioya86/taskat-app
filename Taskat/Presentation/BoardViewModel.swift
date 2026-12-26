@@ -64,6 +64,12 @@ final class BoardViewModel {
     /// 削除の確認を表示しているラベル。`nil` なら確認を表示しない。
     var labelPendingDeletion: IssueLabel?
 
+    /// 設定で編集画面を開いているステータス。`nil` なら編集画面を表示しない。
+    var editingStatus: Status?
+
+    /// 削除の確認を表示しているステータス。`nil` なら確認を表示しない。
+    var statusPendingDeletion: Status?
+
     /// ドラッグ中の Issue。ドロップ先が受け付けるかの判定に使う。
     var draggingIssueID: Issue.ID?
 
@@ -398,6 +404,65 @@ final class BoardViewModel {
     /// ラベルが付いている Issue の件数。
     func issueCount(withLabel labelID: IssueLabel.ID) -> Int {
         issues.count { $0.labelIDs.contains(labelID) }
+    }
+
+    // MARK: - ステータス
+
+    /// ステータスを一番右に追加する。
+    ///
+    /// - Throws: 名前が空、長すぎる、ほかのステータスと同じ名前のときは `DomainError`。
+    func addStatus(name: String, category: StatusCategory) async throws {
+        statusList = try await serialized {
+            try await self.useCases.statuses.add(name: name, category: category)
+        }
+    }
+
+    /// ステータスの名前とカテゴリをまとめて変更する。
+    ///
+    /// - Throws: 名前が空、長すぎる、ほかのステータスと同じ名前のときは `DomainError`。
+    func updateStatus(_ statusID: Status.ID, name: String, category: StatusCategory) async throws {
+        statusList = try await serialized {
+            try await self.useCases.statuses.update(statusID, name: name, category: category)
+        }
+    }
+
+    /// 設定のステータスの一覧で、並び順を変える。カンバンの列も同じ順に並ぶ。
+    ///
+    /// 引数の意味は SwiftUI の `onMove` と同じ。ドラッグした行がすぐに動くよう、手元の並び順を先に変えてから保存する。
+    func moveStatuses(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var ordered = statusList.statuses
+        let moving = source.map { ordered[$0] }
+        let insertIndex = destination - source.count { $0 < destination }
+        for index in source.reversed() {
+            ordered.remove(at: index)
+        }
+        ordered.insert(contentsOf: moving, at: insertIndex)
+        if let reordered = try? StatusList(ordered) {
+            statusList = reordered
+        }
+
+        let order = ordered.map(\.id)
+        perform {
+            self.statusList = try await self.useCases.statuses.reorder(order)
+        }
+    }
+
+    /// ステータスを削除する。Issue が残っていれば、`destinationID` のステータスの列へ移す。
+    ///
+    /// - Throws: 最後の 1 つ、Issue が残っているのに移動先がないときは `DomainError`。
+    func deleteStatus(_ statusID: Status.ID, movingIssuesTo destinationID: Status.ID?) async throws {
+        let result = try await serialized {
+            try await self.useCases.statuses.delete(statusID, movingIssuesTo: destinationID)
+        }
+        withAnimation {
+            statusList = result.statusList
+            apply(result.movedIssues)
+        }
+    }
+
+    /// ステータスにある Issue の件数。アーカイブしたプロジェクトの Issue も数える。
+    func issueCount(inStatus statusID: Status.ID) -> Int {
+        issues.count { $0.statusID == statusID }
     }
 
     /// Issue に付いているラベル。ラベルの一覧と同じ名前順に並べる。

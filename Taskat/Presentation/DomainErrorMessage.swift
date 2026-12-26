@@ -15,6 +15,12 @@ extension DomainError {
         switch self {
         case .emptyStatusName:
             "ステータスの名前を入力してください。"
+        case .statusNameTooLong(let length, let limit):
+            "ステータスの名前が長すぎます（\(length) / \(limit) 文字）。短い語にしてください。"
+        case .statusHasIssues(let name, let count):
+            "ステータス「\(name)」には \(count) 件の Issue があります。移動先のステータスを指定してください。"
+        case .invalidStatusDestination:
+            "移動先には、削除するステータス以外を指定してください。"
         case .duplicateStatusName(let name):
             "「\(name)」という名前のステータスはすでにあります。別の名前にしてください。"
         case .emptyStatusList:

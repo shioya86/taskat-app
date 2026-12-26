@@ -14,6 +14,15 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// ステータスの名前が空（前後の空白を除いて 0 文字）だった。
     case emptyStatusName
 
+    /// ステータスの名前が上限の文字数を超えた。
+    case statusNameTooLong(length: Int, limit: Int)
+
+    /// Issue が残っているステータスを、移動先を指定せずに削除しようとした。
+    case statusHasIssues(name: String, count: Int)
+
+    /// 削除するステータスの Issue の移動先に、削除するステータス自身を指定した。
+    case invalidStatusDestination
+
     /// 同じ名前のステータスがすでにある。名前の比較では大文字と小文字を区別しない。
     case duplicateStatusName(String)
 

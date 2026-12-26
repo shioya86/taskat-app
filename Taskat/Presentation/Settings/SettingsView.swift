@@ -18,6 +18,9 @@ struct SettingsView: View {
             Tab("ラベル", systemImage: "tag") {
                 LabelSettingsView(viewModel: viewModel)
             }
+            Tab("ステータス", systemImage: "square.split.3x1") {
+                StatusSettingsView(viewModel: viewModel)
+            }
         }
         .frame(width: 480, height: 360)
     }
