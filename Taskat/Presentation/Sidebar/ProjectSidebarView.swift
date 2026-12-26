@@ -8,6 +8,7 @@
 import SwiftUI
 
 /// サイドバー。全 Issue を対象にした項目と、プロジェクトの一覧を表示する。選んだ項目が `selection` に入る。
+/// 左下には、この Mac のユーザーのアイコンと名前を表示する。
 struct ProjectSidebarView: View {
     let projects: [Project]
     let allIssuesCount: Int
@@ -49,6 +50,11 @@ struct ProjectSidebarView: View {
                 // 右端に寄りすぎないよう、右側に余白を取る。
                 .padding(.trailing, 16)
             }
+        }
+        // macOS 26 の、スクロールする内容の端に置くバーとして配置する。
+        // リストの内容がバーの下に隠れるとき、OS 標準のぼかしがかかる。
+        .safeAreaBar(edge: .bottom, spacing: 0) {
+            UserProfileView()
         }
     }
 }
