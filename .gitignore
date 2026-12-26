@@ -1,0 +1,74 @@
+# ===== macOS =====
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# ===== Xcode =====
+# ユーザーごとの設定（ウィンドウ配置、ブレークポイント、個人スキーム）
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+# ビルド成果物
+build/
+DerivedData/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.xcarchive
+# Xcode が生成するテスト結果
+*.xcresult
+
+# ===== Swift Package Manager =====
+.build/
+.swiftpm/
+# Package.resolved はバージョン固定のためコミットする
+
+# ===== 署名と配布 =====
+# 証明書、プロビジョニングプロファイル、App Store Connect の API キー
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+AuthKey_*.p8
+*.p8
+# 個人の Team ID などを書く設定ファイル（雛形の *.example はコミットする）
+*.local.xcconfig
+Config/Secrets.xcconfig
+
+# ===== 秘密情報 =====
+.env
+.env.*
+!.env.example
+# ローカル HTTP API の認証トークンなど
+*.token
+secrets/
+
+# ===== ローカルデータ =====
+# 開発中に作られる SwiftData / SQLite のデータベース
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.store
+*.store-shm
+*.store-wal
+
+# ===== 個人用メモ（公開しない） =====
+# 公開しない作業メモや調査ログはここに置く
+.private/
+
+# ===== エディタと AI ツール =====
+.vscode/
+.idea/
+*.swp
+*~
+# Claude Code の個人設定（共有設定の .claude/settings.json はコミット可）
+.claude/settings.local.json
+
+# ===== ログ =====
+*.log
