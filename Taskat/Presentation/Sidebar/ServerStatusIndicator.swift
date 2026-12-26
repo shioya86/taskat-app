@@ -10,6 +10,7 @@ import SwiftUI
 /// AI や外部ツール向けのサーバーの状態を示す小さな表示。サイドバーの下に置く。
 ///
 /// 色の付いた点で状態を示し、押すと API と MCP の詳しい状態を表示する。
+/// API と MCP は同じサーバーで動くため、状態は共通である。
 struct ServerStatusIndicator: View {
     let status: APIServerStatus
 
@@ -61,11 +62,18 @@ struct ServerStatusIndicator: View {
                         .font(.callout.monospaced())
                         .textSelection(.enabled)
                 }
+                Divider()
                 GridRow {
                     Text("MCP")
                         .foregroundStyle(.secondary)
-                    Label("未対応（今後追加します）", systemImage: "circle.dashed")
+                    stateLabel
+                }
+                GridRow {
+                    Text("アドレス")
                         .foregroundStyle(.secondary)
+                    Text("\(status.baseURL)/mcp")
+                        .font(.callout.monospaced())
+                        .textSelection(.enabled)
                 }
             }
 

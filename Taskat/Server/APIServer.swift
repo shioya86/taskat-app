@@ -7,9 +7,9 @@
 
 import Foundation
 
-/// AI や外部ツール向けの入口（REST の `/api`）。
+/// AI や外部ツール向けの入口（REST の `/api` と MCP の `/mcp`）。
 ///
-/// 受け取った要求を検証し、ユースケースの呼び出しに変換するだけで、業務の規則は持たない。
+/// 受け取った要求を検証し、REST か MCP に振り分けるだけで、業務の規則は持たない。
 nonisolated final class APIServer: Sendable {
     /// 待ち受けるポート番号。固定とする。
     static let port: UInt16 = 47600
@@ -31,9 +31,13 @@ nonisolated final class APIServer: Sendable {
         onStateChange: @escaping @Sendable (HTTPServer.State) -> Void
     ) {
         let router = APIRouter(useCases: useCases, onDataChange: onDataChange)
+        let mcp = MCPServer(router: router)
         server = HTTPServer(port: Self.port, handler: { request in
             if let rejection = RequestGuard.check(request, port: Self.port) {
                 return rejection
+            }
+            if request.path == "/mcp" {
+                return await mcp.handle(request)
             }
             return await router.route(request)
         }, onStateChange: onStateChange)
