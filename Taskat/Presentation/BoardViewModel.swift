@@ -55,6 +55,9 @@ final class BoardViewModel {
     /// 削除の確認を表示しているプロジェクト。`nil` なら確認を表示しない。
     var projectPendingDeletion: Project?
 
+    /// 削除の確認を表示している Issue。`nil` なら確認を表示しない。
+    var issuePendingDeletion: Issue?
+
     /// ドラッグ中の Issue。ドロップ先が受け付けるかの判定に使う。
     var draggingIssueID: Issue.ID?
 
@@ -463,6 +466,21 @@ final class BoardViewModel {
     /// Issue に付けるラベルを変更する。存在しないラベルの id は無視する。
     func changeIssueLabels(_ issueID: Issue.ID, to labelIDs: Set<IssueLabel.ID>) {
         performOnIssue { try await $0.changeLabels(issueID, to: labelIDs) }
+    }
+
+    /// Issue を削除する。その Issue のコメントもまとめて削除する。削除した Issue を選択していたら、詳細パネルを閉じる。
+    func deleteIssue(_ issueID: Issue.ID) {
+        perform {
+            let changed = try await self.useCases.issues.delete(issueID)
+            if self.selectedIssueID == issueID {
+                self.selectedIssueID = nil
+            }
+            withAnimation {
+                self.comments.removeAll { $0.issueID == issueID }
+                self.issues.removeAll { $0.id == issueID }
+                self.apply(changed)
+            }
+        }
     }
 
     // MARK: - リンク

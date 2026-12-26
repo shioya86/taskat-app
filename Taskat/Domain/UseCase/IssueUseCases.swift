@@ -18,6 +18,7 @@ import Foundation
 /// 変更した Issue を返す。呼び出す側は、手元に持っている Issue をこれで置き換える。
 nonisolated struct IssueUseCases: Sendable {
     let issues: any IssueRepository
+    let comments: any CommentRepository
     let projects: any ProjectRepository
     let statuses: any StatusRepository
     let labels: any LabelRepository
@@ -139,6 +140,31 @@ nonisolated struct IssueUseCases: Sendable {
     /// チェックリストの項目を削除する。
     func removeChecklistItem(_ itemID: ChecklistItem.ID, from issueID: Issue.ID) async throws -> Issue {
         try await modify(issueID) { $0.removeChecklistItem(id: itemID) }
+    }
+
+    // MARK: - 削除
+
+    /// Issue を削除する。その Issue のコメントもまとめて削除する。元に戻せない。
+    ///
+    /// 削除した Issue の番号は再利用しない。同じ列に残った Issue の順序は 0 からの連番に振り直す。
+    /// 途中で失敗しても、Issue だけが残ってコメントが消えた状態にとどまるよう、コメント、Issue の順に消す。
+    ///
+    /// 列内の順序を振り直した Issue を返す。
+    ///
+    /// - Throws: Issue がなければ `DomainError.issueNotFound`。
+    func delete(_ issueID: Issue.ID) async throws -> [Issue] {
+        let issue = try await find(issueID)
+        try await comments.deleteAll(issueIDs: [issueID])
+        try await issues.delete(id: issueID)
+
+        let remaining = try await issues.fetchAll(projectID: issue.projectID)
+            .filter { $0.statusID == issue.statusID }
+            .sorted { $0.position < $1.position }
+        let changed = renumbered(remaining).filter { renumberedIssue in
+            remaining.first { $0.id == renumberedIssue.id }?.position != renumberedIssue.position
+        }
+        try await issues.save(changed)
+        return changed
     }
 
     // MARK: - 移動

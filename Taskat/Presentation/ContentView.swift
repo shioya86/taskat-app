@@ -110,6 +110,18 @@ struct ContentView: View {
         } message: { project in
             Text(deletionMessage(for: project))
         }
+        .alert(
+            issueDeletionTitle,
+            isPresented: isConfirmingIssueDeletion,
+            presenting: viewModel.issuePendingDeletion
+        ) { issue in
+            Button("削除", role: .destructive) {
+                viewModel.deleteIssue(issue.id)
+            }
+            Button("キャンセル", role: .cancel) {}
+        } message: { _ in
+            Text("コメントも削除されます。この操作は取り消せません。")
+        }
     }
 }
 
@@ -136,6 +148,25 @@ extension ContentView {
                 }
             }
         )
+    }
+
+    /// Issue の削除の確認を表示しているか。閉じたら、削除の対象を外す。
+    private var isConfirmingIssueDeletion: Binding<Bool> {
+        Binding(
+            get: { viewModel.issuePendingDeletion != nil },
+            set: { isPresented in
+                if !isPresented {
+                    viewModel.issuePendingDeletion = nil
+                }
+            }
+        )
+    }
+
+    private var issueDeletionTitle: String {
+        guard let issue = viewModel.issuePendingDeletion else {
+            return ""
+        }
+        return "「\(issue.key) \(issue.title)」を削除しますか？"
     }
 
     private var deletionTitle: String {

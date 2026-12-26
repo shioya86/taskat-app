@@ -93,7 +93,7 @@ nonisolated struct UseCases: Sendable {
         labels: any LabelRepository
     ) {
         self.projects = ProjectUseCases(projects: projects, issues: issues, comments: comments)
-        self.issues = IssueUseCases(issues: issues, projects: projects, statuses: statuses, labels: labels)
+        self.issues = IssueUseCases(issues: issues, comments: comments, projects: projects, statuses: statuses, labels: labels)
         self.comments = CommentUseCases(comments: comments, issues: issues)
         self.statuses = StatusUseCases(statuses: statuses)
         self.labels = LabelUseCases(labels: labels)

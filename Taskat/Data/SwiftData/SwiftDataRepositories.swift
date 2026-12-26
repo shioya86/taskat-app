@@ -27,6 +27,7 @@ nonisolated struct SwiftDataIssueRepository: IssueRepository {
     func fetchAll(projectID: Project.ID) async throws -> [Issue] { try await store.fetchIssues(projectID: projectID) }
     func fetch(id: Issue.ID) async throws -> Issue? { try await store.fetchIssue(id: id) }
     func save(_ issues: [Issue]) async throws { try await store.saveIssues(issues) }
+    func delete(id: Issue.ID) async throws { try await store.deleteIssue(id: id) }
     func deleteAll(projectID: Project.ID) async throws { try await store.deleteIssues(projectID: projectID) }
 }
 

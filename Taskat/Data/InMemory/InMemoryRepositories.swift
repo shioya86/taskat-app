@@ -79,6 +79,10 @@ actor InMemoryIssueRepository: IssueRepository {
         }
     }
 
+    func delete(id: Issue.ID) {
+        issues[id] = nil
+    }
+
     func deleteAll(projectID: Project.ID) {
         issues = issues.filter { $0.value.projectID != projectID }
     }

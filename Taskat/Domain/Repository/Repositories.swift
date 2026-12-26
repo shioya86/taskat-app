@@ -46,6 +46,9 @@ nonisolated protocol IssueRepository: Sendable {
     func save(_ issues: [Issue]) async throws
 
     /// 指定されたプロジェクトの Issue をすべて削除する。
+    /// Issue を 1 件削除する。コメントは削除しない。
+    func delete(id: Issue.ID) async throws
+
     func deleteAll(projectID: Project.ID) async throws
 }
 

@@ -61,6 +61,13 @@ struct IssueDetailView: View {
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
                 Spacer()
+                Button {
+                    viewModel.issuePendingDeletion = issue
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.borderless)
+                .help("Issue を削除")
                 Button(action: onClose) {
                     Image(systemName: "xmark")
                 }

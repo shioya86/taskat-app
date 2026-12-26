@@ -92,6 +92,11 @@ actor SwiftDataStore {
         try modelContext.save()
     }
 
+    func deleteIssue(id: UUID) throws {
+        try modelContext.delete(model: IssueRecord.self, where: #Predicate { $0.id == id })
+        try modelContext.save()
+    }
+
     func deleteIssues(projectID: UUID) throws {
         try modelContext.delete(model: IssueRecord.self, where: #Predicate { $0.projectID == projectID })
         try modelContext.save()

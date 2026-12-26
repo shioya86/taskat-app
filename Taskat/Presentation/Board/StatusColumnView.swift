@@ -119,6 +119,11 @@ private struct DraggableIssueCard: View {
             )
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button("削除…", role: .destructive) {
+                viewModel.issuePendingDeletion = issue
+            }
+        }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .overlay(alignment: .top) {
             if viewModel.dropIndicator == .before(issue.id) {
