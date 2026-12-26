@@ -35,4 +35,16 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
 
     /// プロジェクトの名前が空（前後の空白を除いて 0 文字）だった。
     case emptyProjectName
+
+    /// 課題キーの形式が正しくない。課題キーはプロジェクトのキーと 1 以上の番号をハイフンでつないだ文字列である（例：`PROJ-12`）。
+    case invalidIssueKey(String)
+
+    /// Issue の番号が 1 未満だった。
+    case invalidIssueNumber(Int)
+
+    /// Issue のタイトルが空（前後の空白を除いて 0 文字）だった。
+    case emptyIssueTitle
+
+    /// Issue のタイトルが長すぎる。タイトルは要点だけの短い文にする。
+    case issueTitleTooLong(length: Int, limit: Int)
 }
