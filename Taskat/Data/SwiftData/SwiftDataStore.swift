@@ -164,6 +164,11 @@ actor SwiftDataStore {
         try modelContext.save()
     }
 
+    func deleteLabel(id: UUID) throws {
+        try modelContext.delete(model: LabelRecord.self, where: #Predicate { $0.id == id })
+        try modelContext.save()
+    }
+
     // MARK: - Private
 
     private func projectRecords() throws -> [ProjectRecord] {

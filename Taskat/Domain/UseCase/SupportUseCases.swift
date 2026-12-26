@@ -25,6 +25,7 @@ nonisolated struct StatusUseCases: Sendable {
 /// ラベルに対する操作。
 nonisolated struct LabelUseCases: Sendable {
     let labels: any LabelRepository
+    let issues: any IssueRepository
 
     /// すべてのラベルを、名前順に返す。数字は数の大きさで比べる（例：「v2」は「v10」より前）。
     func list() async throws -> [IssueLabel] {
@@ -38,14 +39,51 @@ nonisolated struct LabelUseCases: Sendable {
     /// - Throws: 名前が空、長すぎる、同じ名前のラベルがある（大文字と小文字は区別しない）ときは `DomainError`。
     func create(name: String, color: PaletteColor) async throws -> IssueLabel {
         let label = try IssueLabel(name: name, color: color)
+        try await checkNoDuplicateName(of: label)
+        try await labels.save(label)
+        return label
+    }
+
+    /// ラベルの名前と色をまとめて変更する。名前が規則に違反していれば、色も変更しない。
+    ///
+    /// - Throws: ラベルがない、名前が空、長すぎる、ほかのラベルと同じ名前のときは `DomainError`。
+    func update(_ labelID: IssueLabel.ID, name: String, color: PaletteColor) async throws -> IssueLabel {
+        guard var label = try await labels.fetchAll().first(where: { $0.id == labelID }) else {
+            throw DomainError.labelNotFound(id: labelID)
+        }
+        try label.rename(to: name)
+        label.color = color
+        try await checkNoDuplicateName(of: label)
+        try await labels.save(label)
+        return label
+    }
+
+    /// ラベルを削除する。付いていた Issue からも外す（Issue の更新日時は変えない）。
+    ///
+    /// 途中で失敗しても、存在しないラベルを Issue が指したままにならないよう、Issue から外してからラベルを消す。
+    ///
+    /// ラベルを外した Issue を返す。
+    func delete(_ labelID: IssueLabel.ID) async throws -> [Issue] {
+        let changed = try await issues.fetchAll()
+            .filter { $0.labelIDs.contains(labelID) }
+            .map { issue in
+                var issue = issue
+                issue.detachLabel(id: labelID)
+                return issue
+            }
+        try await issues.save(changed)
+        try await labels.delete(id: labelID)
+        return changed
+    }
+
+    /// ほかのラベルに同じ名前（大文字と小文字は区別しない）がないことを確かめる。自分自身とは比べない。
+    private func checkNoDuplicateName(of label: IssueLabel) async throws {
         let isDuplicate = try await labels.fetchAll().contains {
-            $0.name.caseInsensitiveCompare(label.name) == .orderedSame
+            $0.id != label.id && $0.name.caseInsensitiveCompare(label.name) == .orderedSame
         }
         guard !isDuplicate else {
             throw DomainError.duplicateLabelName(label.name)
         }
-        try await labels.save(label)
-        return label
     }
 }
 
@@ -96,6 +134,6 @@ nonisolated struct UseCases: Sendable {
         self.issues = IssueUseCases(issues: issues, comments: comments, projects: projects, statuses: statuses, labels: labels)
         self.comments = CommentUseCases(comments: comments, issues: issues)
         self.statuses = StatusUseCases(statuses: statuses)
-        self.labels = LabelUseCases(labels: labels)
+        self.labels = LabelUseCases(labels: labels, issues: issues)
     }
 }

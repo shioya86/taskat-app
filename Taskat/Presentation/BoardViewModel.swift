@@ -58,6 +58,12 @@ final class BoardViewModel {
     /// 削除の確認を表示している Issue。`nil` なら確認を表示しない。
     var issuePendingDeletion: Issue?
 
+    /// 設定で編集画面を開いているラベル。`nil` なら編集画面を表示しない。
+    var editingLabel: IssueLabel?
+
+    /// 削除の確認を表示しているラベル。`nil` なら確認を表示しない。
+    var labelPendingDeletion: IssueLabel?
+
     /// ドラッグ中の Issue。ドロップ先が受け付けるかの判定に使う。
     var draggingIssueID: Issue.ID?
 
@@ -368,6 +374,30 @@ final class BoardViewModel {
             try await self.useCases.labels.create(name: name, color: color)
         }
         labels = try await useCases.labels.list()
+    }
+
+    /// ラベルの名前と色をまとめて変更する。
+    ///
+    /// - Throws: 名前が空、長すぎる、ほかのラベルと同じ名前のときは `DomainError`。
+    func updateLabel(_ labelID: IssueLabel.ID, name: String, color: PaletteColor) async throws {
+        _ = try await serialized {
+            try await self.useCases.labels.update(labelID, name: name, color: color)
+        }
+        labels = try await useCases.labels.list()
+    }
+
+    /// ラベルを削除する。付いていた Issue からも外す。
+    func deleteLabel(_ labelID: IssueLabel.ID) {
+        perform {
+            let changed = try await self.useCases.labels.delete(labelID)
+            self.apply(changed)
+            self.labels.removeAll { $0.id == labelID }
+        }
+    }
+
+    /// ラベルが付いている Issue の件数。
+    func issueCount(withLabel labelID: IssueLabel.ID) -> Int {
+        issues.count { $0.labelIDs.contains(labelID) }
     }
 
     /// Issue に付いているラベル。ラベルの一覧と同じ名前順に並べる。

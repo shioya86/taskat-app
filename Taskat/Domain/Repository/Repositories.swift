@@ -83,4 +83,5 @@ nonisolated protocol LabelRepository: Sendable {
 
     /// ラベルを保存する。同じ id のものがあれば置き換え、なければ加える。
     func save(_ label: IssueLabel) async throws
+    func delete(id: IssueLabel.ID) async throws
 }

@@ -159,6 +159,13 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         updatedAt = .now
     }
 
+    /// ラベルを外す。ラベル自体を削除したときに使う。
+    ///
+    /// 利用者がこの Issue を編集したわけではないため、更新日時は変えない。
+    mutating func detachLabel(id labelID: UUID) {
+        labelIDs.remove(labelID)
+    }
+
     /// リンクを末尾に追加する。
     ///
     /// - Throws: 同じ URL のリンクがすでにあれば `DomainError.duplicateLink`。

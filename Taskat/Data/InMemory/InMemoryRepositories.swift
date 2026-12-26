@@ -142,6 +142,10 @@ actor InMemoryLabelRepository: LabelRepository {
     func save(_ label: IssueLabel) {
         labels[label.id] = label
     }
+
+    func delete(id: IssueLabel.ID) {
+        labels[id] = nil
+    }
 }
 
 extension UseCases {

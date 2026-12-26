@@ -52,6 +52,7 @@ nonisolated struct SwiftDataLabelRepository: LabelRepository {
 
     func fetchAll() async throws -> [IssueLabel] { try await store.fetchLabels() }
     func save(_ label: IssueLabel) async throws { try await store.saveLabel(label) }
+    func delete(id: IssueLabel.ID) async throws { try await store.deleteLabel(id: id) }
 }
 
 extension UseCases {
