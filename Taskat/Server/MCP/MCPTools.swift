@@ -11,6 +11,7 @@ import Foundation
 ///
 /// ツールの定義は、アプリに同梱した `mcp-tools.json` に書く。各ツールの `rest` に、呼ぶ REST の API を書く。
 /// 引数のうち、パスの `{名前}` に当たるものはパスに入れ、残りは GET と DELETE ならクエリ、それ以外なら本文の JSON にする。
+/// 本文には `null` もそのまま入れる（例：`"priority": null` で優先度を外す）。パスとクエリでは、`null` の引数は省いたものとして扱う。
 nonisolated struct MCPTools: Sendable {
     /// `mcp-tools.json` の中身。`[String: Any]` はスレッドをまたいで渡せないため、JSON のまま持ち、使うたびに読む。
     private let catalog: Data
@@ -62,7 +63,7 @@ nonisolated struct MCPTools: Sendable {
     // MARK: - REST の要求を組み立てる
 
     static func restRequest(method: String, pathTemplate: String, arguments: [String: Any]) throws -> HTTPRequest {
-        var remaining = arguments.filter { !($0.value is NSNull) }
+        var remaining = arguments
         var segments: [String] = []
         for segment in pathTemplate.split(separator: "/").map(String.init) {
             guard segment.hasPrefix("{"), segment.hasSuffix("}") else {
@@ -70,13 +71,16 @@ nonisolated struct MCPTools: Sendable {
                 continue
             }
             let name = String(segment.dropFirst().dropLast())
-            guard let value = remaining.removeValue(forKey: name) else {
+            guard let value = remaining.removeValue(forKey: name), !(value is NSNull) else {
                 throw RequestError("\(name) を指定してください。")
             }
             let text = try queryValue(value, name: name)
+            guard !text.isEmpty else {
+                throw RequestError("\(name) を指定してください。")
+            }
             // REST はパスを / で区切って読むため、値に / を含められない。
-            guard !text.isEmpty, !text.contains("/") else {
-                throw RequestError("\(name) には、空ではなく / を含まない値を指定してください。")
+            guard !text.contains("/") else {
+                throw RequestError("\(name) には / を含む値を指定できません。名前に / を含むときは、代わりに id を指定してください。")
             }
             segments.append(text)
         }
@@ -84,7 +88,7 @@ nonisolated struct MCPTools: Sendable {
         var query: [String: String] = [:]
         var body = Data()
         if method == "GET" || method == "DELETE" {
-            for (name, value) in remaining {
+            for (name, value) in remaining where !(value is NSNull) {
                 query[name] = try queryValue(value, name: name)
             }
         } else {

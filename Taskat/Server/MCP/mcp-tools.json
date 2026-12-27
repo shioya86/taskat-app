@@ -4,12 +4,20 @@
       "name": "list_projects",
       "title": "プロジェクトの一覧",
       "description": "プロジェクトの一覧を、サイドバーの並び順で返す。各プロジェクトのキー（例：WORK）は、Issue の課題キー（例：WORK-12）の先頭に使われる。",
-      "rest": { "method": "GET", "path": "/api/projects" },
-      "annotations": { "readOnlyHint": true },
+      "rest": {
+        "method": "GET",
+        "path": "/api/projects"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "inputSchema": {
         "type": "object",
         "properties": {
-          "include_archived": { "type": "boolean", "description": "アーカイブしたプロジェクトも含めるか。省略すると含めない。" }
+          "include_archived": {
+            "type": "boolean",
+            "description": "アーカイブしたプロジェクトも含めるか。省略すると含めない。"
+          }
         },
         "additionalProperties": false
       }
@@ -18,14 +26,305 @@
       "name": "get_project",
       "title": "プロジェクトの取得",
       "description": "キーを指定して、プロジェクトを 1 つ返す。",
-      "rest": { "method": "GET", "path": "/api/projects/{key}" },
-      "annotations": { "readOnlyHint": true },
+      "rest": {
+        "method": "GET",
+        "path": "/api/projects/{key}"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "inputSchema": {
         "type": "object",
         "properties": {
-          "key": { "type": "string", "description": "プロジェクトのキー（例：WORK）。" }
+          "key": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          }
         },
-        "required": ["key"],
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_project",
+      "title": "プロジェクトの作成",
+      "description": "プロジェクトを作る。サイドバーの並びの末尾に入る。",
+      "rest": {
+        "method": "POST",
+        "path": "/api/projects"
+      },
+      "annotations": {
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "キー（例：WORK）。英大文字で始まる 2〜10 文字の英大文字と数字。あとから変えられない。"
+          },
+          "name": {
+            "type": "string",
+            "description": "名前。"
+          },
+          "body": {
+            "type": "string",
+            "description": "説明。"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "http か https の URL。"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "表示名（50 文字以内）。"
+                }
+              },
+              "required": [
+                "url"
+              ],
+              "additionalProperties": false
+            },
+            "description": "関連するリンク。"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "red",
+              "orange",
+              "yellow",
+              "green",
+              "cyan",
+              "blue",
+              "purple",
+              "gray"
+            ],
+            "description": "色。省くと blue。"
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "folder",
+              "briefcase",
+              "house",
+              "book",
+              "star",
+              "heart",
+              "cart",
+              "gameController",
+              "wrench",
+              "graduationCap",
+              "leaf",
+              "airplane"
+            ],
+            "description": "アイコン。省くと folder。"
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "update_project",
+      "title": "プロジェクトの変更",
+      "description": "プロジェクトの、渡した項目だけを変える。キーは変えられない。links を渡すと、リンクの一覧を丸ごと置き換える。",
+      "rest": {
+        "method": "PATCH",
+        "path": "/api/projects/{key}"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          },
+          "name": {
+            "type": "string",
+            "description": "名前。"
+          },
+          "body": {
+            "type": "string",
+            "description": "説明。"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "http か https の URL。"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "表示名（50 文字以内）。"
+                }
+              },
+              "required": [
+                "url"
+              ],
+              "additionalProperties": false
+            },
+            "description": "関連するリンクの一覧（丸ごと置き換える）。"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "red",
+              "orange",
+              "yellow",
+              "green",
+              "cyan",
+              "blue",
+              "purple",
+              "gray"
+            ],
+            "description": "色。"
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "folder",
+              "briefcase",
+              "house",
+              "book",
+              "star",
+              "heart",
+              "cart",
+              "gameController",
+              "wrench",
+              "graduationCap",
+              "leaf",
+              "airplane"
+            ],
+            "description": "アイコン。"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "archive_project",
+      "title": "プロジェクトのアーカイブ",
+      "description": "プロジェクトをアーカイブする。アーカイブしたプロジェクトには Issue を追加できない。",
+      "rest": {
+        "method": "POST",
+        "path": "/api/projects/{key}/archive"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "unarchive_project",
+      "title": "プロジェクトのアーカイブの解除",
+      "description": "プロジェクトのアーカイブを解除する。アーカイブしていないプロジェクトの並びの末尾に戻る。",
+      "rest": {
+        "method": "POST",
+        "path": "/api/projects/{key}/unarchive"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "reorder_projects",
+      "title": "プロジェクトの並べ替え",
+      "description": "渡したキーの順にプロジェクトを並べる。渡さなかったプロジェクトは、その後ろに今の順で並ぶ。",
+      "rest": {
+        "method": "PUT",
+        "path": "/api/projects/order"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "プロジェクトのキーの配列。"
+          }
+        },
+        "required": [
+          "projects"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "delete_project",
+      "title": "プロジェクトの削除",
+      "description": "プロジェクトを削除する。所属する Issue と、そのコメントもすべて削除する。取り消せない。",
+      "rest": {
+        "method": "DELETE",
+        "path": "/api/projects/{key}"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          }
+        },
+        "required": [
+          "key"
+        ],
         "additionalProperties": false
       }
     },
@@ -33,16 +332,41 @@
       "name": "list_issues",
       "title": "Issue の一覧",
       "description": "Issue の一覧を返す。条件を指定すると絞り込む。並びは、プロジェクトの並び順、ステータスの並び順（カンバンの左から右）、列内の順。アーカイブしたプロジェクトの Issue は、include_archived か project を指定したときだけ含める。説明、リンク、チェックリストも含む。コメントは件数だけを含み、本文は list_comments で読む。",
-      "rest": { "method": "GET", "path": "/api/issues" },
-      "annotations": { "readOnlyHint": true },
+      "rest": {
+        "method": "GET",
+        "path": "/api/issues"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "inputSchema": {
         "type": "object",
         "properties": {
-          "project": { "type": "string", "description": "プロジェクトのキー（例：WORK）。" },
-          "status": { "type": "string", "description": "ステータスの名前（例：In Progress）。使える名前は list_statuses で確かめる。" },
-          "category": { "type": "string", "enum": ["todo", "inProgress", "done"], "description": "ステータスのカテゴリ。" },
-          "label": { "type": "string", "description": "ラベルの名前。このラベルが付いた Issue に絞る。" },
-          "include_archived": { "type": "boolean", "description": "アーカイブしたプロジェクトの Issue も含めるか。" }
+          "project": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          },
+          "status": {
+            "type": "string",
+            "description": "ステータスの名前（例：In Progress）。使える名前は list_statuses で確かめる。"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "inProgress",
+              "done"
+            ],
+            "description": "ステータスのカテゴリ。"
+          },
+          "label": {
+            "type": "string",
+            "description": "ラベルの名前。このラベルが付いた Issue に絞る。"
+          },
+          "include_archived": {
+            "type": "boolean",
+            "description": "アーカイブしたプロジェクトの Issue も含めるか。"
+          }
         },
         "additionalProperties": false
       }
@@ -51,14 +375,428 @@
       "name": "get_issue",
       "title": "Issue の取得",
       "description": "課題キーを指定して、Issue を 1 つ返す。結果の updated_at は、変更のツールの expected_updated_at に渡すと、ほかの操作との食い違いを検出できる。",
-      "rest": { "method": "GET", "path": "/api/issues/{key}" },
-      "annotations": { "readOnlyHint": true },
+      "rest": {
+        "method": "GET",
+        "path": "/api/issues/{key}"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "inputSchema": {
         "type": "object",
         "properties": {
-          "key": { "type": "string", "description": "課題キー（例：WORK-12）。大文字と小文字は区別しない。" }
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。大文字と小文字は区別しない。"
+          }
         },
-        "required": ["key"],
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_issue",
+      "title": "Issue の作成",
+      "description": "Issue を作る。一番左のステータスの列の、同じプロジェクトの Issue の末尾に入る。課題キーは自動で振られる。",
+      "rest": {
+        "method": "POST",
+        "path": "/api/issues"
+      },
+      "annotations": {
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          },
+          "title": {
+            "type": "string",
+            "description": "タイトル。1 行、50 文字以内で簡潔に書く。"
+          },
+          "body": {
+            "type": "string",
+            "description": "説明（Markdown 可）。"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "期限の日付（例：2026-12-31）。"
+          },
+          "priority": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              null
+            ],
+            "description": "優先度。null は優先度なし。省くと medium。"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "付けるラベルの名前か id。"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "http か https の URL。"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "表示名（50 文字以内）。"
+                }
+              },
+              "required": [
+                "url"
+              ],
+              "additionalProperties": false
+            },
+            "description": "関連するリンク。"
+          },
+          "checklist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "チェックリストの項目の文（各 100 文字以内）。"
+          }
+        },
+        "required": [
+          "project",
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "update_issue",
+      "title": "Issue の変更",
+      "description": "Issue の、渡した項目だけを変える。due_date と priority は null を渡すと外れる。labels は、付けるラベルを丸ごと置き換える。どれか 1 つでも規則に違反していれば、どの項目も変えない。ステータスを変えるときは move_issue を使う。",
+      "rest": {
+        "method": "PATCH",
+        "path": "/api/issues/{key}"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          },
+          "title": {
+            "type": "string",
+            "description": "タイトル。1 行、50 文字以内で簡潔に書く。"
+          },
+          "body": {
+            "type": "string",
+            "description": "説明（Markdown 可）。"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "期限の日付（例：2026-12-31）。null で外す。"
+          },
+          "priority": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              null
+            ],
+            "description": "優先度。null で外す。"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "付けるラベルの名前か id の一覧（丸ごと置き換える）。"
+          },
+          "expected_updated_at": {
+            "type": "string",
+            "description": "get_issue などで読み込んだときの Issue の updated_at（ISO 8601）。その後にほかの操作で変更されていれば、何も変えずにエラーを返す。省くと確かめない。"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "move_issue",
+      "title": "Issue の移動",
+      "description": "Issue を別のステータスの列へ移す、または列の中で並べ替える。status の列の、before の Issue の直前に入れる。before を省くと列の末尾に入れる。別のプロジェクトへは移せない。",
+      "rest": {
+        "method": "POST",
+        "path": "/api/issues/{key}/move"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          },
+          "status": {
+            "type": "string",
+            "description": "移動先のステータスの名前か id。"
+          },
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "この課題キーの Issue の直前に入れる。"
+          },
+          "expected_updated_at": {
+            "type": "string",
+            "description": "get_issue などで読み込んだときの Issue の updated_at（ISO 8601）。その後にほかの操作で変更されていれば、何も変えずにエラーを返す。省くと確かめない。"
+          }
+        },
+        "required": [
+          "key",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "delete_issue",
+      "title": "Issue の削除",
+      "description": "Issue を削除する。コメントも削除する。取り消せない。",
+      "rest": {
+        "method": "DELETE",
+        "path": "/api/issues/{key}"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add_issue_link",
+      "title": "リンクの追加",
+      "description": "Issue に関連するリンクを追加する。",
+      "rest": {
+        "method": "POST",
+        "path": "/api/issues/{key}/links"
+      },
+      "annotations": {
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          },
+          "url": {
+            "type": "string",
+            "description": "http か https の URL。"
+          },
+          "title": {
+            "type": "string",
+            "description": "表示名（50 文字以内）。"
+          },
+          "expected_updated_at": {
+            "type": "string",
+            "description": "get_issue などで読み込んだときの Issue の updated_at（ISO 8601）。その後にほかの操作で変更されていれば、何も変えずにエラーを返す。省くと確かめない。"
+          }
+        },
+        "required": [
+          "key",
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "remove_issue_link",
+      "title": "リンクの削除",
+      "description": "Issue からリンクを外す。リンクの id は get_issue の links で確かめる。",
+      "rest": {
+        "method": "DELETE",
+        "path": "/api/issues/{key}/links/{id}"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          },
+          "id": {
+            "type": "string",
+            "description": "リンクの id（UUID）。"
+          },
+          "expected_updated_at": {
+            "type": "string",
+            "description": "get_issue などで読み込んだときの Issue の updated_at（ISO 8601）。その後にほかの操作で変更されていれば、何も変えずにエラーを返す。省くと確かめない。"
+          }
+        },
+        "required": [
+          "key",
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add_checklist_item",
+      "title": "チェックリストの項目の追加",
+      "description": "Issue のチェックリストの末尾に項目を加える。",
+      "rest": {
+        "method": "POST",
+        "path": "/api/issues/{key}/checklist"
+      },
+      "annotations": {
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          },
+          "text": {
+            "type": "string",
+            "description": "項目の文（100 文字以内）。"
+          },
+          "expected_updated_at": {
+            "type": "string",
+            "description": "get_issue などで読み込んだときの Issue の updated_at（ISO 8601）。その後にほかの操作で変更されていれば、何も変えずにエラーを返す。省くと確かめない。"
+          }
+        },
+        "required": [
+          "key",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "update_checklist_item",
+      "title": "チェックリストの項目の完了",
+      "description": "チェックリストの項目に完了の印を付ける、または外す。項目の id は get_issue の checklist で確かめる。",
+      "rest": {
+        "method": "PATCH",
+        "path": "/api/issues/{key}/checklist/{id}"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          },
+          "id": {
+            "type": "string",
+            "description": "項目の id（UUID）。"
+          },
+          "is_done": {
+            "type": "boolean",
+            "description": "完了なら true、未完了に戻すなら false。"
+          },
+          "expected_updated_at": {
+            "type": "string",
+            "description": "get_issue などで読み込んだときの Issue の updated_at（ISO 8601）。その後にほかの操作で変更されていれば、何も変えずにエラーを返す。省くと確かめない。"
+          }
+        },
+        "required": [
+          "key",
+          "id",
+          "is_done"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "remove_checklist_item",
+      "title": "チェックリストの項目の削除",
+      "description": "チェックリストの項目を削除する。",
+      "rest": {
+        "method": "DELETE",
+        "path": "/api/issues/{key}/checklist/{id}"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          },
+          "id": {
+            "type": "string",
+            "description": "項目の id（UUID）。"
+          },
+          "expected_updated_at": {
+            "type": "string",
+            "description": "get_issue などで読み込んだときの Issue の updated_at（ISO 8601）。その後にほかの操作で変更されていれば、何も変えずにエラーを返す。省くと確かめない。"
+          }
+        },
+        "required": [
+          "key",
+          "id"
+        ],
         "additionalProperties": false
       }
     },
@@ -66,14 +804,85 @@
       "name": "list_comments",
       "title": "コメントの一覧",
       "description": "Issue のコメントを、古い順に返す。",
-      "rest": { "method": "GET", "path": "/api/issues/{key}/comments" },
-      "annotations": { "readOnlyHint": true },
+      "rest": {
+        "method": "GET",
+        "path": "/api/issues/{key}/comments"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
       "inputSchema": {
         "type": "object",
         "properties": {
-          "key": { "type": "string", "description": "課題キー（例：WORK-12）。" }
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          }
         },
-        "required": ["key"],
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add_comment",
+      "title": "コメントの追加",
+      "description": "Issue にコメントを付ける。コメントを付けても、Issue の updated_at は変わらない。",
+      "rest": {
+        "method": "POST",
+        "path": "/api/issues/{key}/comments"
+      },
+      "annotations": {
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          },
+          "body": {
+            "type": "string",
+            "description": "本文（2000 文字以内）。"
+          }
+        },
+        "required": [
+          "key",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "remove_comment",
+      "title": "コメントの削除",
+      "description": "コメントを削除する。コメントの id は list_comments で確かめる。",
+      "rest": {
+        "method": "DELETE",
+        "path": "/api/issues/{key}/comments/{id}"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          },
+          "id": {
+            "type": "string",
+            "description": "コメントの id（UUID）。"
+          }
+        },
+        "required": [
+          "key",
+          "id"
+        ],
         "additionalProperties": false
       }
     },
@@ -81,17 +890,276 @@
       "name": "list_statuses",
       "title": "ステータスの一覧",
       "description": "ステータス（カンバンの列）の一覧を、並び順で返す。各ステータスは、todo、inProgress、done のどれかのカテゴリに属する。",
-      "rest": { "method": "GET", "path": "/api/statuses" },
-      "annotations": { "readOnlyHint": true },
-      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      "rest": {
+        "method": "GET",
+        "path": "/api/statuses"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_status",
+      "title": "ステータスの作成",
+      "description": "ステータスを作る。カンバンの一番右に列が増える。",
+      "rest": {
+        "method": "POST",
+        "path": "/api/statuses"
+      },
+      "annotations": {
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "名前（20 文字以内）。"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "inProgress",
+              "done"
+            ],
+            "description": "カテゴリ。todo は未着手、inProgress は進行中、done は完了。省くと inProgress。"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "update_status",
+      "title": "ステータスの変更",
+      "description": "ステータスの、渡した項目だけを変える。",
+      "rest": {
+        "method": "PATCH",
+        "path": "/api/statuses/{status}"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "ステータスの名前か id。名前に / を含むときは id を指定する。"
+          },
+          "name": {
+            "type": "string",
+            "description": "新しい名前（20 文字以内）。"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "inProgress",
+              "done"
+            ],
+            "description": "カテゴリ。todo は未着手、inProgress は進行中、done は完了。"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "reorder_statuses",
+      "title": "ステータスの並べ替え",
+      "description": "渡した順に、ステータスを左から並べる。渡さなかったステータスは、その後ろに今の順で並ぶ。",
+      "rest": {
+        "method": "PUT",
+        "path": "/api/statuses/order"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "statuses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ステータスの名前か id の配列。"
+          }
+        },
+        "required": [
+          "statuses"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "delete_status",
+      "title": "ステータスの削除",
+      "description": "ステータスを削除する。Issue が残っているときは、move_to で移動先を指定する。移した Issue は、移動先の列の末尾に元の順で入る。最後の 1 つは削除できない。",
+      "rest": {
+        "method": "DELETE",
+        "path": "/api/statuses/{status}"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "ステータスの名前か id。名前に / を含むときは id を指定する。"
+          },
+          "move_to": {
+            "type": "string",
+            "description": "残っている Issue の移動先のステータスの名前か id。"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      }
     },
     {
       "name": "list_labels",
       "title": "ラベルの一覧",
       "description": "ラベルの一覧を返す。",
-      "rest": { "method": "GET", "path": "/api/labels" },
-      "annotations": { "readOnlyHint": true },
-      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      "rest": {
+        "method": "GET",
+        "path": "/api/labels"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_label",
+      "title": "ラベルの作成",
+      "description": "ラベルを作る。",
+      "rest": {
+        "method": "POST",
+        "path": "/api/labels"
+      },
+      "annotations": {
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "名前（20 文字以内）。"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "red",
+              "orange",
+              "yellow",
+              "green",
+              "cyan",
+              "blue",
+              "purple",
+              "gray"
+            ],
+            "description": "色。省くと gray。"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "update_label",
+      "title": "ラベルの変更",
+      "description": "ラベルの、渡した項目だけを変える。",
+      "rest": {
+        "method": "PATCH",
+        "path": "/api/labels/{label}"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "ラベルの名前か id。名前に / を含むときは id を指定する。"
+          },
+          "name": {
+            "type": "string",
+            "description": "新しい名前（20 文字以内）。"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "red",
+              "orange",
+              "yellow",
+              "green",
+              "cyan",
+              "blue",
+              "purple",
+              "gray"
+            ],
+            "description": "色。"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "delete_label",
+      "title": "ラベルの削除",
+      "description": "ラベルを削除する。付いていた Issue からも外す。",
+      "rest": {
+        "method": "DELETE",
+        "path": "/api/labels/{label}"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "ラベルの名前か id。名前に / を含むときは id を指定する。"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "additionalProperties": false
+      }
     }
   ]
 }
