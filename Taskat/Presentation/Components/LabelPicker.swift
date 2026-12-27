@@ -9,7 +9,7 @@ import SwiftUI
 
 /// ラベルの札を並べ、押すたびに付け外しする。付けたラベルには印を付けて濃く表示する。
 ///
-/// Issue の追加画面と詳細パネルで使う。ラベルが 1 つもなければ、設定で追加できることを案内する。
+/// Issue の追加画面と詳細パネルで使う。ラベルが 1 つもなければ、どこで追加できるかを案内する。
 struct LabelPicker: View {
     /// 選べるラベル。名前順に並べたものを渡す。
     let labels: [IssueLabel]
@@ -18,7 +18,7 @@ struct LabelPicker: View {
 
     var body: some View {
         if labels.isEmpty {
-            Text("ラベルはまだありません。設定（⌘,）の「ラベル」で追加できます。")
+            Text("ラベルはまだありません。サイドバーの「共通」▸「ラベル」で追加できます。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         } else {

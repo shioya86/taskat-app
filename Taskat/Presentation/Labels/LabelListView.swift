@@ -1,5 +1,5 @@
 //
-//  LabelSettingsView.swift
+//  LabelListView.swift
 //  Taskat
 //
 //  Created by shioya86 on 2026/12/27.
@@ -7,10 +7,10 @@
 
 import SwiftUI
 
-/// 設定ウィンドウの「ラベル」タブ。ラベルの一覧を表示し、追加、編集、削除をする。
+/// ラベルの一覧の画面。サイドバーの「共通」▸「ラベル」で開く。ラベルの一覧を表示し、追加、編集、削除をする。
 ///
 /// 各行の右端に、編集と削除のボタンを置く。慣れた人向けの近道として、右クリックのメニューとダブルクリックでも操作できる。
-struct LabelSettingsView: View {
+struct LabelListView: View {
     @Bindable var viewModel: BoardViewModel
 
     @State private var isAddingLabel = false
@@ -26,8 +26,6 @@ struct LabelSettingsView: View {
                         row(of: label)
                     }
                 }
-            } header: {
-                Text("ラベル")
             } footer: {
                 HStack(alignment: .top) {
                     Text("Issue を分類するためのラベルです。すべてのプロジェクトで共通です。")
@@ -127,6 +125,6 @@ struct LabelSettingsView: View {
 }
 
 #Preview {
-    LabelSettingsView(viewModel: .sample())
+    LabelListView(viewModel: .sample())
         .frame(width: 480, height: 360)
 }

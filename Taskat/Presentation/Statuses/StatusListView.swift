@@ -1,5 +1,5 @@
 //
-//  StatusSettingsView.swift
+//  StatusListView.swift
 //  Taskat
 //
 //  Created by shioya86 on 2026/12/27.
@@ -7,20 +7,20 @@
 
 import SwiftUI
 
-/// 設定ウィンドウの「ステータス」タブ。カンバンの列の一覧を表示し、追加、編集、並べ替え、削除をする。
+/// ステータスの一覧の画面。サイドバーの「共通」▸「ステータス」で開く。
+/// カンバンの列の一覧を表示し、追加、編集、並べ替え、削除をする。
 ///
-/// ラベルのタブと同じく、各行の右端に編集と削除のボタンを置く。行をドラッグすると並べ替えられる。
+/// ステータスはすべてのプロジェクトに共通のため、プロジェクトのカンバンの中ではなく、この画面で編集する。
+/// ラベルの一覧と同じく、各行の右端に編集と削除のボタンを置く。行をドラッグすると並べ替えられる。
 ///
 /// macOS では、グループ表示の `Form` の中ではドラッグによる並べ替えが効かない。そのため、一覧は `List` で作る。
-struct StatusSettingsView: View {
+struct StatusListView: View {
     @Bindable var viewModel: BoardViewModel
 
     @State private var isAddingStatus = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("ステータス")
-                .font(.headline)
             List {
                 ForEach(viewModel.statuses) { status in
                     row(of: status)
@@ -31,7 +31,7 @@ struct StatusSettingsView: View {
             }
             .listStyle(.bordered(alternatesRowBackgrounds: true))
             HStack(alignment: .top) {
-                Text("カンバンの列です。上から順に、左から右へ並びます。行をドラッグすると並べ替えられます。")
+                Text("すべてのプロジェクトのカンバンに共通の列です。上から順に、左から右へ並びます。行をドラッグすると並べ替えられます。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -135,6 +135,6 @@ struct StatusSettingsView: View {
 }
 
 #Preview {
-    StatusSettingsView(viewModel: .sample())
+    StatusListView(viewModel: .sample())
         .frame(width: 480, height: 360)
 }

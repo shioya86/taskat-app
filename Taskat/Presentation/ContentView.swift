@@ -38,6 +38,10 @@ struct ContentView: View {
                 HStack(spacing: 0) {
                     if viewModel.isShowingReport {
                         ReportView(viewModel: viewModel)
+                    } else if viewModel.selectedItem == .statuses {
+                        sharedSettings(StatusListView(viewModel: viewModel))
+                    } else if viewModel.selectedItem == .labels {
+                        sharedSettings(LabelListView(viewModel: viewModel))
                     } else if viewModel.isShowingInitiatives {
                         InitiativeTimelineView(viewModel: viewModel)
                     } else {
@@ -70,8 +74,8 @@ struct ContentView: View {
                         appearanceMenu
                     }
                     ToolbarItem(placement: .primaryAction) {
-                        if viewModel.isShowingReport {
-                            // レポートの画面では、追加する対象がないため、ボタンを置かない。
+                        if viewModel.isShowingReport || viewModel.isShowingSharedSettings {
+                            // レポートの画面では追加する対象がなく、ステータスとラベルの画面では一覧の下に追加のボタンがあるため、置かない。
                             EmptyView()
                         } else if viewModel.isShowingInitiatives {
                             Button {
@@ -252,6 +256,14 @@ extension ContentView {
             return "このプロジェクトには Issue がありません。この操作は取り消せません。"
         }
         return "所属する \(count) 件の Issue と、そのコメントもすべて削除されます。この操作は取り消せません。"
+    }
+
+    /// ステータスとラベルの一覧を、読みやすい幅に収めて上寄せで置く。
+    private func sharedSettings(_ content: some View) -> some View {
+        content
+            .frame(maxWidth: 640, maxHeight: .infinity, alignment: .top)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .background(.background, ignoresSafeAreaEdges: [])
     }
 
     /// 外観を切り替えるボタン。押すと、システム、ライト、ダークから選べるメニューが開く。

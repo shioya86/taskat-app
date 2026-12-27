@@ -8,7 +8,7 @@
 import AppKit
 import SwiftUI
 
-/// 設定ウィンドウの「API」タブ。AI や外部ツール向けのサーバー（REST と MCP）のアドレスと状態を表示する。
+/// 設定ウィンドウの中身。AI や外部ツール向けのサーバー（REST と MCP）のアドレスと状態を表示する。
 struct APISettingsView: View {
     let status: APIServerStatus
 

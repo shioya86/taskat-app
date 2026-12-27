@@ -46,7 +46,7 @@ struct TaskatApp: App {
             if let startupError = container.startupError {
                 StartupErrorView(message: startupError)
             } else {
-                SettingsView(viewModel: viewModel, serverStatus: container.serverStatus)
+                SettingsView(serverStatus: container.serverStatus)
             }
         }
     }

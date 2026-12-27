@@ -73,13 +73,13 @@ final class BoardViewModel {
     /// 完了理由を選ぶ画面を表示している移動。`nil` なら表示しない。
     var pendingResolutionMove: PendingResolutionMove?
 
-    /// 設定で編集画面を開いているラベル。`nil` なら編集画面を表示しない。
+    /// 編集画面を開いているラベル。`nil` なら編集画面を表示しない。
     var editingLabel: IssueLabel?
 
     /// 削除の確認を表示しているラベル。`nil` なら確認を表示しない。
     var labelPendingDeletion: IssueLabel?
 
-    /// 設定で編集画面を開いているステータス。`nil` なら編集画面を表示しない。
+    /// 編集画面を開いているステータス。`nil` なら編集画面を表示しない。
     var editingStatus: Status?
 
     /// 削除の確認を表示しているステータス。`nil` なら確認を表示しない。
@@ -146,6 +146,10 @@ final class BoardViewModel {
             "取り組み"
         case .report:
             "レポート"
+        case .statuses:
+            "ステータス"
+        case .labels:
+            "ラベル"
         case nil:
             nil
         }
@@ -216,6 +220,11 @@ final class BoardViewModel {
         selectedItem == .report
     }
 
+    /// カンバンの代わりに、すべてのプロジェクトに共通の項目（ステータス、ラベル）の一覧を表示しているか。
+    var isShowingSharedSettings: Bool {
+        selectedItem == .statuses || selectedItem == .labels
+    }
+
     /// 指定されたステータスの列に表示する Issue を、プロジェクトごとにまとめたもの。
     ///
     /// サイドバーの選択に合うプロジェクトを、サイドバーの並び順で返す。
@@ -246,7 +255,7 @@ final class BoardViewModel {
         case .project(let id):
             // アーカイブしたプロジェクトも、サイドバーの「アーカイブ済み」から選べば表示する。
             projects.filter { $0.id == id }
-        case .initiatives, .report, nil:
+        case .initiatives, .report, .statuses, .labels, nil:
             []
         }
     }
@@ -592,7 +601,7 @@ final class BoardViewModel {
         apply(result.changedIssues)
     }
 
-    /// 設定のステータスの一覧で、並び順を変える。カンバンの列も同じ順に並ぶ。
+    /// ステータスの一覧で、並び順を変える。カンバンの列も同じ順に並ぶ。
     ///
     /// 引数の意味は SwiftUI の `onMove` と同じ。ドラッグした行がすぐに動くよう、手元の並び順を先に変えてから保存する。
     func moveStatuses(fromOffsets source: IndexSet, toOffset destination: Int) {
