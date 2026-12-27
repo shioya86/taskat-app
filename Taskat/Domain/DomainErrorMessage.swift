@@ -96,6 +96,8 @@ nonisolated extension DomainError {
             "チェックリストの項目のやることが長すぎます（\(length) / \(limit) 文字）。"
         case .checklistPrerequisiteTooLong(let length, let limit):
             "チェックリストの項目の先に終わらせることが長すぎます（\(length) / \(limit) 文字）。"
+        case .resolutionRequiresDoneStatus:
+            "完了理由は、完了のカテゴリのステータスにある Issue にだけ付けられます。完了のカテゴリのステータスへ移すときに指定してください。"
         case .emptyCommentBody:
             "コメントを入力してください。"
         case .commentBodyTooLong(let length, let limit):

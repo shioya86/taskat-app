@@ -23,6 +23,9 @@ struct IssueCardView: View {
     /// 期限切れなら期限を赤く表示する。
     var isOverdue = false
 
+    /// 完了理由。「修正しない」なら、印を付けてカードを薄く表示する。
+    var resolution: IssueResolution?
+
     /// 「すぐやる」の印を切り替える。渡すと、カードの右上の旗を押して切り替えられる。
     /// 印のないカードにも、押せる場所がわかるよう、輪郭だけの旗を濃いめの灰色で表示する。ポインタを重ねるとオレンジにする。
     var onToggleFlag: (() -> Void)?
@@ -44,6 +47,11 @@ struct IssueCardView: View {
                 .font(.body)
                 .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if resolution == .wontDo {
+                Label("修正しない", systemImage: "nosign")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             LabelChipList(labels: labels)
             if !bodyPreview.isEmpty {
                 Text(bodyPreview)
@@ -84,6 +92,8 @@ struct IssueCardView: View {
             }
         }
         .padding(10)
+        // 「修正しない」で終えた Issue は、やり遂げた Issue と見分けられるよう、中身を薄くする。
+        .opacity(resolution == .wontDo ? 0.6 : 1)
         .background(.background, in: RoundedRectangle(cornerRadius: 8))
         // 背景から少し浮いて見えるよう、ごく薄い影を付ける。
         .shadow(color: .black.opacity(0.06), radius: 3, y: 1)

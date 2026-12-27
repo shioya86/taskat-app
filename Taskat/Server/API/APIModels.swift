@@ -115,6 +115,8 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     let status: StatusDTO
     let priority: String?
     let isFlagged: Bool
+    /// 完了理由（done、wont_do）。完了のカテゴリのステータスでなければ null。
+    let resolution: String?
     /// 期限。日付だけを `YYYY-MM-DD` の形で返す。
     let dueDate: String?
     let isOverdue: Bool
@@ -139,6 +141,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
         try container.encode(status, forKey: .status)
         try container.encode(priority, forKey: .priority)
         try container.encode(isFlagged, forKey: .isFlagged)
+        try container.encode(resolution, forKey: .resolution)
         try container.encode(dueDate, forKey: .dueDate)
         try container.encode(isOverdue, forKey: .isOverdue)
         try container.encode(position, forKey: .position)
@@ -152,7 +155,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, key, title, body, project, status, priority, isFlagged, dueDate, isOverdue, position
+        case id, key, title, body, project, status, priority, isFlagged, resolution, dueDate, isOverdue, position
         case labels, links, checklist, commentCount, createdAt, createdBy, updatedAt
     }
 }
@@ -221,6 +224,7 @@ nonisolated struct IssueContext: Sendable {
             status: StatusDTO(status),
             priority: issue.priority?.rawValue,
             isFlagged: issue.isFlagged,
+            resolution: issue.resolution(in: status.category)?.rawValue,
             dueDate: issue.dueDate.map(Self.format),
             isOverdue: issue.isOverdue(statusCategory: status.category),
             position: issue.position,

@@ -18,4 +18,6 @@ nonisolated struct IssueChanges: Sendable {
     var priority: IssuePriority??
     var isFlagged: Bool?
     var labelIDs: Set<IssueLabel.ID>?
+    /// 完了理由。完了のカテゴリのステータスにある Issue にだけ指定できる。
+    var resolution: IssueResolution?
 }

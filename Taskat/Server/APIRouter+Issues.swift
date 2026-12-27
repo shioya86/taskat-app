@@ -79,6 +79,7 @@ extension APIRouter {
             changes.priority = .some(try body.enumValue("priority", as: IssuePriority.self))
         }
         changes.isFlagged = try body.bool("is_flagged")
+        changes.resolution = try body.enumValue("resolution", as: IssueResolution.self)
         if let labels = try body.stringArray("labels") {
             changes.labelIDs = try await labelIDs(labels)
         }
@@ -105,6 +106,7 @@ extension APIRouter {
             issue.id,
             toStatus: status.id,
             before: target?.id,
+            resolution: try body.enumValue("resolution", as: IssueResolution.self),
             expectedUpdatedAt: try body.dateTime("expected_updated_at")
         )
         return changed(try await issueResponse(try await useCases.issues.find(key: issue.key.description)))

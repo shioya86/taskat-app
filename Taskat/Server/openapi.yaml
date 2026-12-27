@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.6.0
+  version: 0.7.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -342,6 +342,7 @@ paths:
                 due_date: { type: [string, "null"], format: date }
                 priority: { $ref: "#/components/schemas/PriorityInput" }
                 is_flagged: { type: boolean, description: 「すぐやる」の印 }
+                resolution: { $ref: "#/components/schemas/ResolutionInput" }
                 labels: { type: array, items: { type: string }, description: ラベルの名前か id }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
             example: { title: 見積書を送る（再送）, due_date: null, expected_updated_at: "2026-12-27T12:00:00.000Z" }
@@ -368,7 +369,8 @@ paths:
       description: |
         `status` の列の、`before` の Issue の直前に入れる。`before` を省くと列の末尾に入れる。
         ステータスが変わったときだけ `updated_at` が変わる。別のプロジェクトへは移せない。
-        完了のカテゴリのステータスへ移すと、「すぐやる」の印（`is_flagged`）が外れる。
+        完了のカテゴリのステータスへ移すと、「すぐやる」の印（`is_flagged`）が外れ、完了理由（`resolution`）が付く。
+        `resolution` を省くと、今の完了理由を保ち、なければ `done` になる。完了のカテゴリ以外へ移すと、完了理由は外れる。
       operationId: moveIssue
       parameters:
         - $ref: "#/components/parameters/IssueKey"
@@ -382,6 +384,7 @@ paths:
               properties:
                 status: { type: string, description: 移動先のステータスの名前か id }
                 before: { type: [string, "null"], description: この課題キーの Issue の直前に入れる }
+                resolution: { $ref: "#/components/schemas/ResolutionInput" }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
             example: { status: In Progress }
       responses:
@@ -811,6 +814,10 @@ components:
     ProjectIcon:
       type: string
       enum: [folder, briefcase, house, book, star, heart, cart, gameController, wrench, graduationCap, leaf, airplane]
+    ResolutionInput:
+      type: string
+      enum: [done, wont_do]
+      description: 完了理由。`done` はやり遂げた、`wont_do` はやらないことにした。完了のカテゴリのステータスにある（移す）Issue にだけ指定できる。
     PriorityInput:
       type: [string, "null"]
       enum: [low, medium, high, null]
@@ -871,7 +878,7 @@ components:
         prerequisite: { type: string, description: 先に終わらせること（例：「#23 の後」）。文章で書き、アプリは解釈しない。空なら指定なし }
     Issue:
       type: object
-      required: [id, key, title, body, project, status, due_date, priority, is_flagged, is_overdue, position, labels, links, checklist, comment_count, created_at, created_by, updated_at]
+      required: [id, key, title, body, project, status, due_date, priority, is_flagged, resolution, is_overdue, position, labels, links, checklist, comment_count, created_at, created_by, updated_at]
       properties:
         id: { type: string, format: uuid }
         key: { type: string, description: 課題キー（例：`WORK-12`） }
@@ -889,6 +896,10 @@ components:
           enum: [low, medium, high, null]
           description: 優先度。`null` は優先度なし。
         is_flagged: { type: boolean, description: 「すぐやる」の印。完了のカテゴリのステータスへ移すと自動で外れる }
+        resolution:
+          type: [string, "null"]
+          enum: [done, wont_do, null]
+          description: 完了理由。`done` はやり遂げた、`wont_do` はやらないことにした。完了のカテゴリのステータスでなければ `null`。
         due_date:
           type: [string, "null"]
           format: date

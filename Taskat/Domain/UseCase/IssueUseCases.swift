@@ -172,7 +172,12 @@ nonisolated struct IssueUseCases: Sendable {
                 throw DomainError.labelNotFound(id: unknown)
             }
         }
+        let statusList = try await statusList()
         return try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { issue in
+            if let resolution = changes.resolution {
+                let category = statusList.status(id: issue.statusID)?.category ?? .todo
+                try issue.changeResolution(to: resolution, statusCategory: category)
+            }
             if let title = changes.title {
                 try issue.retitle(to: title)
             }
@@ -365,12 +370,23 @@ nonisolated struct IssueUseCases: Sendable {
     /// ステータスを変更する。ドラッグで別の列へ移したときと同じく、移動先の列の末尾に入れる。
     ///
     /// 列内の順序を振り直した Issue をすべて返す。
-    func changeStatus(_ issueID: Issue.ID, to statusID: Status.ID) async throws -> [Issue] {
+    func changeStatus(_ issueID: Issue.ID, to statusID: Status.ID, resolution: IssueResolution? = nil) async throws -> [Issue] {
         let issue = try await find(issueID)
         guard issue.statusID != statusID else {
             return []
         }
-        return try await move(issueID, toStatus: statusID, before: nil)
+        return try await move(issueID, toStatus: statusID, before: nil, resolution: resolution)
+    }
+
+    /// 完了理由を変更する。
+    ///
+    /// - Throws: Issue がない、完了のカテゴリのステータスでない、ほかの操作で変更されていたときは `DomainError`。
+    func changeResolution(_ issueID: Issue.ID, to resolution: IssueResolution, expectedUpdatedAt: Date? = nil) async throws -> Issue {
+        let statusList = try await statusList()
+        return try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { issue in
+            let category = statusList.status(id: issue.statusID)?.category ?? .todo
+            try issue.changeResolution(to: resolution, statusCategory: category)
+        }
     }
 
     /// Issue を指定されたステータスの列へ移す。`targetID` の Issue の直前に入れ、`nil` なら末尾に入れる。
@@ -381,11 +397,16 @@ nonisolated struct IssueUseCases: Sendable {
     ///
     /// 列内の順序を振り直した Issue をすべて返す。
     ///
+    /// 完了のカテゴリのステータスへ移すときは、`resolution` で完了理由を付けられる。
+    /// 省くと今の完了理由を保ち、なければ「完了」にする。同じ列の中で動かすときに渡すと、完了理由だけを変える。
+    ///
     /// - Throws: Issue がなければ `DomainError.issueNotFound`、ステータスがなければ `DomainError.statusNotFound`。
+    ///   完了のカテゴリでないステータスへ移すときに `resolution` を渡すと `DomainError.resolutionRequiresDoneStatus`。
     func move(
         _ issueID: Issue.ID,
         toStatus statusID: Status.ID,
         before targetID: Issue.ID?,
+        resolution: IssueResolution? = nil,
         expectedUpdatedAt: Date? = nil
     ) async throws -> [Issue] {
         var moving = try await find(issueID)
@@ -395,6 +416,9 @@ nonisolated struct IssueUseCases: Sendable {
         }
         guard let status = try await statusList().status(id: statusID) else {
             throw DomainError.statusNotFound(id: statusID)
+        }
+        if resolution != nil && status.category != .done {
+            throw DomainError.resolutionRequiresDoneStatus
         }
         let sourceStatusID = moving.statusID
         let projectIssues = try await issues.fetchAll(projectID: moving.projectID)
@@ -407,7 +431,11 @@ nonisolated struct IssueUseCases: Sendable {
 
         var destination = cell(statusID)
         let insertIndex = targetID.flatMap { target in destination.firstIndex { $0.id == target } } ?? destination.count
-        moving.changeStatus(to: status)
+        if moving.statusID == status.id, let resolution {
+            try moving.changeResolution(to: resolution, statusCategory: status.category)
+        } else {
+            moving.changeStatus(to: status, resolution: resolution)
+        }
         destination.insert(moving, at: insertIndex)
 
         var changed = renumbered(destination)

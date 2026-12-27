@@ -127,6 +127,9 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// チェックリストの項目の先に終わらせることが長すぎる。
     case checklistPrerequisiteTooLong(length: Int, limit: Int)
 
+    /// 完了のカテゴリのステータスでない Issue に、完了理由を付けようとした。
+    case resolutionRequiresDoneStatus
+
     /// コメントの本文が空（前後の空白と改行を除いて 0 文字）だった。
     case emptyCommentBody
 

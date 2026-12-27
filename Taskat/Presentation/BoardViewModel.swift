@@ -58,6 +58,9 @@ final class BoardViewModel {
     /// 削除の確認を表示している Issue。`nil` なら確認を表示しない。
     var issuePendingDeletion: Issue?
 
+    /// 完了理由を選ぶ画面を表示している移動。`nil` なら表示しない。
+    var pendingResolutionMove: PendingResolutionMove?
+
     /// 設定で編集画面を開いているラベル。`nil` なら編集画面を表示しない。
     var editingLabel: IssueLabel?
 
@@ -535,7 +538,13 @@ final class BoardViewModel {
     }
 
     /// Issue を指定されたステータスへ移し、`targetID` の Issue の前に入れる。`targetID` が `nil` なら末尾に入れる。
+    ///
+    /// 完了のカテゴリ以外から完了のカテゴリへ移すときは、すぐには移さず、完了理由を選ぶ画面を出す。
     func moveIssue(id: Issue.ID, toStatus statusID: Status.ID, before targetID: Issue.ID?) {
+        if needsResolution(id, toStatus: statusID) {
+            pendingResolutionMove = PendingResolutionMove(issueID: id, statusID: statusID, targetID: targetID)
+            return
+        }
         perform {
             let changed = try await self.useCases.issues.move(id, toStatus: statusID, before: targetID)
             withAnimation {
@@ -562,11 +571,60 @@ final class BoardViewModel {
     }
 
     /// Issue のステータスを変更する。ドラッグで別の列へ移したときと同じく、移動先の列の末尾に入れる。
+    ///
+    /// 完了のカテゴリ以外から完了のカテゴリへ移すときは、すぐには移さず、完了理由を選ぶ画面を出す。
     func changeIssueStatus(_ issueID: Issue.ID, to statusID: Status.ID) {
+        if needsResolution(issueID, toStatus: statusID) {
+            pendingResolutionMove = PendingResolutionMove(issueID: issueID, statusID: statusID, targetID: nil)
+            return
+        }
         perform {
             let changed = try await self.useCases.issues.changeStatus(issueID, to: statusID)
             self.apply(changed)
         }
+    }
+
+    /// 完了理由を選ぶ画面で選ばれた完了理由で、Issue を移す。
+    func confirmPendingResolutionMove(_ resolution: IssueResolution) {
+        guard let move = pendingResolutionMove else {
+            return
+        }
+        pendingResolutionMove = nil
+        perform {
+            let changed = try await self.useCases.issues.move(
+                move.issueID,
+                toStatus: move.statusID,
+                before: move.targetID,
+                resolution: resolution
+            )
+            withAnimation {
+                self.apply(changed)
+            }
+        }
+    }
+
+    /// 完了理由を選ぶ画面を閉じ、Issue を移さない。
+    func cancelPendingResolutionMove() {
+        pendingResolutionMove = nil
+    }
+
+    /// Issue の完了理由を変更する。
+    func changeIssueResolution(_ issueID: Issue.ID, to resolution: IssueResolution) {
+        performOnIssue { try await $0.changeResolution(issueID, to: resolution) }
+    }
+
+    /// 画面に表示する完了理由。完了のカテゴリのステータスでなければ `nil`。
+    func resolution(of issue: Issue) -> IssueResolution? {
+        status(of: issue).flatMap { issue.resolution(in: $0.category) }
+    }
+
+    /// 完了のカテゴリ以外から完了のカテゴリへ移すか。移すなら、完了理由を選んでもらう。
+    private func needsResolution(_ issueID: Issue.ID, toStatus statusID: Status.ID) -> Bool {
+        guard let issue = issues.first(where: { $0.id == issueID }),
+              let destination = statuses.first(where: { $0.id == statusID }) else {
+            return false
+        }
+        return destination.category == .done && status(of: issue)?.category != .done
     }
 
     /// Issue の期限を変更する。`nil` を渡すと期限を外す。
@@ -803,3 +861,10 @@ enum DropIndicator: Equatable {
     case end(projectID: Project.ID, statusID: Status.ID)
 }
 
+/// 完了理由を選んでから行う、Issue の移動。
+struct PendingResolutionMove: Equatable {
+    let issueID: Issue.ID
+    let statusID: Status.ID
+    /// この Issue の直前に入れる。`nil` なら列の末尾に入れる。
+    let targetID: Issue.ID?
+}

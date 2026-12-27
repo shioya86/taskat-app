@@ -37,26 +37,3 @@ nonisolated enum SchemaV4: VersionedSchema {
         }
     }
 }
-
-/// 版の移し替えの手順。
-nonisolated enum TaskatMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self]
-    }
-
-    /// どの版の間も、項目を足しただけなので、SwiftData が自動で移す。
-    static var stages: [MigrationStage] {
-        [
-            .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
-            .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
-            .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
-        ]
-    }
-}
-
-// 今の版の型を、版を書かずに使えるようにする。
-typealias ProjectRecord = SchemaV1.ProjectRecord
-typealias IssueRecord = SchemaV3.IssueRecord
-typealias CommentRecord = SchemaV4.CommentRecord
-typealias StatusRecord = SchemaV1.StatusRecord
-typealias LabelRecord = SchemaV1.LabelRecord
