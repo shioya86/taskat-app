@@ -13,12 +13,14 @@ import os
 /// MCP の Streamable HTTP で、`POST /mcp` に届いた JSON-RPC の要求を 1 件ずつ処理し、JSON で 1 件の応答を返す。
 /// サーバーから AI に知らせることはないため、SSE のストリームとセッションは持たない。
 /// ツールは REST の API を呼び、その応答を AI 向けの結果に変える（`MCPTools`）。業務の規則は持たない。
+/// プロンプトは、利用者が選んで呼ぶ作業の手順を返す（`MCPPrompts`）。
 nonisolated struct MCPServer: Sendable {
     /// 対応する MCP の版。新しい順に並べる。
     static let supportedVersions = ["2025-11-25", "2025-06-18", "2025-03-26"]
 
     let router: APIRouter
     let tools = MCPTools()
+    let prompts = MCPPrompts()
 
     private static let logger = Logger(subsystem: "Taskat", category: "MCP")
 
@@ -70,6 +72,16 @@ nonisolated struct MCPServer: Sendable {
                 return Self.error(id: id, code: -32602, message: "Unknown tool: \(name)")
             }
             return Self.success(id: id, result: result)
+        case "prompts/list":
+            return Self.success(id: id, result: ["prompts": prompts.list()])
+        case "prompts/get":
+            guard let name = params["name"] as? String else {
+                return Self.error(id: id, code: -32602, message: "params.name にプロンプトの名前を指定してください。")
+            }
+            guard let result = prompts.get(name) else {
+                return Self.error(id: id, code: -32602, message: "Unknown prompt: \(name)")
+            }
+            return Self.success(id: id, result: result)
         default:
             return Self.error(id: id, code: -32601, message: "\(method) には対応していません。")
         }
@@ -83,7 +95,7 @@ nonisolated struct MCPServer: Sendable {
         let version = Self.supportedVersions.contains(requested) ? requested : Self.supportedVersions[0]
         return [
             "protocolVersion": version,
-            "capabilities": ["tools": ["listChanged": false]],
+            "capabilities": ["tools": ["listChanged": false], "prompts": ["listChanged": false]],
             "serverInfo": [
                 "name": "taskat",
                 "title": "Taskat",
@@ -100,6 +112,7 @@ nonisolated struct MCPServer: Sendable {
         Issue は課題キー（例：WORK-12）で指定する。課題キーの先頭は、プロジェクトのキー（例：WORK）である。
         ステータスとラベルは、名前か id で指定する。使える名前は list_statuses と list_labels で確かめる。
         エラーの結果には、直し方を説明する文が入っている。読んで要求を直してから、もう一度呼ぶこと。
+        同期の Issue は、リモート（GitHub Issues、Jira など）の Issue を手元に起票したもの。リモートとの同期の手順は、プロンプト sync_remote にある。リモートは変えない。
         """
 
     // MARK: - 応答
