@@ -85,6 +85,7 @@ nonisolated extension IssueRecord {
             priority: StoredDataError.decode(priority, as: IssuePriority.self, field: "Issue の優先度"),
             isFlagged: isFlagged,
             resolution: StoredDataError.decode(resolution, as: IssueResolution.self, field: "Issue の完了理由"),
+            completedAt: completedAt,
             remote: remote?.toDomain(),
             position: position,
             labelIDs: Set(labels.map(\.id)),
@@ -108,6 +109,7 @@ nonisolated extension IssueRecord {
         priority = issue.priority?.rawValue
         isFlagged = issue.isFlagged
         resolution = issue.resolution?.rawValue
+        completedAt = issue.completedAt
         position = issue.position
         createdAt = issue.createdAt
         createdBy = issue.createdBy?.rawValue

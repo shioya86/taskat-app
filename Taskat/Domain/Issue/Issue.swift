@@ -50,6 +50,11 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 表示や API では `resolution(in:)` を使い、「完了」として扱う。
     private(set) var resolution: IssueResolution?
 
+    /// 完了日時。完了のカテゴリのステータスに入った日時で、完了のカテゴリにある間だけ値を持ち、それ以外では `nil`。
+    ///
+    /// 完了のカテゴリのステータスどうしで移しても変えない。記録が変わっても、利用者がこの Issue を編集したわけではないため、更新日時は変えない。
+    private(set) var completedAt: Date?
+
     /// 取り込み元。リモートの Issue を起票した「同期」の Issue だけが持ち、通常の Issue は `nil`。
     ///
     /// 取り込みで更新しても、利用者がこの Issue を編集したわけではないため、更新日時は変えない。
@@ -100,6 +105,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         priority: IssuePriority? = .default,
         isFlagged: Bool = false,
         resolution: IssueResolution? = nil,
+        completedAt: Date? = nil,
         remote: RemoteSource? = nil,
         position: Int = 0,
         labelIDs: Set<UUID> = [],
@@ -119,6 +125,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.priority = priority
         self.isFlagged = isFlagged
         self.resolution = resolution
+        self.completedAt = completedAt
         self.remote = remote
         self.position = position
         self.labelIDs = labelIDs
@@ -158,6 +165,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     ///
     /// 完了理由は、完了のカテゴリへ移すときに `resolution` を付ける。`nil` なら今の完了理由を保ち、なければ「完了」にする。
     /// 完了のカテゴリ以外へ移すときは外す。`resolution` を渡すかどうかの規則は、呼び出す側が確かめる。
+    /// 完了日時は、完了のカテゴリに入ったときに記録し、出たときに外す。
     mutating func changeStatus(to newStatus: Status, resolution newResolution: IssueResolution? = nil) {
         guard newStatus.id != statusID else {
             return
@@ -166,9 +174,8 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         if newStatus.category == .done {
             isFlagged = false
             resolution = newResolution ?? resolution ?? .done
-        } else {
-            resolution = nil
         }
+        applyStatusCategory(newStatus.category)
         updatedAt = .now
     }
 
@@ -187,11 +194,18 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         updatedAt = .now
     }
 
-    /// 完了理由を外す。ステータスのカテゴリが完了から変わったときに使う。
+    /// 完了理由と完了日時を、今のステータスのカテゴリに合わせる。
+    /// 完了のカテゴリなら、完了日時がなければ今の日時を記録する。完了のカテゴリ以外なら、完了理由と完了日時を外す。
     ///
+    /// ステータスを移したときのほか、Issue がいるステータスのカテゴリが変わったときに使う。
     /// 利用者がこの Issue を編集したわけではないため、更新日時は変えない。
-    mutating func clearResolution() {
-        resolution = nil
+    mutating func applyStatusCategory(_ category: StatusCategory) {
+        if category == .done {
+            completedAt = completedAt ?? .now
+        } else {
+            resolution = nil
+            completedAt = nil
+        }
     }
 
     /// 表示や API で使う完了理由。完了のカテゴリで完了理由が記録されていなければ「完了」として扱う。

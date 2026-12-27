@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.9.0
+  version: 0.10.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -448,6 +448,7 @@ paths:
         ステータスが変わったときだけ `updated_at` が変わる。別のプロジェクトへは移せない。
         完了のカテゴリのステータスへ移すと、「すぐやる」の印（`is_flagged`）が外れ、完了理由（`resolution`）が付く。
         `resolution` を省くと、今の完了理由を保ち、なければ `done` になる。完了のカテゴリ以外へ移すと、完了理由は外れる。
+        完了のカテゴリ以外から完了のカテゴリへ移すと、完了日時（`completed_at`）が記録される。完了のカテゴリ以外へ移すと、完了日時は外れる。
       operationId: moveIssue
       parameters:
         - $ref: "#/components/parameters/IssueKey"
@@ -702,7 +703,8 @@ paths:
       summary: ステータスを変える
       description: |
         送った項目だけを変える。
-        カテゴリを `done` から別のカテゴリに変えると、そのステータスにある Issue の完了理由（`resolution`）が外れる。
+        カテゴリを `done` から別のカテゴリに変えると、そのステータスにある Issue の完了理由（`resolution`）と完了日時（`completed_at`）が外れる。
+        別のカテゴリから `done` に変えると、そのステータスにある Issue に完了日時が記録される。
       operationId: updateStatus
       parameters:
         - $ref: "#/components/parameters/StatusRef"
@@ -977,7 +979,7 @@ components:
           description: Taskat の値とリモートの値が食い違っている項目。今は完了かどうか（`status`）だけを比べる
     Issue:
       type: object
-      required: [id, key, title, body, project, status, due_date, priority, is_flagged, resolution, remote, needs_review, is_overdue, position, labels, links, checklist, comment_count, created_at, created_by, updated_at]
+      required: [id, key, title, body, project, status, due_date, priority, is_flagged, resolution, completed_at, remote, needs_review, is_overdue, position, labels, links, checklist, comment_count, created_at, created_by, updated_at]
       properties:
         id: { type: string, format: uuid }
         key: { type: string, description: 課題キー（例：`WORK-12`） }
@@ -999,6 +1001,10 @@ components:
           type: [string, "null"]
           enum: [done, wont_do, null]
           description: 完了理由。`done` はやり遂げた、`wont_do` はやらないことにした。完了のカテゴリのステータスでなければ `null`。
+        completed_at:
+          type: [string, "null"]
+          format: date-time
+          description: 完了日時。完了のカテゴリのステータスに入った日時で、完了のカテゴリのステータスどうしで移しても変わらない。完了のカテゴリのステータスでなければ `null`。
         remote:
           oneOf:
             - $ref: "#/components/schemas/Remote"

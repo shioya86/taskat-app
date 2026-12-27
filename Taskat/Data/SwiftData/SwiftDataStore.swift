@@ -88,7 +88,7 @@ actor SwiftDataStore {
             } else {
                 record = IssueRecord(
                     id: issue.id, projectID: issue.projectID, projectKey: "", number: 0, title: "", body: "",
-                    statusID: issue.statusID, dueDate: nil, priority: nil, isFlagged: false, resolution: nil, position: 0,
+                    statusID: issue.statusID, dueDate: nil, priority: nil, isFlagged: false, resolution: nil, completedAt: nil, position: 0,
                     createdAt: issue.createdAt, createdBy: nil, updatedAt: issue.updatedAt
                 )
                 modelContext.insert(record)

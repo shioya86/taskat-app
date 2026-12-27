@@ -125,7 +125,8 @@ nonisolated struct IssueUseCases: Sendable {
             throw DomainError.projectArchived(name: project.name)
         }
         let labelIDs = try await existingLabelIDs(labelIDs)
-        let statusID = try await statusList().first.id
+        let status = try await statusList().first
+        let statusID = status.id
         let position = try await issues.fetchAll(projectID: projectID).count { $0.statusID == statusID }
 
         // タイトルなどの規則を先に確かめてから番号を振る。規則に違反した入力で番号を使い切らないようにするため。
@@ -148,6 +149,7 @@ nonisolated struct IssueUseCases: Sendable {
             dueDate: dueDate,
             priority: priority,
             isFlagged: isFlagged,
+            completedAt: status.category == .done ? .now : nil,
             remote: remote,
             position: position,
             labelIDs: labelIDs,
