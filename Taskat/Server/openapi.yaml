@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.8.0
+  version: 0.8.1
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -623,7 +623,9 @@ paths:
     patch:
       tags: [ステータスとラベル]
       summary: ステータスを変える
-      description: 送った項目だけを変える。
+      description: |
+        送った項目だけを変える。
+        カテゴリを `done` から別のカテゴリに変えると、そのステータスにある Issue の完了理由（`resolution`）が外れる。
       operationId: updateStatus
       parameters:
         - $ref: "#/components/parameters/StatusRef"

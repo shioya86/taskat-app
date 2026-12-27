@@ -10,43 +10,33 @@ import Foundation
 // 保存用の型（Record）と Domain のエンティティの相互変換。
 // 保存されているデータは、保存したときに Domain の規則を満たしていたため、読み込みで規則に違反することは通常ない。
 // 違反していた場合（ファイルの破損など）は、Domain のエラーをそのまま投げる。
+// 意味を持つ値（カテゴリ、優先度など）が読めないときは、別の値に置き換えず `StoredDataError` を投げる。
+// 色とアイコンは見た目だけに使うため、読めなければ初期値で表示する。
+//
+// 結び付き（ラベル、リンク、チェックリストの項目）の書き込みは、ModelContext が要るため SwiftDataStore で行う。
 
-/// JSON に変換して保存するリンク。
-nonisolated struct StoredLink: Codable {
-    var id: UUID
-    var url: String
-    var title: String?
-}
+/// 保存されているデータが読めなかった。ファイルが壊れているか、新しい版のアプリで保存したデータを読もうとした。
+nonisolated struct StoredDataError: LocalizedError {
+    let field: String
+    let value: String
 
-/// JSON に変換して保存するチェックリストの項目。
-nonisolated struct StoredChecklistItem: Codable {
-    var id: UUID
-    var text: String
-    /// 完了したかどうか。状態を持つ前に保存した項目は、これだけで状態を表す。
-    var isDone: Bool
-    /// 状態（ChecklistItemState の rawValue）。状態を持つ前に保存した項目にはないため、省略できるようにする。
-    var state: String?
-    /// やることの詳細。詳細を持つ前に保存した項目にはないため、省略できるようにする。
-    var note: String?
-    /// 先に終わらせること。これを持つ前に保存した項目にはないため、省略できるようにする。
-    var prerequisite: String?
-}
-
-nonisolated enum RecordCoding {
-    static func encode<T: Encodable>(_ value: T) throws -> Data {
-        try JSONEncoder().encode(value)
+    var errorDescription: String? {
+        "保存されているデータを読めませんでした。\(field) の値「\(value)」は、このアプリでは使えません。"
     }
 
-    static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
-        try JSONDecoder().decode(type, from: data)
+    /// 保存されている文字列を、列挙型の値にする。
+    ///
+    /// - Throws: どの値にも当たらなければ `StoredDataError`。
+    static func decode<T: RawRepresentable>(_ rawValue: String, as type: T.Type, field: String) throws -> T where T.RawValue == String {
+        guard let value = T(rawValue: rawValue) else {
+            throw StoredDataError(field: field, value: rawValue)
+        }
+        return value
     }
 
-    static func encodeLinks(_ links: [ExternalLink]) throws -> Data {
-        try encode(links.map { StoredLink(id: $0.id, url: $0.url.absoluteString, title: $0.title) })
-    }
-
-    static func decodeLinks(_ data: Data) throws -> [ExternalLink] {
-        try decode([StoredLink].self, from: data).map { try ExternalLink(id: $0.id, url: $0.url, title: $0.title) }
+    /// 省略できる値を、列挙型の値にする。`nil` なら `nil` を返す。
+    static func decode<T: RawRepresentable>(_ rawValue: String?, as type: T.Type, field: String) throws -> T? where T.RawValue == String {
+        try rawValue.map { try decode($0, as: type, field: field) }
     }
 }
 
@@ -59,7 +49,7 @@ nonisolated extension ProjectRecord {
             key: ProjectKey(key),
             name: name,
             body: body,
-            links: RecordCoding.decodeLinks(linksJSON),
+            links: links.sorted { $0.sortOrder < $1.sortOrder }.map { try $0.toDomain() },
             color: PaletteColor(rawValue: color) ?? .blue,
             icon: ProjectIcon(rawValue: icon) ?? .folder,
             archivedAt: archivedAt,
@@ -67,12 +57,11 @@ nonisolated extension ProjectRecord {
         )
     }
 
-    /// Domain のプロジェクトの内容を書き写す。並び順と番号のカウンターは変えない。
-    func update(from project: Project) throws {
+    /// Domain のプロジェクトの項目を書き写す。リンク、並び順、番号のカウンターは変えない。
+    func update(from project: Project) {
         key = project.key.rawValue
         name = project.name
         body = project.body
-        linksJSON = try RecordCoding.encodeLinks(project.links)
         color = project.color.rawValue
         icon = project.icon.rawValue
         archivedAt = project.archivedAt
@@ -84,17 +73,7 @@ nonisolated extension ProjectRecord {
 
 nonisolated extension IssueRecord {
     func toDomain() throws -> Issue {
-        let checklist = try RecordCoding.decode([StoredChecklistItem].self, from: checklistJSON)
-            .map {
-                try ChecklistItem(
-                    id: $0.id,
-                    text: $0.text,
-                    state: $0.state.flatMap(ChecklistItemState.init(rawValue:)) ?? ($0.isDone ? .done : .open),
-                    note: $0.note ?? "",
-                    prerequisite: $0.prerequisite ?? ""
-                )
-            }
-        return try Issue(
+        try Issue(
             id: id,
             projectID: projectID,
             key: IssueKey(projectKey: ProjectKey(projectKey), number: number),
@@ -102,21 +81,21 @@ nonisolated extension IssueRecord {
             body: body,
             statusID: statusID,
             dueDate: dueDate,
-            priority: priority.flatMap(IssuePriority.init(rawValue:)),
+            priority: StoredDataError.decode(priority, as: IssuePriority.self, field: "Issue の優先度"),
             isFlagged: isFlagged,
-            resolution: resolution.flatMap(IssueResolution.init(rawValue:)),
+            resolution: StoredDataError.decode(resolution, as: IssueResolution.self, field: "Issue の完了理由"),
             position: position,
-            labelIDs: Set(RecordCoding.decode([UUID].self, from: labelIDsJSON)),
-            links: RecordCoding.decodeLinks(linksJSON),
-            checklist: checklist,
+            labelIDs: Set(labels.map(\.id)),
+            links: links.sorted { $0.sortOrder < $1.sortOrder }.map { try $0.toDomain() },
+            checklist: checklistItems.sorted { $0.sortOrder < $1.sortOrder }.map { try $0.toDomain() },
             createdAt: createdAt,
-            createdBy: createdBy.flatMap(Creator.init(rawValue:)),
+            createdBy: StoredDataError.decode(createdBy, as: Creator.self, field: "Issue の作成元"),
             updatedAt: updatedAt
         )
     }
 
-    /// Domain の Issue の内容を書き写す。
-    func update(from issue: Issue) throws {
+    /// Domain の Issue の項目を書き写す。ラベル、リンク、チェックリストの項目は変えない。
+    func update(from issue: Issue) {
         projectID = issue.projectID
         projectKey = issue.key.projectKey.rawValue
         number = issue.key.number
@@ -128,24 +107,45 @@ nonisolated extension IssueRecord {
         isFlagged = issue.isFlagged
         resolution = issue.resolution?.rawValue
         position = issue.position
-        // 並び順が毎回変わらないよう、ラベルの id は並べてから保存する。
-        labelIDsJSON = try RecordCoding.encode(issue.labelIDs.sorted { $0.uuidString < $1.uuidString })
-        linksJSON = try RecordCoding.encodeLinks(issue.links)
-        checklistJSON = try RecordCoding.encode(
-            issue.checklist.map {
-                StoredChecklistItem(
-                    id: $0.id,
-                    text: $0.text,
-                    isDone: $0.isDone,
-                    state: $0.state.rawValue,
-                    note: $0.note,
-                    prerequisite: $0.prerequisite
-                )
-            }
-        )
         createdAt = issue.createdAt
         createdBy = issue.createdBy?.rawValue
         updatedAt = issue.updatedAt
+    }
+}
+
+// MARK: - Link, ChecklistItem
+
+nonisolated extension LinkRecord {
+    func toDomain() throws -> ExternalLink {
+        try ExternalLink(id: id, url: url, title: title)
+    }
+
+    /// Domain のリンクの項目と、持ち主の中での並び順を書き写す。
+    func update(from link: ExternalLink, sortOrder: Int) {
+        url = link.url.absoluteString
+        title = link.title
+        self.sortOrder = sortOrder
+    }
+}
+
+nonisolated extension ChecklistItemRecord {
+    func toDomain() throws -> ChecklistItem {
+        try ChecklistItem(
+            id: id,
+            text: text,
+            state: StoredDataError.decode(state, as: ChecklistItemState.self, field: "チェックリストの項目の状態"),
+            note: note,
+            prerequisite: prerequisite
+        )
+    }
+
+    /// Domain のチェックリストの項目と、チェックリストの中での並び順を書き写す。
+    func update(from item: ChecklistItem, sortOrder: Int) {
+        text = item.text
+        state = item.state.rawValue
+        note = item.note
+        prerequisite = item.prerequisite
+        self.sortOrder = sortOrder
     }
 }
 
@@ -158,14 +158,14 @@ nonisolated extension CommentRecord {
             issueID: issueID,
             body: body,
             createdAt: createdAt,
-            createdBy: createdBy.flatMap(Creator.init(rawValue:))
+            createdBy: StoredDataError.decode(createdBy, as: Creator.self, field: "コメントの作成元")
         )
     }
 }
 
 nonisolated extension StatusRecord {
     func toDomain() throws -> Status {
-        try Status(id: id, name: name, category: StatusCategory(rawValue: category) ?? .todo)
+        try Status(id: id, name: name, category: StoredDataError.decode(category, as: StatusCategory.self, field: "ステータスのカテゴリ"))
     }
 }
 

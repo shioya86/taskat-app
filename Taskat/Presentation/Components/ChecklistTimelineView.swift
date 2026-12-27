@@ -18,8 +18,8 @@ import SwiftUI
 struct ChecklistTimelineView: View {
     let items: [ChecklistItem]
 
-    /// 丸が押されたときに呼ばれる。
-    let onToggle: (ChecklistItem.ID) -> Void
+    /// 丸や右クリックのメニューで、項目の状態を変える操作がされたときに呼ばれる。
+    let onSetState: (_ itemID: ChecklistItem.ID, _ state: ChecklistItemState) -> Void
 
     /// 「追加」が押されたときに呼ばれる。規則に違反していれば `DomainError` を投げる。
     let onAdd: (_ text: String) async throws -> Void
@@ -30,15 +30,10 @@ struct ChecklistTimelineView: View {
     /// 項目の編集が求められたときに呼ばれる。
     let onEdit: (ChecklistItem.ID) -> Void
 
-    /// 右クリックのメニューで、取りやめにする（`true`）か、取りやめを戻す（`false`）が選ばれたときに呼ばれる。
-    let onSetCancelled: (_ itemID: ChecklistItem.ID, _ isCancelled: Bool) -> Void
-
-    @State private var text = ""
-    @State private var errorMessage: String?
     @State private var itemPendingDeletion: ChecklistItem?
 
     var body: some View {
-        let currentID = items.first(where: \.isOpen)?.id
+        let currentID = items.currentItem?.id
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 row(item, number: index + 1, isCurrent: item.id == currentID, isFirst: index == 0)
@@ -47,10 +42,7 @@ struct ChecklistTimelineView: View {
         }
         .alert(
             "項目を削除しますか？",
-            isPresented: Binding(
-                get: { itemPendingDeletion != nil },
-                set: { if !$0 { itemPendingDeletion = nil } }
-            ),
+            isPresented: Binding(isPresented: { itemPendingDeletion != nil }, onDismiss: { itemPendingDeletion = nil }),
             presenting: itemPendingDeletion
         ) { item in
             Button("削除", role: .destructive) {
@@ -146,11 +138,11 @@ struct ChecklistTimelineView: View {
             }
             if item.isCancelled {
                 Button("取りやめを戻す") {
-                    onSetCancelled(item.id, false)
+                    onSetState(item.id, .open)
                 }
             } else {
                 Button("取りやめにする") {
-                    onSetCancelled(item.id, true)
+                    onSetState(item.id, .cancelled)
                 }
             }
             Button("削除…", role: .destructive) {
@@ -173,21 +165,8 @@ struct ChecklistTimelineView: View {
             }
             .frame(width: 16)
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    TextField("項目", text: $text, prompt: Text("項目を追加"))
-                        .labelsHidden()
-                        .onSubmit(add)
-                    Button("追加", action: add)
-                        .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-                if let errorMessage {
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
-            }
-            .padding(.top, 1)
+            ChecklistAddField(onAdd: onAdd)
+                .padding(.top, 1)
         }
     }
 
@@ -200,15 +179,11 @@ struct ChecklistTimelineView: View {
     /// 項目の丸。押すたびに、未完了、完了、取りやめの順に切り替える。
     private func marker(_ item: ChecklistItem, isCurrent: Bool) -> some View {
         Button {
-            switch item.state {
-            case .open: onToggle(item.id)
-            case .done: onSetCancelled(item.id, true)
-            case .cancelled: onSetCancelled(item.id, false)
-            }
+            onSetState(item.id, item.state.next)
         } label: {
             // 色で塗るのは完了した項目だけにする。今の項目は、塗らずに濃い輪郭と太い線で示し、完了と見分けやすくする。
             // 取りやめた項目は、灰色のバツの印にする。
-            Image(systemName: item.isDone ? "checkmark.circle.fill" : (item.isCancelled ? "xmark.circle" : "circle"))
+            Image(systemName: item.state.symbolName)
                 .font(.body.weight(isCurrent ? .bold : .regular))
                 .foregroundStyle(item.isDone ? AnyShapeStyle(.tint) : (isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary)))
         }
@@ -219,27 +194,10 @@ struct ChecklistTimelineView: View {
 
     /// 丸を押したときに何が起きるかの説明。
     private func markerHelp(_ item: ChecklistItem) -> String {
-        switch item.state {
-        case .open: "完了にする"
-        case .done: "取りやめにする"
-        case .cancelled: "未完了に戻す"
-        }
-    }
-
-    private func add() {
-        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
-            return
-        }
-        Task {
-            do {
-                try await onAdd(text)
-                text = ""
-                errorMessage = nil
-            } catch let error as DomainError {
-                errorMessage = error.message
-            } catch {
-                errorMessage = error.localizedDescription
-            }
+        switch item.state.next {
+        case .done: "完了にする"
+        case .cancelled: "取りやめにする"
+        case .open: "未完了に戻す"
         }
     }
 }
@@ -253,7 +211,7 @@ struct ChecklistTimelineView: View {
     ]
     Form {
         Section {
-            ChecklistTimelineView(items: items, onToggle: { _ in }, onAdd: { _ in }, onRemove: { _ in }, onEdit: { _ in }, onSetCancelled: { _, _ in })
+            ChecklistTimelineView(items: items, onSetState: { _, _ in }, onAdd: { _ in }, onRemove: { _ in }, onEdit: { _ in })
         }
     }
     .formStyle(.grouped)

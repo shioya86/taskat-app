@@ -7,7 +7,7 @@
 
 import Foundation
 
-/// プロジェクトに対する操作。画面と、今後作る REST と MCP の入口から呼ぶ。
+/// プロジェクトに対する操作。画面と、REST と MCP の入口から呼ぶ。
 ///
 /// 複数のデータにまたがる規則（キーの重複の禁止、削除のときに Issue とコメントもまとめて消すこと）を守る。
 nonisolated struct ProjectUseCases: Sendable {

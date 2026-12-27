@@ -37,9 +37,7 @@ actor InMemoryProjectRepository: ProjectRepository {
     }
 
     func saveOrder(_ projectIDs: [Project.ID]) {
-        let ordered = projectIDs.compactMap { id in projects.first { $0.id == id } }
-        let rest = projects.filter { !projectIDs.contains($0.id) }
-        projects = ordered + rest
+        projects = projects.reordered(by: projectIDs, id: \.id)
     }
 
     func delete(id: Project.ID) {
@@ -67,6 +65,10 @@ actor InMemoryIssueRepository: IssueRepository {
 
     func fetchAll(projectID: Project.ID) -> [Issue] {
         issues.values.filter { $0.projectID == projectID }
+    }
+
+    func fetchAll(labelID: IssueLabel.ID) -> [Issue] {
+        Array(issues.values.filter { $0.labelIDs.contains(labelID) })
     }
 
     func fetch(id: Issue.ID) -> Issue? {
@@ -97,6 +99,14 @@ actor InMemoryCommentRepository: CommentRepository {
 
     func fetchAll() -> [IssueComment] {
         Array(comments.values)
+    }
+
+    func fetchAll(issueID: Issue.ID) -> [IssueComment] {
+        Array(comments.values.filter { $0.issueID == issueID })
+    }
+
+    func count(issueID: Issue.ID) -> Int {
+        comments.values.count { $0.issueID == issueID }
     }
 
     func save(_ comment: IssueComment) {

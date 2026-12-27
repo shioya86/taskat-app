@@ -74,10 +74,8 @@ struct LinkListEditor: View {
                 url = ""
                 title = ""
                 errorMessage = nil
-            } catch let error as DomainError {
-                errorMessage = error.message
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = error.displayMessage
             }
         }
     }

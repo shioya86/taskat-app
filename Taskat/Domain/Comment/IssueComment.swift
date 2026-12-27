@@ -33,16 +33,13 @@ nonisolated struct IssueComment: Identifiable, Equatable, Sendable {
 
     /// - Throws: 本文が空なら `DomainError.emptyCommentBody`、長すぎれば `DomainError.commentBodyTooLong`。
     init(id: UUID = UUID(), issueID: UUID, body: String, createdAt: Date = .now, createdBy: Creator? = nil) throws {
-        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            throw DomainError.emptyCommentBody
-        }
-        guard trimmed.count <= Self.bodyLimit else {
-            throw DomainError.commentBodyTooLong(length: trimmed.count, limit: Self.bodyLimit)
-        }
         self.id = id
         self.issueID = issueID
-        self.body = trimmed
+        self.body = try body.validatedText(
+            limit: Self.bodyLimit,
+            ifEmpty: .emptyCommentBody,
+            ifTooLong: DomainError.commentBodyTooLong
+        )
         self.createdAt = createdAt
         self.createdBy = createdBy
     }

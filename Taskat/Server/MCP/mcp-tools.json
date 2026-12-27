@@ -1034,7 +1034,7 @@
     {
       "name": "update_status",
       "title": "ステータスの変更",
-      "description": "ステータスの、渡した項目だけを変える。",
+      "description": "ステータスの、渡した項目だけを変える。カテゴリを done から別のカテゴリに変えると、そのステータスにある Issue の完了理由（resolution）が外れる。",
       "rest": {
         "method": "PATCH",
         "path": "/api/statuses/{status}"

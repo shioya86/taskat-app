@@ -42,13 +42,6 @@ nonisolated struct IssueLabel: Identifiable, Equatable, Sendable {
     }
 
     private static func validatedName(_ name: String) throws -> String {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            throw DomainError.emptyLabelName
-        }
-        guard trimmed.count <= nameLimit else {
-            throw DomainError.labelNameTooLong(length: trimmed.count, limit: nameLimit)
-        }
-        return trimmed
+        try name.validatedText(limit: nameLimit, ifEmpty: .emptyLabelName, ifTooLong: DomainError.labelNameTooLong)
     }
 }

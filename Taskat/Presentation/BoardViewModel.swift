@@ -358,13 +358,7 @@ final class BoardViewModel {
     /// ドラッグした行がすぐに動くよう、手元の並び順を先に変えてから保存する。
     func moveProjects(fromOffsets source: IndexSet, toOffset destination: Int) {
         var active = activeProjects
-        let moving = source.map { active[$0] }
-        // 挿入位置より前にあった要素を取り除いた分だけ、挿入位置を前にずらす。
-        let insertIndex = destination - source.count { $0 < destination }
-        for index in source.reversed() {
-            active.remove(at: index)
-        }
-        active.insert(contentsOf: moving, at: insertIndex)
+        active.move(fromOffsets: source, toOffset: destination)
         projects = active + archivedProjects
 
         let order = active.map(\.id)
@@ -441,13 +435,15 @@ final class BoardViewModel {
         }
     }
 
-    /// ステータスの名前とカテゴリをまとめて変更する。
+    /// ステータスの名前とカテゴリをまとめて変更する。完了のカテゴリから変えたときは、Issue の完了理由が外れる。
     ///
     /// - Throws: 名前が空、長すぎる、ほかのステータスと同じ名前のときは `DomainError`。
     func updateStatus(_ statusID: Status.ID, name: String, category: StatusCategory) async throws {
-        statusList = try await serialized {
+        let result = try await serialized {
             try await self.useCases.statuses.update(statusID, name: name, category: category)
         }
+        statusList = result.statusList
+        apply(result.changedIssues)
     }
 
     /// 設定のステータスの一覧で、並び順を変える。カンバンの列も同じ順に並ぶ。
@@ -455,12 +451,7 @@ final class BoardViewModel {
     /// 引数の意味は SwiftUI の `onMove` と同じ。ドラッグした行がすぐに動くよう、手元の並び順を先に変えてから保存する。
     func moveStatuses(fromOffsets source: IndexSet, toOffset destination: Int) {
         var ordered = statusList.statuses
-        let moving = source.map { ordered[$0] }
-        let insertIndex = destination - source.count { $0 < destination }
-        for index in source.reversed() {
-            ordered.remove(at: index)
-        }
-        ordered.insert(contentsOf: moving, at: insertIndex)
+        ordered.move(fromOffsets: source, toOffset: destination)
         if let reordered = try? StatusList(ordered) {
             statusList = reordered
         }
@@ -559,15 +550,17 @@ final class BoardViewModel {
     ///
     /// - Throws: タイトルが空、または長すぎるときは `DomainError`。
     func retitleIssue(_ issueID: Issue.ID, to title: String) async throws {
+        var changes = IssueChanges()
+        changes.title = title
         let issue = try await serialized {
-            try await self.useCases.issues.retitle(issueID, to: title)
+            try await self.useCases.issues.update(issueID, with: changes)
         }
         apply([issue])
     }
 
     /// Issue の説明を変更する。
     func updateIssueBody(_ issueID: Issue.ID, to body: String) {
-        performOnIssue { try await $0.updateBody(issueID, to: body) }
+        updateIssue(issueID) { $0.body = body }
     }
 
     /// Issue のステータスを変更する。ドラッグで別の列へ移したときと同じく、移動先の列の末尾に入れる。
@@ -610,7 +603,7 @@ final class BoardViewModel {
 
     /// Issue の完了理由を変更する。
     func changeIssueResolution(_ issueID: Issue.ID, to resolution: IssueResolution) {
-        performOnIssue { try await $0.changeResolution(issueID, to: resolution) }
+        updateIssue(issueID) { $0.resolution = resolution }
     }
 
     /// 画面に表示する完了理由。完了のカテゴリのステータスでなければ `nil`。
@@ -629,22 +622,29 @@ final class BoardViewModel {
 
     /// Issue の期限を変更する。`nil` を渡すと期限を外す。
     func changeIssueDueDate(_ issueID: Issue.ID, to dueDate: Date?) {
-        performOnIssue { try await $0.changeDueDate(issueID, to: dueDate) }
+        updateIssue(issueID) { $0.dueDate = .some(dueDate) }
     }
 
     /// Issue の優先度を変更する。`nil` を渡すと優先度なしにする。
     func changeIssuePriority(_ issueID: Issue.ID, to priority: IssuePriority?) {
-        performOnIssue { try await $0.changePriority(issueID, to: priority) }
+        updateIssue(issueID) { $0.priority = .some(priority) }
     }
 
     /// Issue の「すぐやる」の印を付ける、または外す。
     func setIssueFlagged(_ issueID: Issue.ID, _ flagged: Bool) {
-        performOnIssue { try await $0.setFlagged(issueID, to: flagged) }
+        updateIssue(issueID) { $0.isFlagged = flagged }
     }
 
-    /// Issue に付けるラベルを変更する。存在しないラベルの id は無視する。
+    /// Issue に付けるラベルを変更する。存在しないラベルの id は外す。
     func changeIssueLabels(_ issueID: Issue.ID, to labelIDs: Set<IssueLabel.ID>) {
-        performOnIssue { try await $0.changeLabels(issueID, to: labelIDs) }
+        updateIssue(issueID) { $0.labelIDs = labelIDs }
+    }
+
+    /// Issue の項目を 1 つ変える。変える項目を `edit` で `IssueChanges` に書き込む。
+    private func updateIssue(_ issueID: Issue.ID, _ edit: (inout IssueChanges) -> Void) {
+        var changes = IssueChanges()
+        edit(&changes)
+        performOnIssue { [changes] in try await $0.update(issueID, with: changes) }
     }
 
     /// Issue を削除する。その Issue のコメントもまとめて削除する。削除した Issue を選択していたら、詳細パネルを閉じる。
@@ -691,9 +691,9 @@ final class BoardViewModel {
         apply([issue])
     }
 
-    /// チェックリストの項目の完了の印を付け外しする。
-    func toggleChecklistItem(_ itemID: ChecklistItem.ID, in issueID: Issue.ID) {
-        performOnIssue { try await $0.toggleChecklistItem(itemID, in: issueID) }
+    /// チェックリストの項目の状態（未完了、完了、取りやめ）を変える。
+    func setChecklistItemState(_ itemID: ChecklistItem.ID, in issueID: Issue.ID, to state: ChecklistItemState) {
+        performOnIssue { try await $0.updateChecklistItem(itemID, in: issueID, state: state) }
     }
 
     /// チェックリストの項目を並べ替える。並べ替えの画面の `List` の `onMove` から呼ぶ。
@@ -704,11 +704,6 @@ final class BoardViewModel {
         var ids = issue.checklist.map(\.id)
         ids.move(fromOffsets: offsets, toOffset: destination)
         performOnIssue { try await $0.reorderChecklist(ids, in: issueID) }
-    }
-
-    /// チェックリストの項目を、取りやめにする（`true`）か、取りやめを戻して未完了にする（`false`）。
-    func setChecklistItemCancelled(_ itemID: ChecklistItem.ID, in issueID: Issue.ID, _ isCancelled: Bool) {
-        performOnIssue { try await $0.updateChecklistItem(itemID, in: issueID, state: isCancelled ? .cancelled : .open) }
     }
 
     /// チェックリストの項目の文、やることの詳細、先に終わらせることを変更する。規則に違反していれば `DomainError` を投げる。
@@ -816,8 +811,8 @@ final class BoardViewModel {
 
     /// 失敗を画面に知らせる。Domain の規則の違反なら、その説明を出す。
     private func report(_ error: any Error) {
-        if let error = error as? DomainError {
-            errorMessage = error.message
+        if error is DomainError {
+            errorMessage = error.displayMessage
         } else {
             errorMessage = "保存または読み込みに失敗しました。（\(error.localizedDescription)）"
         }

@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// チェックリストの一覧と、項目を追加する入力欄。Issue の追加画面と詳細パネルで使う。
+/// チェックリストの一覧と、項目を追加する入力欄。Issue の追加画面で使う。
 ///
 /// フォームの `Section` の中に置く。丸を押すと完了の印が付け外しされる。
 struct ChecklistEditor: View {
@@ -22,9 +22,6 @@ struct ChecklistEditor: View {
     /// 削除のボタンが押されたときに呼ばれる。
     let onRemove: (ChecklistItem.ID) -> Void
 
-    @State private var text = ""
-    @State private var errorMessage: String?
-
     var body: some View {
         if !items.isEmpty {
             ChecklistProgressView(items: items)
@@ -35,7 +32,7 @@ struct ChecklistEditor: View {
                 Button {
                     onToggle(item.id)
                 } label: {
-                    Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
+                    Image(systemName: item.state.symbolName)
                         .foregroundStyle(item.isDone ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 }
                 .buttonStyle(.borderless)
@@ -58,6 +55,35 @@ struct ChecklistEditor: View {
             }
         }
 
+        ChecklistAddField(onAdd: onAdd)
+    }
+}
+
+/// チェックリストの進み具合（例：2 / 4）と、進み具合の棒。
+struct ChecklistProgressView: View {
+    let items: [ChecklistItem]
+
+    var body: some View {
+        // 取りやめた項目も、完了と同じく終わった項目として数える。
+        let finished = items.finishedCount
+        HStack {
+            ProgressView(value: Double(finished), total: Double(items.count))
+            Text("\(finished) / \(items.count)")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// チェックリストに項目を加える入力欄と「追加」のボタン。規則に違反していれば、欄の下にエラーを表示する。
+struct ChecklistAddField: View {
+    /// 「追加」が押されたときに呼ばれる。規則に違反していれば `DomainError` を投げる。
+    let onAdd: (_ text: String) async throws -> Void
+
+    @State private var text = ""
+    @State private var errorMessage: String?
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 TextField("項目", text: $text, prompt: Text("項目を追加"))
@@ -83,28 +109,9 @@ struct ChecklistEditor: View {
                 try await onAdd(text)
                 text = ""
                 errorMessage = nil
-            } catch let error as DomainError {
-                errorMessage = error.message
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = error.displayMessage
             }
-        }
-    }
-}
-
-/// チェックリストの進み具合（例：2 / 4）と、進み具合の棒。
-struct ChecklistProgressView: View {
-    let items: [ChecklistItem]
-
-    var body: some View {
-        // 取りやめた項目は、進み具合に数えない。
-        let doneCount = items.filter(\.isDone).count
-        let total = items.count { !$0.isCancelled }
-        HStack {
-            ProgressView(value: Double(doneCount), total: Double(max(total, 1)))
-            Text("\(doneCount) / \(total)")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
         }
     }
 }

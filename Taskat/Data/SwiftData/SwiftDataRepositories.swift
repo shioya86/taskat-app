@@ -25,6 +25,7 @@ nonisolated struct SwiftDataIssueRepository: IssueRepository {
 
     func fetchAll() async throws -> [Issue] { try await store.fetchIssues() }
     func fetchAll(projectID: Project.ID) async throws -> [Issue] { try await store.fetchIssues(projectID: projectID) }
+    func fetchAll(labelID: IssueLabel.ID) async throws -> [Issue] { try await store.fetchIssues(labelID: labelID) }
     func fetch(id: Issue.ID) async throws -> Issue? { try await store.fetchIssue(id: id) }
     func save(_ issues: [Issue]) async throws { try await store.saveIssues(issues) }
     func delete(id: Issue.ID) async throws { try await store.deleteIssue(id: id) }
@@ -35,6 +36,8 @@ nonisolated struct SwiftDataCommentRepository: CommentRepository {
     let store: SwiftDataStore
 
     func fetchAll() async throws -> [IssueComment] { try await store.fetchComments() }
+    func fetchAll(issueID: Issue.ID) async throws -> [IssueComment] { try await store.fetchComments(issueID: issueID) }
+    func count(issueID: Issue.ID) async throws -> Int { try await store.countComments(issueID: issueID) }
     func save(_ comment: IssueComment) async throws { try await store.saveComment(comment) }
     func delete(id: IssueComment.ID) async throws { try await store.deleteComment(id: id) }
     func deleteAll(issueIDs: Set<Issue.ID>) async throws { try await store.deleteComments(issueIDs: Array(issueIDs)) }
@@ -60,7 +63,7 @@ extension UseCases {
     ///
     /// - Throws: 保存先を開けない、データの形を移し替えられないときは SwiftData のエラー。
     static func persistent() throws -> UseCases {
-        let schema = Schema(versionedSchema: SchemaV5.self)
+        let schema = Schema(versionedSchema: SchemaV6.self)
         let container = try ModelContainer(
             for: schema,
             migrationPlan: TaskatMigrationPlan.self,

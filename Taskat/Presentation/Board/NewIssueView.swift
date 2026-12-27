@@ -167,10 +167,8 @@ struct NewIssueView: View {
                     checklist: checklist
                 )
                 dismiss()
-            } catch let error as DomainError {
-                errorMessage = error.message
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = error.displayMessage
             }
         }
     }

@@ -11,7 +11,7 @@ import SwiftData
 // SwiftData に保存するデータの形（版 1）。
 // 保存用の型は Data 層に閉じ込め、Domain のエンティティとはリポジトリの中で相互に変換する。
 // 項目を変えるときは、この版を直接書き換えず、新しい版を作って移し替えの手順を書く。
-// 移し替えの手順と、今の版の型の別名は SchemaV2.swift にある。
+// 移し替えの手順と、今の版の型の別名は、最新の版のファイルにある。
 
 nonisolated enum SchemaV1: VersionedSchema {
     static let versionIdentifier = Schema.Version(1, 0, 0)
