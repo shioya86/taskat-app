@@ -78,6 +78,8 @@ nonisolated struct InitiativeDTO: Encodable, Sendable {
     let completedIssueCount: Int
     /// 目標の日付を過ぎていて、終わっていない Issue が残っているか。
     let isOverdue: Bool
+    /// アーカイブした日時。アーカイブしていなければ null。
+    let archivedAt: Date?
     let createdAt: Date
 
     init(_ initiative: Initiative, progress: InitiativeProgress?) {
@@ -89,6 +91,7 @@ nonisolated struct InitiativeDTO: Encodable, Sendable {
         issueCount = progress.issueCount
         completedIssueCount = progress.completedCount
         isOverdue = initiative.isOverdue(progress: progress)
+        archivedAt = initiative.archivedAt
         createdAt = initiative.createdAt
     }
 
@@ -102,11 +105,12 @@ nonisolated struct InitiativeDTO: Encodable, Sendable {
         try container.encode(issueCount, forKey: .issueCount)
         try container.encode(completedIssueCount, forKey: .completedIssueCount)
         try container.encode(isOverdue, forKey: .isOverdue)
+        try container.encode(archivedAt, forKey: .archivedAt)
         try container.encode(createdAt, forKey: .createdAt)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, body, targetDate, issueCount, completedIssueCount, isOverdue, createdAt
+        case id, name, body, targetDate, issueCount, completedIssueCount, isOverdue, archivedAt, createdAt
     }
 }
 

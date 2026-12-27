@@ -11,6 +11,7 @@ import Foundation
 ///
 /// 取り組みの一覧はアプリ全体で 1 組だけ持ち、プロジェクトには属さない。Issue は、どのプロジェクトのものでも、取り組みに 1 つだけ属せる（属さなくてもよい）。
 /// 取り組みは、期間ごとの報告で Issue をまとめるために使う。ステータスは持たず、目安として目標の日付を持てる。
+/// 終わった取り組みはアーカイブして、選択肢から隠せる。アーカイブした取り組みには、新しく Issue を入れられない。
 ///
 /// 1 つの取り組みだけで判断できる規則（名前は空にできない、長さの上限）は、この型が守る。
 /// ほかの取り組みとの比較が必要な規則（名前の重複の禁止）は、ユースケースが守る。
@@ -30,15 +31,44 @@ nonisolated struct Initiative: Identifiable, Equatable, Sendable {
     /// 目標の日付。利用者の Mac の暦で、その日の始まりの時刻にそろえて持つ。決めていなければ `nil`。
     private(set) var targetDate: Date?
 
+    /// アーカイブした日時。アーカイブしていなければ `nil`。
+    private(set) var archivedAt: Date?
+
+    /// アーカイブしているか。
+    var isArchived: Bool {
+        archivedAt != nil
+    }
+
     let createdAt: Date
 
     /// - Throws: 名前が空なら `DomainError.emptyInitiativeName`、長すぎれば `DomainError.initiativeNameTooLong`。
-    init(id: UUID = UUID(), name: String, body: String = "", targetDate: Date? = nil, createdAt: Date = .now) throws {
+    init(
+        id: UUID = UUID(),
+        name: String,
+        body: String = "",
+        targetDate: Date? = nil,
+        archivedAt: Date? = nil,
+        createdAt: Date = .now
+    ) throws {
         self.id = id
         self.name = try Self.validatedName(name)
         self.body = body
         self.targetDate = targetDate.map(Self.startOfDay)
+        self.archivedAt = archivedAt
         self.createdAt = createdAt
+    }
+
+    /// アーカイブする。すでにアーカイブしていれば、日時を変えない。
+    mutating func archive(at date: Date = .now) {
+        guard archivedAt == nil else {
+            return
+        }
+        archivedAt = date
+    }
+
+    /// アーカイブを解除する。
+    mutating func unarchive() {
+        archivedAt = nil
     }
 
     /// 目標の日付を変える。`nil` を渡すと外す。時刻は捨て、その日の始まりにそろえる。

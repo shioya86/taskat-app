@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.15.0
+  version: 0.16.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -305,7 +305,7 @@ paths:
                 priority: { $ref: "#/components/schemas/PriorityInput" }
                 is_flagged: { type: boolean, description: 「すぐやる」の印。省くと付けない }
                 labels: { type: array, items: { type: string }, description: ラベルの名前か id }
-                initiative: { type: string, description: 属する取り組みの名前か id }
+                initiative: { type: string, description: 属する取り組みの名前か id。アーカイブした取り組みは指定できない }
                 links: { type: array, items: { $ref: "#/components/schemas/LinkInput" } }
                 checklist: { type: array, items: { type: string }, description: チェックリストの項目の文（100 文字以内） }
             example:
@@ -402,7 +402,7 @@ paths:
                 is_flagged: { type: boolean, description: 「すぐやる」の印 }
                 resolution: { $ref: "#/components/schemas/ResolutionInput" }
                 labels: { type: array, items: { type: string }, description: ラベルの名前か id }
-                initiative: { type: [string, "null"], description: 属する取り組みの名前か id。`null` で取り組みから外す }
+                initiative: { type: [string, "null"], description: 属する取り組みの名前か id。`null` で取り組みから外す。アーカイブした取り組みには、新しく入れられない }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
             example: { title: 見積書を送る（再送）, due_date: null, expected_updated_at: "2026-12-27T12:00:00.000Z" }
       responses:
@@ -823,8 +823,10 @@ paths:
     get:
       tags: [取り組み]
       summary: 取り組みの一覧
-      description: 取り組みを、作った順で返す。各取り組みには、属する Issue の数と、そのうち完了のカテゴリのステータスにある数を付ける。
+      description: 取り組みを、作った順で返す。各取り組みには、属する Issue の数と、そのうち完了のカテゴリのステータスにある数を付ける。アーカイブした取り組みは、`include_archived=true` のときだけ含める。
       operationId: listInitiatives
+      parameters:
+        - $ref: "#/components/parameters/IncludeArchived"
       responses:
         "200":
           description: 取り組みの一覧
@@ -891,6 +893,28 @@ paths:
         - $ref: "#/components/parameters/InitiativeRef"
       responses:
         "204": { description: 削除した }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/initiatives/{initiative}/archive:
+    post:
+      tags: [取り組み]
+      summary: 取り組みをアーカイブする
+      description: "本文は不要だが、`Content-Type: application/json` は付ける。終わった取り組みを、一覧と選択肢から隠す。属する Issue はそのまま残り、レポートにも出る。アーカイブした取り組みには、新しく Issue を入れられない。"
+      operationId: archiveInitiative
+      parameters:
+        - $ref: "#/components/parameters/InitiativeRef"
+      responses:
+        "200": { description: アーカイブした後の取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/initiatives/{initiative}/unarchive:
+    post:
+      tags: [取り組み]
+      summary: 取り組みのアーカイブを解除する
+      description: "本文は不要だが、`Content-Type: application/json` は付ける。"
+      operationId: unarchiveInitiative
+      parameters:
+        - $ref: "#/components/parameters/InitiativeRef"
+      responses:
+        "200": { description: 解除した後の取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
   /api/report:
     get:
@@ -1106,7 +1130,7 @@ components:
         color: { $ref: "#/components/schemas/PaletteColor" }
     Initiative:
       type: object
-      required: [id, name, body, target_date, issue_count, completed_issue_count, is_overdue, created_at]
+      required: [id, name, body, target_date, issue_count, completed_issue_count, is_overdue, archived_at, created_at]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -1115,6 +1139,7 @@ components:
         issue_count: { type: integer, description: 属する Issue の数（アーカイブしたプロジェクトの Issue も数える） }
         completed_issue_count: { type: integer, description: 属する Issue のうち、完了のカテゴリのステータスにある数（「修正しない」も含む） }
         is_overdue: { type: boolean, description: 目標の日付を過ぎていて、終わっていない Issue が残っているか }
+        archived_at: { type: [string, "null"], format: date-time, description: アーカイブした日時。アーカイブしていなければ null }
         created_at: { type: string, format: date-time }
     InitiativeRef:
       type: object
@@ -1159,6 +1184,7 @@ components:
               name: { type: string }
               body: { type: string }
               target_date: { type: string, format: date-time }
+              archived_at: { type: string, format: date-time, description: アーカイブした日時。ないときはアーカイブしていない }
               created_at: { type: string, format: date-time }
         projects:
           type: array

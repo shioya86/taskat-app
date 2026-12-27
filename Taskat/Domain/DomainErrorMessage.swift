@@ -128,6 +128,8 @@ nonisolated extension DomainError {
             "コメントを入力してください。"
         case .commentBodyTooLong(let length, let limit):
             "コメントが長すぎます（\(length) / \(limit) 文字）。"
+        case .initiativeArchived(let name):
+            "取り組み「\(name)」はアーカイブされているため、Issue を入れられません。入れるには、先にアーカイブを解除してください。"
         case .invalidBackupFile(let reason):
             "Taskat の書き出しのファイルとして読めません。\(reason)"
         case .unsupportedBackupFormatVersion(let version, let supported):

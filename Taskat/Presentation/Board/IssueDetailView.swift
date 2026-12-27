@@ -249,12 +249,14 @@ struct IssueDetailView: View {
                     .labelsHidden()
             }
             Picker("取り組み", selection: initiativeBinding) {
+                let choices = viewModel.initiativeChoices(for: issue)
                 Text("なし").tag(Initiative.ID?.none)
-                if !viewModel.initiatives.isEmpty {
+                if !choices.isEmpty {
                     Divider()
                 }
-                ForEach(viewModel.initiatives) { initiative in
-                    Text(initiative.name).tag(Initiative.ID?.some(initiative.id))
+                ForEach(choices) { initiative in
+                    Text(initiative.isArchived ? "\(initiative.name)（アーカイブ済み）" : initiative.name)
+                        .tag(Initiative.ID?.some(initiative.id))
                 }
             }
             Toggle("開始日を設定", isOn: hasStartDateBinding)

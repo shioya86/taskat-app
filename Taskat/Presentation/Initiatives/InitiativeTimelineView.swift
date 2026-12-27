@@ -12,11 +12,15 @@ import SwiftUI
 /// 1 日を 1 マスにした方眼の上に、取り組みと Issue の帯を描く。左に名前の列、上に日付の見出しを置き、どちらもスクロールしても動かさない。
 /// 取り組みの帯は進み具合の割合だけ塗り、目標の日付は旗の印、今日は赤い列で示す。
 /// 取り組みの名前を押すと開き、その下に Issue ごとの帯を並べる。Issue を押すと、詳細パネルを開く。
+/// アーカイブした取り組みは、一番下の「アーカイブ済み」の区切りを開いたときだけ並べる。
 struct InitiativeTimelineView: View {
     let viewModel: BoardViewModel
 
     /// 開いている取り組み。
     @State private var expandedIDs: Set<Initiative.ID> = []
+
+    /// 「アーカイブ済み」の区切りを開いているか。
+    @State private var isShowingArchived = false
 
     /// 方眼のスクロールの位置。見出しと名前の列を、スクロールしても動かないように見せるために使う。
     @State private var scrollOffset: CGPoint = .zero
@@ -145,14 +149,30 @@ struct InitiativeTimelineView: View {
     // MARK: - 行
 
     /// 上から順に並べる行。開いている取り組みの下には、その Issue の行を入れる。
+    /// アーカイブした取り組みがあれば、最後に「アーカイブ済み」の区切りを置き、開いていればその下に並べる。
     private var rows: [TimelineRow] {
-        viewModel.sortedInitiatives.flatMap { initiative in
-            var rows = [TimelineRow.initiative(initiative)]
-            if expandedIDs.contains(initiative.id) {
-                rows += (viewModel.remainingIssues(in: initiative) + viewModel.completedIssues(in: initiative)).map(TimelineRow.issue)
+        var rows = viewModel.sortedInitiatives.flatMap(rows(of:))
+        let archived = viewModel.archivedInitiatives
+        if !archived.isEmpty {
+            rows.append(.archivedHeader(count: archived.count))
+            if isShowingArchived {
+                rows += archived.flatMap(rows(of:))
             }
-            return rows
         }
+        return rows
+    }
+
+    private func rows(of initiative: Initiative) -> [TimelineRow] {
+        var rows = [TimelineRow.initiative(initiative)]
+        if expandedIDs.contains(initiative.id) {
+            rows += (viewModel.remainingIssues(in: initiative) + viewModel.completedIssues(in: initiative)).map(TimelineRow.issue)
+        }
+        return rows
+    }
+
+    /// ガントチャートに並べている取り組み。
+    private var visibleInitiatives: [Initiative] {
+        viewModel.sortedInitiatives + (isShowingArchived ? viewModel.archivedInitiatives : [])
     }
 
     @ViewBuilder
@@ -160,6 +180,7 @@ struct InitiativeTimelineView: View {
         switch row {
         case .initiative(let initiative): initiativeLabel(initiative)
         case .issue(let issue): issueLabel(issue)
+        case .archivedHeader(let count): archivedHeaderLabel(count: count)
         }
     }
 
@@ -168,7 +189,32 @@ struct InitiativeTimelineView: View {
         switch row {
         case .initiative(let initiative): initiativeBar(initiative, grid: grid)
         case .issue(let issue): issueBar(issue, grid: grid)
+        case .archivedHeader: Color.clear
         }
+    }
+
+    /// 「アーカイブ済み」の区切り。押すと、アーカイブした取り組みを出し入れする。
+    private func archivedHeaderLabel(count: Int) -> some View {
+        Button {
+            isShowingArchived.toggle()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right")
+                    .font(.caption.bold())
+                    .rotationEffect(.degrees(isShowingArchived ? 90 : 0))
+                Text("アーカイブ済み")
+                    .font(.caption.bold())
+                Text(verbatim: "\(count)")
+                    .font(.caption.monospacedDigit())
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(isShowingArchived ? "アーカイブした取り組みを隠す" : "アーカイブした取り組みを表示する")
     }
 
     /// 取り組みの名前の欄。押すと開閉する。右端の「…」のボタンで、編集と削除のメニューを開く。
@@ -185,7 +231,7 @@ struct InitiativeTimelineView: View {
             .fixedSize()
             .padding(.trailing, 10)
             .accessibilityLabel("取り組みの操作")
-            .help("取り組みの編集、削除")
+            .help("取り組みの編集、アーカイブ、削除")
         }
         .contextMenu { initiativeMenu(initiative) }
     }
@@ -205,6 +251,7 @@ struct InitiativeTimelineView: View {
                     Text(initiative.name)
                         .font(.headline)
                         .lineLimit(1)
+                        .foregroundStyle(initiative.isArchived ? .secondary : .primary)
                     HStack(spacing: 8) {
                         Text("\(progress.completedCount) / \(progress.issueCount) 完了")
                             .monospacedDigit()
@@ -252,6 +299,15 @@ struct InitiativeTimelineView: View {
     private func initiativeMenu(_ initiative: Initiative) -> some View {
         Button("取り組みを編集…") {
             viewModel.editingInitiative = initiative
+        }
+        if initiative.isArchived {
+            Button("アーカイブを解除") {
+                viewModel.unarchiveInitiative(initiative.id)
+            }
+        } else {
+            Button("アーカイブ") {
+                viewModel.archiveInitiative(initiative.id)
+            }
         }
         Divider()
         Button("取り組みを削除…", role: .destructive) {
@@ -332,7 +388,7 @@ struct InitiativeTimelineView: View {
     /// 方眼の範囲。すべての帯、目標の日付、今日が収まるよう、前に 2 週間、後ろに 4 週間の余白を取る。
     private var timelineRange: ClosedRange<Date> {
         var dates: [Date] = [.now]
-        for initiative in viewModel.initiatives {
+        for initiative in visibleInitiatives {
             let span = viewModel.timelineSpan(of: initiative)
             dates += [span.start, span.end]
             if let targetDate = initiative.targetDate {
@@ -352,11 +408,17 @@ struct InitiativeTimelineView: View {
 private enum TimelineRow: Identifiable {
     case initiative(Initiative)
     case issue(Issue)
+    /// アーカイブした取り組みの区切り。
+    case archivedHeader(count: Int)
+
+    /// 区切りの行の id。取り組みや Issue の id とは重ならない。
+    private static let archivedHeaderID = UUID()
 
     var id: UUID {
         switch self {
         case .initiative(let initiative): initiative.id
         case .issue(let issue): issue.id
+        case .archivedHeader: Self.archivedHeaderID
         }
     }
 
@@ -364,6 +426,7 @@ private enum TimelineRow: Identifiable {
         switch self {
         case .initiative: 48
         case .issue: 28
+        case .archivedHeader: 32
         }
     }
 }

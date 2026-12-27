@@ -175,6 +175,9 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// コメントの本文が長すぎる。
     case commentBodyTooLong(length: Int, limit: Int)
 
+    /// アーカイブした取り組みに、Issue を入れようとした。
+    case initiativeArchived(name: String)
+
     /// 取り込もうとしたファイルが、Taskat の書き出しのファイルとして読めない。`reason` に読めない理由を入れる。
     case invalidBackupFile(reason: String)
 

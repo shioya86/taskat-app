@@ -9,9 +9,19 @@ import Foundation
 
 // 取り組みの API。
 extension APIRouter {
-    func listInitiatives() async throws -> HTTPResponse {
+    func listInitiatives(_ request: HTTPRequest) async throws -> HTTPResponse {
+        let includeArchived = try boolQuery(request, "include_archived")
         let progress = try await useCases.initiatives.progress()
-        return .json(200, ListDTO(try await useCases.initiatives.list().map { InitiativeDTO($0, progress: progress[$0.id]) }))
+        let initiatives = try await useCases.initiatives.list().filter { includeArchived || !$0.isArchived }
+        return .json(200, ListDTO(initiatives.map { InitiativeDTO($0, progress: progress[$0.id]) }))
+    }
+
+    func archiveInitiative(_ parameters: Parameters, archived: Bool) async throws -> HTTPResponse {
+        let current = try await useCases.initiatives.find(parameters["initiative"] ?? "")
+        let initiative = archived
+            ? try await useCases.initiatives.archive(current.id)
+            : try await useCases.initiatives.unarchive(current.id)
+        return changed(.json(200, InitiativeDTO(initiative, progress: try await progress(of: initiative))))
     }
 
     func createInitiative(_ request: HTTPRequest) async throws -> HTTPResponse {
