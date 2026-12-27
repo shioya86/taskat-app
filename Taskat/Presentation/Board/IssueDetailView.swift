@@ -257,6 +257,10 @@ struct IssueDetailView: View {
                     Text(initiative.name).tag(Initiative.ID?.some(initiative.id))
                 }
             }
+            Toggle("開始日を設定", isOn: hasStartDateBinding)
+            if issue.startDate != nil {
+                DatePicker("開始日", selection: startDateBinding, displayedComponents: .date)
+            }
             Toggle("期限を設定", isOn: hasDueDateBinding)
             if issue.dueDate != nil {
                 DatePicker("期限", selection: dueDateBinding, displayedComponents: .date)
@@ -422,11 +426,34 @@ struct IssueDetailView: View {
         )
     }
 
-    /// 期限の有無。オンにしたときは今日を期限にする。
+    /// 開始日の有無。オンにしたときは今日を開始日にする。ただし期限が今日より前なら、期限と同じ日にする。
+    private var hasStartDateBinding: Binding<Bool> {
+        Binding(
+            get: { issue.startDate != nil },
+            set: { isOn in
+                let today = Date.now
+                let start = issue.dueDate.map { min($0, today) } ?? today
+                viewModel.changeIssueStartDate(issue.id, to: isOn ? start : nil)
+            }
+        )
+    }
+
+    private var startDateBinding: Binding<Date> {
+        Binding(
+            get: { issue.startDate ?? .now },
+            set: { viewModel.changeIssueStartDate(issue.id, to: $0) }
+        )
+    }
+
+    /// 期限の有無。オンにしたときは今日を期限にする。ただし開始日が今日より後なら、開始日と同じ日にする。
     private var hasDueDateBinding: Binding<Bool> {
         Binding(
             get: { issue.dueDate != nil },
-            set: { viewModel.changeIssueDueDate(issue.id, to: $0 ? .now : nil) }
+            set: { isOn in
+                let today = Date.now
+                let due = issue.startDate.map { max($0, today) } ?? today
+                viewModel.changeIssueDueDate(issue.id, to: isOn ? due : nil)
+            }
         )
     }
 

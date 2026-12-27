@@ -19,6 +19,8 @@ struct InitiativeFormView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var bodyText: String
+    @State private var hasTargetDate: Bool
+    @State private var targetDate: Date
     @State private var errorMessage: String?
 
     init(viewModel: BoardViewModel, initiative: Initiative? = nil) {
@@ -26,6 +28,8 @@ struct InitiativeFormView: View {
         self.initiative = initiative
         _name = State(initialValue: initiative?.name ?? "")
         _bodyText = State(initialValue: initiative?.body ?? "")
+        _hasTargetDate = State(initialValue: initiative?.targetDate != nil)
+        _targetDate = State(initialValue: initiative?.targetDate ?? .now)
     }
 
     private var isEditing: Bool {
@@ -38,7 +42,7 @@ struct InitiativeFormView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(isEditing ? "取り組みを編集" : "新しい取り組み")
                     .font(.title2.bold())
-                Text(isEditing ? "取り組みの名前と説明を変更します。" : "Issue がつながる成果をまとめる取り組みを追加します。")
+                Text(isEditing ? "取り組みの名前、説明、目標の日付を変更します。" : "Issue がつながる成果をまとめる取り組みを追加します。")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -55,6 +59,13 @@ struct InitiativeFormView: View {
             Section("名前") {
                 TextField("名前", text: $name, prompt: Text("例：問い合わせ対応の自動化"))
                     .labelsHidden()
+            }
+
+            Section("目標の日付") {
+                Toggle("目標の日付を設定", isOn: $hasTargetDate)
+                if hasTargetDate {
+                    DatePicker("目標の日付", selection: $targetDate, displayedComponents: .date)
+                }
             }
 
             Section("説明") {
@@ -88,10 +99,11 @@ struct InitiativeFormView: View {
     private func save() {
         Task {
             do {
+                let date = hasTargetDate ? targetDate : nil
                 if let initiative {
-                    try await viewModel.updateInitiative(initiative.id, name: name, body: bodyText)
+                    try await viewModel.updateInitiative(initiative.id, name: name, body: bodyText, targetDate: date)
                 } else {
-                    try await viewModel.addInitiative(name: name, body: bodyText)
+                    try await viewModel.addInitiative(name: name, body: bodyText, targetDate: date)
                 }
                 dismiss()
             } catch {

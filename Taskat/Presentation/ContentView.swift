@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// 画面全体。左にサイドバー、中央に選択中の項目のカンバン、右に選択中の Issue の詳細を表示する。
+/// 画面全体。左にサイドバー、中央に選択中の項目のカンバン（取り組みを選んでいるときは取り組みの一覧）、右に選択中の Issue の詳細を表示する。
 struct ContentView: View {
     @Bindable var viewModel: BoardViewModel
 
@@ -28,11 +28,7 @@ struct ContentView: View {
                 onMoveProjects: { viewModel.moveProjects(fromOffsets: $0, toOffset: $1) },
                 onArchiveProject: { viewModel.archiveProject($0.id) },
                 onUnarchiveProject: { viewModel.unarchiveProject($0.id) },
-                initiatives: viewModel.initiatives,
-                initiativeIssueCount: viewModel.visibleIssueCount(inInitiative:),
-                onAddInitiative: { viewModel.isAddingInitiative = true },
-                onEditInitiative: { viewModel.editingInitiative = $0 },
-                onDeleteInitiative: { viewModel.initiativePendingDeletion = $0 }
+                initiativeCount: viewModel.initiatives.count
             )
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
@@ -40,7 +36,11 @@ struct ContentView: View {
                 // 詳細パネルは標準のインスペクター（.inspector）を使わず、カンバンの横に並べる。
                 // インスペクターはツールバーを含むウィンドウ全体の高さで開き、ツールバーの配置を変えてしまうため。
                 HStack(spacing: 0) {
-                    BoardView(viewModel: viewModel)
+                    if viewModel.isShowingInitiatives {
+                        InitiativeTimelineView(viewModel: viewModel)
+                    } else {
+                        BoardView(viewModel: viewModel)
+                    }
                     if let issue = viewModel.selectedIssue {
                         Divider()
                         IssueDetailView(
@@ -68,14 +68,24 @@ struct ContentView: View {
                         appearanceMenu
                     }
                     ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            viewModel.isAddingIssue = true
-                        } label: {
-                            Label("新規 Issue", systemImage: "plus")
-                                .labelStyle(.titleAndIcon)
+                        if viewModel.isShowingInitiatives {
+                            Button {
+                                viewModel.isAddingInitiative = true
+                            } label: {
+                                Label("新しい取り組み", systemImage: "plus")
+                                    .labelStyle(.titleAndIcon)
+                            }
+                            .help("新しい取り組み")
+                        } else {
+                            Button {
+                                viewModel.isAddingIssue = true
+                            } label: {
+                                Label("新規 Issue", systemImage: "plus")
+                                    .labelStyle(.titleAndIcon)
+                            }
+                            .disabled(!viewModel.canAddIssue)
+                            .help("新規 Issue（⌘N）")
                         }
-                        .disabled(!viewModel.canAddIssue)
-                        .help("新規 Issue（⌘N）")
                     }
                 }
             } else {

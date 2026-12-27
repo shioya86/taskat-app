@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// サイドバー。全 Issue を対象にした項目、プロジェクトの一覧、取り組みの一覧を表示する。選んだ項目が `selection` に入る。
+/// サイドバー。全 Issue を対象にした項目、取り組みの一覧への項目、プロジェクトの一覧を表示する。選んだ項目が `selection` に入る。
 /// アーカイブしたプロジェクトは、一番下の閉じた「アーカイブ済み」の区切りにまとめる。
 /// 左下には、この Mac のユーザーのアイコンと名前を表示する。
 struct ProjectSidebarView: View {
@@ -41,20 +41,8 @@ struct ProjectSidebarView: View {
     /// 右クリックのメニューで「アーカイブを解除」が選ばれたときに呼ばれる。
     let onUnarchiveProject: (Project) -> Void
 
-    /// 取り組みの一覧。作った順に並べたものを渡す。
-    let initiatives: [Initiative]
-
-    /// 取り組みの行に出す、属する Issue の件数を返す。
-    let initiativeIssueCount: (Initiative.ID) -> Int
-
-    /// 「取り組み」の見出しの「＋」ボタンが押されたときに呼ばれる。
-    let onAddInitiative: () -> Void
-
-    /// 右クリックのメニューで「取り組みを編集…」が選ばれたときに呼ばれる。
-    let onEditInitiative: (Initiative) -> Void
-
-    /// 右クリックのメニューで「取り組みを削除…」が選ばれたときに呼ばれる。
-    let onDeleteInitiative: (Initiative) -> Void
+    /// 取り組みの数。
+    let initiativeCount: Int
 
     /// 「アーカイブ済み」の区切りを開いているか。初めは閉じておく。
     @State private var showsArchived = false
@@ -68,6 +56,13 @@ struct ProjectSidebarView: View {
                 Label("すぐやる", systemImage: "flag")
                     .badge(flaggedIssuesCount)
                     .tag(SidebarItem.flagged)
+            }
+
+            // 取り組みは Issue の絞り込みではないため、「Issue」とは別の区切りにする。
+            Section("取り組み") {
+                Label("すべての取り組み", systemImage: "target")
+                    .badge(initiativeCount)
+                    .tag(SidebarItem.initiatives)
             }
 
             Section {
@@ -87,24 +82,6 @@ struct ProjectSidebarView: View {
                     .help("新規プロジェクト（⇧⌘N）")
                 }
                 // 右端に寄りすぎないよう、右側に余白を取る。
-                .padding(.trailing, 16)
-            }
-
-            Section {
-                ForEach(initiatives) { initiative in
-                    initiativeRow(initiative)
-                }
-            } header: {
-                HStack {
-                    Text("取り組み")
-                    Spacer()
-                    Button(action: onAddInitiative) {
-                        Image(systemName: "plus")
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("新しい取り組み")
-                    .help("新しい取り組み")
-                }
                 .padding(.trailing, 16)
             }
 
@@ -162,26 +139,6 @@ extension ProjectSidebarView {
     }
 }
 
-extension ProjectSidebarView {
-    /// 取り組みの 1 行。名前と属する Issue の件数を並べ、右クリックのメニューを付ける。
-    private func initiativeRow(_ initiative: Initiative) -> some View {
-        Label(initiative.name, systemImage: "target")
-            .badge(initiativeIssueCount(initiative.id))
-            .tag(SidebarItem.initiative(initiative.id))
-            // マウスを乗せると説明を表示する。
-            .help(initiative.body)
-            .contextMenu {
-                Button("取り組みを編集…") {
-                    onEditInitiative(initiative)
-                }
-                Divider()
-                Button("取り組みを削除…", role: .destructive) {
-                    onDeleteInitiative(initiative)
-                }
-            }
-    }
-}
-
 #Preview {
     @Previewable @State var selection: SidebarItem? = .allIssues
     let viewModel = BoardViewModel.sample()
@@ -197,11 +154,7 @@ extension ProjectSidebarView {
         onMoveProjects: { _, _ in },
         onArchiveProject: { _ in },
         onUnarchiveProject: { _ in },
-        initiatives: viewModel.initiatives,
-        initiativeIssueCount: viewModel.visibleIssueCount(inInitiative:),
-        onAddInitiative: {},
-        onEditInitiative: { _ in },
-        onDeleteInitiative: { _ in }
+        initiativeCount: viewModel.initiatives.count
     )
         .frame(width: 220, height: 300)
 }
