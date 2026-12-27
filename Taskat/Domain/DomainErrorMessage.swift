@@ -80,6 +80,20 @@ nonisolated extension DomainError {
             "「\(name)」という名前のラベルはすでにあります。別の名前にしてください。"
         case .labelNotFound:
             "ラベルが見つかりません。"
+        case .emptyInitiativeName:
+            "取り組みの名前を入力してください。"
+        case .initiativeNameTooLong(let length, let limit):
+            "取り組みの名前が長すぎます（\(length) / \(limit) 文字）。短い名前にしてください。"
+        case .duplicateInitiativeName(let name):
+            "「\(name)」という名前の取り組みは、このプロジェクトにすでにあります。別の名前にしてください。"
+        case .initiativeNotFound:
+            "取り組みが見つかりません。"
+        case .initiativeNameNotFound(let name):
+            "「\(name)」という名前の取り組みは、このプロジェクトにありません。"
+        case .initiativeInOtherProject(let name):
+            "取り組み「\(name)」は、別のプロジェクトのものです。Issue と同じプロジェクトの取り組みを指定してください。"
+        case .initiativeNameRequiresProject(let name):
+            "取り組み「\(name)」を名前で指定するときは、プロジェクトも指定してください。取り組みの名前は、プロジェクトの中でだけ重複しません。"
         case .issueNotFound:
             "Issue が見つかりません。"
         case .invalidLinkURL:

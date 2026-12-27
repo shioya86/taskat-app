@@ -21,9 +21,9 @@ nonisolated enum APIError {
         switch error {
         case .statusNotFound, .projectNotFound, .labelNotFound, .issueNotFound,
              .projectKeyNotFound, .issueKeyNotFound, .statusNameNotFound, .labelNameNotFound,
-             .linkNotFound, .checklistItemNotFound, .commentNotFound:
+             .linkNotFound, .checklistItemNotFound, .commentNotFound, .initiativeNotFound, .initiativeNameNotFound:
             404
-        case .duplicateStatusName, .duplicateProjectKey, .duplicateLabelName, .duplicateLink,
+        case .duplicateStatusName, .duplicateProjectKey, .duplicateLabelName, .duplicateLink, .duplicateInitiativeName,
              .lastStatusCannotBeRemoved, .statusHasIssues, .projectArchived, .issueModified:
             409
         default:

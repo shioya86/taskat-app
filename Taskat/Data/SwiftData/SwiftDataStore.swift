@@ -97,6 +97,9 @@ actor SwiftDataStore {
             if Set(record.labels.map(\.id)) != issue.labelIDs {
                 record.labels = try labelRecords(ids: issue.labelIDs)
             }
+            if record.initiative?.id != issue.initiativeID {
+                record.initiative = try issue.initiativeID.flatMap(initiativeRecord(id:))
+            }
             record.links = linkRecords(for: issue.links, replacing: record.links)
             record.checklistItems = checklistItemRecords(for: issue.checklist, replacing: record.checklistItems)
             try saveRemoteSource(issue.remote, issueID: issue.id)
@@ -203,7 +206,49 @@ actor SwiftDataStore {
         try modelContext.save()
     }
 
+    // MARK: - Initiative
+
+    func fetchInitiatives() throws -> [Initiative] {
+        try modelContext.fetch(FetchDescriptor<InitiativeRecord>()).map { try $0.toDomain() }
+    }
+
+    func fetchInitiatives(projectID: UUID) throws -> [Initiative] {
+        let descriptor = FetchDescriptor<InitiativeRecord>(predicate: #Predicate { $0.projectID == projectID })
+        return try modelContext.fetch(descriptor).map { try $0.toDomain() }
+    }
+
+    func saveInitiative(_ initiative: Initiative) throws {
+        if let record = try initiativeRecord(id: initiative.id) {
+            record.name = initiative.name
+            record.body = initiative.body
+        } else {
+            modelContext.insert(InitiativeRecord(
+                id: initiative.id, projectID: initiative.projectID, name: initiative.name,
+                body: initiative.body, createdAt: initiative.createdAt
+            ))
+        }
+        try modelContext.save()
+    }
+
+    func deleteInitiative(id: UUID) throws {
+        // Issue との結び付きも外れるよう、1 件ずつ消す。
+        try initiativeRecord(id: id).map(modelContext.delete)
+        try modelContext.save()
+    }
+
+    func deleteInitiatives(projectID: UUID) throws {
+        let descriptor = FetchDescriptor<InitiativeRecord>(predicate: #Predicate { $0.projectID == projectID })
+        for record in try modelContext.fetch(descriptor) {
+            modelContext.delete(record)
+        }
+        try modelContext.save()
+    }
+
     // MARK: - Private
+
+    private func initiativeRecord(id: UUID) throws -> InitiativeRecord? {
+        try modelContext.fetch(FetchDescriptor<InitiativeRecord>(predicate: #Predicate { $0.id == id })).first
+    }
 
     private func projectRecords() throws -> [ProjectRecord] {
         try modelContext.fetch(FetchDescriptor<ProjectRecord>(sortBy: [SortDescriptor(\.sortOrder)]))

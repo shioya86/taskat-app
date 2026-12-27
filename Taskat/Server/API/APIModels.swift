@@ -66,6 +66,28 @@ nonisolated struct LabelDTO: Encodable, Sendable {
     }
 }
 
+nonisolated struct InitiativeDTO: Encodable, Sendable {
+    let id: UUID
+    let project: String
+    let name: String
+    let body: String
+    let createdAt: Date
+
+    init(_ initiative: Initiative, projectKey: String) {
+        id = initiative.id
+        project = projectKey
+        name = initiative.name
+        body = initiative.body
+        createdAt = initiative.createdAt
+    }
+}
+
+/// Issue の中で示す取り組み。
+nonisolated struct InitiativeRefDTO: Encodable, Sendable {
+    let id: UUID
+    let name: String
+}
+
 nonisolated struct LinkDTO: Encodable, Sendable {
     let id: UUID
     let url: String
@@ -155,6 +177,8 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     let isOverdue: Bool
     let position: Int
     let labels: [LabelDTO]
+    /// 属する取り組み。取り組みに属さなければ null。
+    let initiative: InitiativeRefDTO?
     let links: [LinkDTO]
     let checklist: [ChecklistItemDTO]
     let commentCount: Int
@@ -182,6 +206,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
         try container.encode(isOverdue, forKey: .isOverdue)
         try container.encode(position, forKey: .position)
         try container.encode(labels, forKey: .labels)
+        try container.encode(initiative, forKey: .initiative)
         try container.encode(links, forKey: .links)
         try container.encode(checklist, forKey: .checklist)
         try container.encode(commentCount, forKey: .commentCount)
@@ -192,7 +217,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, key, title, body, project, status, priority, isFlagged, resolution, completedAt, remote, needsReview, dueDate, isOverdue, position
-        case labels, links, checklist, commentCount, createdAt, createdBy, updatedAt
+        case labels, initiative, links, checklist, commentCount, createdAt, createdBy, updatedAt
     }
 }
 
@@ -240,6 +265,7 @@ nonisolated struct IssueContext: Sendable {
     let projects: [Project.ID: Project]
     let statusList: StatusList
     let labels: [IssueLabel.ID: IssueLabel]
+    let initiatives: [Initiative.ID: Initiative]
     let commentCounts: [Issue.ID: Int]
 
     /// 期限を `YYYY-MM-DD` にする。期限は利用者の Mac の暦での日付として保存しているため、その暦で書き出す。
@@ -271,6 +297,7 @@ nonisolated struct IssueContext: Sendable {
             labels: issue.labelIDs.compactMap { labels[$0] }
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
                 .map(LabelDTO.init),
+            initiative: issue.initiativeID.flatMap { initiatives[$0] }.map { InitiativeRefDTO(id: $0.id, name: $0.name) },
             links: issue.links.map(LinkDTO.init),
             checklist: issue.checklist.map(ChecklistItemDTO.init),
             commentCount: commentCounts[issue.id] ?? 0,
