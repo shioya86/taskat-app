@@ -44,7 +44,10 @@ nonisolated struct ExternalLink: Identifiable, Equatable, Sendable {
         }
     }
 
-    private static func validatedURL(_ text: String) throws -> URL {
+    /// URL の形式を確かめる。`http` か `https` で、ホスト名を持つ URL に限る。取り込み元の URL にも使う。
+    ///
+    /// - Throws: 形式が正しくなければ `DomainError.invalidLinkURL`。
+    static func validatedURL(_ text: String) throws -> URL {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed),
               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),

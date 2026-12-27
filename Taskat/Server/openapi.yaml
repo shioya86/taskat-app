@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.8.1
+  version: 0.9.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -258,6 +258,14 @@ paths:
           in: query
           description: 「すぐやる」の印。`true` なら印のある Issue だけ、`false` なら印のない Issue だけに絞る。
           schema: { type: boolean }
+        - name: synced
+          in: query
+          description: 同期の Issue か。`true` なら同期の Issue だけ、`false` なら通常の Issue だけに絞る。
+          schema: { type: boolean }
+        - name: needs_review
+          in: query
+          description: 要確認か。`true` なら、ステータスのカテゴリが Taskat とリモートで食い違っている同期の Issue だけに絞る。
+          schema: { type: boolean }
         - $ref: "#/components/parameters/IncludeArchived"
       responses:
         "200":
@@ -303,6 +311,46 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/issues/import:
+    post:
+      tags: [Issue]
+      summary: リモートの Issue を取り込む
+      description: |
+        リモート（Jira、GitHub Issues など）の Issue を、同期の Issue として取り込む。
+        まだ Taskat にないリモートの Issue を起票するときや、リモートの Issue をまとめて取り込み直すときに使う。
+        すでにある同期の Issue の記録を課題キーで更新するときは、`PUT /api/issues/{key}/remote` を使う。
+        `service` と `external_id` が同じ同期の Issue があれば、取り込み元のリモートの状態と同期した日時だけを更新し、200 を返す。
+        Taskat の値（タイトル、ステータス、チェックリストなど）は変えず、`project` と `title` も使わない。
+        なければ `project` に同期の Issue を作り、201 を返す。
+        タイトルは `title`、省けば `remote_title` を使う。ステータスは、`remote_category` と同じカテゴリの一番左のステータスにする。
+
+        ステータスのカテゴリが Taskat とリモートで食い違うと、Issue の `needs_review` が `true` になる。
+        Taskat で変えたステータスをリモートへ書き戻したら、もう一度取り込むと食い違いが消える。タイトルは比べない。
+        リモートで消えた Issue は、Taskat では消さない。
+      operationId: importIssue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [project, service, external_id, url, remote_status, remote_category, remote_title]
+              properties:
+                project: { type: string, description: 新しく作るときのプロジェクトのキー }
+                service: { type: string, description: サービスの名前（例：`jira`、`github`）。50 文字以内 }
+                external_id: { type: string, description: サービスの中での Issue の ID（例：`PROJ-123`）。200 文字以内 }
+                url: { type: string, description: リモートの Issue の URL（http か https） }
+                remote_status: { type: string, description: リモートのステータスの名前（例：`In Review`）。100 文字以内 }
+                remote_category: { $ref: "#/components/schemas/StatusCategory" }
+                remote_title: { type: string, description: リモートのタイトル。500 文字以内 }
+                title: { type: string, description: 新しく作るときの Taskat のタイトル（50 文字以内）。省くと remote_title を使う。remote_title が 50 文字を超えるときは指定する }
+            example: { project: WORK, service: jira, external_id: PROJ-123, url: "https://example.atlassian.net/browse/PROJ-123", remote_status: In Review, remote_category: inProgress, remote_title: ログイン画面の文言を直す }
+      responses:
+        "200": { description: 更新した同期の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
+        "201": { description: 作った同期の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
   /api/issues/{key}:
     get:
@@ -362,6 +410,36 @@ paths:
       responses:
         "204": { description: 削除した }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/issues/{key}/remote:
+    put:
+      tags: [Issue]
+      summary: 同期の Issue の取り込み元を更新する
+      description: |
+        リモートと同期したあとに、同期したあとのリモートの状態を記録する。最後に同期した日時は今になる。
+        Taskat で変えたステータスをリモートへ書き戻したあとや、リモートの状態を読み直したあとに使う。
+        サービスの名前と外部の ID は変えない。`url` を省くと今の URL のままにする。Taskat の値（タイトル、ステータスなど）は変えない。
+        同期の Issue でなければ 422 を返す。
+      operationId: updateRemote
+      parameters:
+        - $ref: "#/components/parameters/IssueKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [remote_status, remote_category, remote_title]
+              properties:
+                remote_status: { type: string, description: リモートのステータスの名前（例：`Done`）。100 文字以内 }
+                remote_category: { $ref: "#/components/schemas/StatusCategory" }
+                remote_title: { type: string, description: リモートのタイトル。500 文字以内 }
+                url: { type: string, description: リモートの Issue の URL。変わったときだけ指定する }
+            example: { remote_status: Done, remote_category: done, remote_title: ログイン画面の文言を直す }
+      responses:
+        "200": { description: 更新した同期の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /api/issues/{key}/move:
     post:
       tags: [Issue]
@@ -883,9 +961,24 @@ components:
           description: 状態。`open` は未完了、`done` は完了、`cancelled` は取りやめ。取りやめた項目は、今の項目にも進み具合にも数えない
         note: { type: string, description: やることの詳細。空なら詳細なし }
         prerequisite: { type: string, description: 先に終わらせること（例：「#23 の後」）。文章で書き、アプリは解釈しない。空なら指定なし }
+    Remote:
+      type: object
+      required: [service, external_id, url, status, category, title, synced_at, mismatches]
+      properties:
+        service: { type: string, description: サービスの名前 }
+        external_id: { type: string, description: サービスの中での Issue の ID }
+        url: { type: string, description: リモートの Issue の URL }
+        status: { type: string, description: リモートのステータスの名前 }
+        category: { $ref: "#/components/schemas/StatusCategory" }
+        title: { type: string, description: リモートのタイトル }
+        synced_at: { type: string, format: date-time, description: 最後に同期した日時 }
+        mismatches:
+          type: array
+          items: { type: string, enum: [status] }
+          description: Taskat の値とリモートの値が食い違っている項目。今はステータスのカテゴリ（`status`）だけを比べる
     Issue:
       type: object
-      required: [id, key, title, body, project, status, due_date, priority, is_flagged, resolution, is_overdue, position, labels, links, checklist, comment_count, created_at, created_by, updated_at]
+      required: [id, key, title, body, project, status, due_date, priority, is_flagged, resolution, remote, needs_review, is_overdue, position, labels, links, checklist, comment_count, created_at, created_by, updated_at]
       properties:
         id: { type: string, format: uuid }
         key: { type: string, description: 課題キー（例：`WORK-12`） }
@@ -907,6 +1000,12 @@ components:
           type: [string, "null"]
           enum: [done, wont_do, null]
           description: 完了理由。`done` はやり遂げた、`wont_do` はやらないことにした。完了のカテゴリのステータスでなければ `null`。
+        remote:
+          oneOf:
+            - $ref: "#/components/schemas/Remote"
+            - type: "null"
+          description: 同期の Issue の取り込み元と、最後に同期したときのリモートの状態。通常の Issue は `null`。
+        needs_review: { type: boolean, description: 要確認。ステータスのカテゴリが Taskat とリモートで食い違っていれば `true` }
         due_date:
           type: [string, "null"]
           format: date

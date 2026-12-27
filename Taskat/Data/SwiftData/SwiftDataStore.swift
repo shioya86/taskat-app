@@ -64,20 +64,20 @@ actor SwiftDataStore {
     // MARK: - Issue
 
     func fetchIssues() throws -> [Issue] {
-        try modelContext.fetch(FetchDescriptor<IssueRecord>()).map { try $0.toDomain() }
+        try issues(from: modelContext.fetch(FetchDescriptor<IssueRecord>()))
     }
 
     func fetchIssues(projectID: UUID) throws -> [Issue] {
         let descriptor = FetchDescriptor<IssueRecord>(predicate: #Predicate { $0.projectID == projectID })
-        return try modelContext.fetch(descriptor).map { try $0.toDomain() }
+        return try issues(from: modelContext.fetch(descriptor))
     }
 
     func fetchIssues(labelID: UUID) throws -> [Issue] {
-        try labelRecord(id: labelID)?.issues.map { try $0.toDomain() } ?? []
+        try issues(from: labelRecord(id: labelID)?.issues ?? [])
     }
 
     func fetchIssue(id: UUID) throws -> Issue? {
-        try issueRecord(id: id)?.toDomain()
+        try issueRecord(id: id).map { try $0.toDomain(remote: remoteSourceRecord(issueID: id)) }
     }
 
     func saveIssues(_ issues: [Issue]) throws {
@@ -99,20 +99,23 @@ actor SwiftDataStore {
             }
             record.links = linkRecords(for: issue.links, replacing: record.links)
             record.checklistItems = checklistItemRecords(for: issue.checklist, replacing: record.checklistItems)
+            try saveRemoteSource(issue.remote, issueID: issue.id)
         }
         try modelContext.save()
     }
 
-    // 結び付いたリンクとチェックリストの項目も消えるよう、1 件ずつ消す。
+    // 結び付いたリンクとチェックリストの項目も消えるよう、1 件ずつ消す。取り込み元は Issue の id で指しているため、合わせて消す。
 
     func deleteIssue(id: UUID) throws {
         try issueRecord(id: id).map(modelContext.delete)
+        try remoteSourceRecord(issueID: id).map(modelContext.delete)
         try modelContext.save()
     }
 
     func deleteIssues(projectID: UUID) throws {
         let descriptor = FetchDescriptor<IssueRecord>(predicate: #Predicate { $0.projectID == projectID })
         for record in try modelContext.fetch(descriptor) {
+            try remoteSourceRecord(issueID: record.id).map(modelContext.delete)
             modelContext.delete(record)
         }
         try modelContext.save()
@@ -212,6 +215,36 @@ actor SwiftDataStore {
 
     private func issueRecord(id: UUID) throws -> IssueRecord? {
         try modelContext.fetch(FetchDescriptor<IssueRecord>(predicate: #Predicate { $0.id == id })).first
+    }
+
+    /// Issue の保存用の型を、取り込み元と合わせて Domain の Issue にする。取り込み元は、まとめて 1 回で読む。
+    private func issues(from records: [IssueRecord]) throws -> [Issue] {
+        let remotes = Dictionary(
+            try modelContext.fetch(FetchDescriptor<RemoteSourceRecord>()).map { ($0.issueID, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return try records.map { try $0.toDomain(remote: remotes[$0.id]) }
+    }
+
+    private func remoteSourceRecord(issueID: UUID) throws -> RemoteSourceRecord? {
+        try modelContext.fetch(FetchDescriptor<RemoteSourceRecord>(predicate: #Predicate { $0.issueID == issueID })).first
+    }
+
+    /// Issue の取り込み元を保存する。取り込み元がなくなったら消す（通常の Issue に戻すことはないが、保存の形として揃える）。
+    private func saveRemoteSource(_ remote: RemoteSource?, issueID: UUID) throws {
+        let existing = try remoteSourceRecord(issueID: issueID)
+        guard let remote else {
+            existing.map(modelContext.delete)
+            return
+        }
+        let record = existing ?? {
+            let record = RemoteSourceRecord(
+                issueID: issueID, service: "", externalID: "", url: "", status: "", category: "", title: "", syncedAt: .now
+            )
+            modelContext.insert(record)
+            return record
+        }()
+        record.update(from: remote)
     }
 
     private func labelRecord(id: UUID) throws -> LabelRecord? {

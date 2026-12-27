@@ -130,6 +130,18 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// 完了のカテゴリのステータスでない Issue に、完了理由を付けようとした。
     case resolutionRequiresDoneStatus
 
+    /// 取り込み元の値（サービスの名前、外部の ID、リモートのステータス、リモートのタイトル）が空だった。
+    case emptyRemoteValue(field: String)
+
+    /// 取り込み元の値が長すぎる。
+    case remoteValueTooLong(field: String, length: Int, limit: Int)
+
+    /// リモートの Issue を新しく取り込むときに、リモートのタイトルが Taskat のタイトルの上限より長く、短いタイトルの指定もなかった。
+    case remoteTitleTooLongForIssue(length: Int, limit: Int)
+
+    /// 同期の Issue でない Issue の、取り込み元を更新しようとした。
+    case issueNotSynced(key: String)
+
     /// コメントの本文が空（前後の空白と改行を除いて 0 文字）だった。
     case emptyCommentBody
 

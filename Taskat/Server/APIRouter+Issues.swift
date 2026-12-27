@@ -27,6 +27,12 @@ extension APIRouter {
         if request.query["flagged"] != nil {
             query.isFlagged = try boolQuery(request, "flagged")
         }
+        if request.query["synced"] != nil {
+            query.isSynced = try boolQuery(request, "synced")
+        }
+        if request.query["needs_review"] != nil {
+            query.needsReview = try boolQuery(request, "needs_review")
+        }
 
         let issues = try await useCases.issues.list(matching: query)
         let comments = try await useCases.comments.list()
@@ -65,6 +71,39 @@ extension APIRouter {
             createdBy: request.creator
         )
         return changed(try await issueResponse(issue, status: 201))
+    }
+
+    func importIssue(_ request: HTTPRequest) async throws -> HTTPResponse {
+        let body = try RequestBody(request.body)
+        let category = try requiredCategory(body)
+        let remote = try RemoteSource(
+            service: try body.requiredString("service"),
+            externalID: try body.requiredString("external_id"),
+            url: try body.requiredString("url"),
+            status: try body.requiredString("remote_status"),
+            category: category,
+            title: try body.requiredString("remote_title")
+        )
+        let result = try await useCases.issues.importRemote(
+            remote,
+            intoProjectWithKey: try body.requiredString("project"),
+            title: try body.string("title"),
+            createdBy: request.creator
+        )
+        return changed(try await issueResponse(result.issue, status: result.isNew ? 201 : 200))
+    }
+
+    func updateRemote(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        let body = try RequestBody(request.body)
+        let updated = try await useCases.issues.updateRemote(
+            issue.id,
+            status: try body.requiredString("remote_status"),
+            category: try requiredCategory(body),
+            title: try body.requiredString("remote_title"),
+            url: try body.string("url")
+        )
+        return changed(try await issueResponse(updated))
     }
 
     func updateIssue(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
@@ -227,6 +266,14 @@ extension APIRouter {
     }
 
     // MARK: - 補助
+
+    /// リモートのステータスのカテゴリ。省くことはできない。
+    private func requiredCategory(_ body: RequestBody) throws -> StatusCategory {
+        guard let category = try body.enumValue("remote_category", as: StatusCategory.self) else {
+            throw RequestError("remote_category を指定してください。")
+        }
+        return category
+    }
 
     /// パスの課題キーの Issue。
     private func issue(_ parameters: Parameters) async throws -> Issue {

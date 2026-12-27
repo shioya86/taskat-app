@@ -26,6 +26,9 @@ struct IssueCardView: View {
     /// 完了理由。「修正しない」なら、印を付けてカードを薄く表示する。
     var resolution: IssueResolution?
 
+    /// 要確認（同期の Issue で、ステータスのカテゴリが Taskat とリモートで食い違っている）なら、印を付ける。
+    var needsReview = false
+
     /// 「すぐやる」の印を切り替える。渡すと、カードの右上の旗を押して切り替えられる。
     /// 印のないカードにも、押せる場所がわかるよう、輪郭だけの旗を濃いめの灰色で表示する。ポインタを重ねるとオレンジにする。
     var onToggleFlag: (() -> Void)?
@@ -51,6 +54,20 @@ struct IssueCardView: View {
                 Label("修正しない", systemImage: "nosign")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            if let remote = issue.remote {
+                // 同期の Issue は、サービスの名前と、食い違いがあれば要確認を出す。
+                HStack(spacing: 8) {
+                    Label(remote.service, systemImage: "arrow.triangle.2.circlepath")
+                        .foregroundStyle(.secondary)
+                        .help("\(remote.service) の \(remote.externalID)（\(remote.status)）")
+                    if needsReview {
+                        Label("要確認", systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .help("リモートと食い違っています。詳細パネルで確かめてください。")
+                    }
+                }
+                .font(.caption)
             }
             LabelChipList(labels: labels)
             if !bodyPreview.isEmpty {

@@ -24,11 +24,7 @@ nonisolated struct ProjectUseCases: Sendable {
     ///
     /// - Throws: キーの形式が正しくない、プロジェクトがないときは `DomainError`。
     func find(key: String) async throws -> Project {
-        let projectKey = try ProjectKey(key.trimmingCharacters(in: .whitespaces).uppercased())
-        guard let project = try await projects.fetchAll().first(where: { $0.key == projectKey }) else {
-            throw DomainError.projectKeyNotFound(projectKey.rawValue)
-        }
-        return project
+        try await projects.find(key: key)
     }
 
     /// プロジェクトを作る。並び順の末尾に入る。

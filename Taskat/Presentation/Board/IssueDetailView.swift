@@ -223,6 +223,10 @@ struct IssueDetailView: View {
                 .focused($focusedField, equals: .body)
         }
 
+        if let remote = issue.remote {
+            remoteSection(remote)
+        }
+
         Section("情報") {
             Picker("ステータス", selection: statusBinding) {
                 ForEach(viewModel.statuses) { status in
@@ -307,6 +311,32 @@ struct IssueDetailView: View {
                 )
             }
         }
+    }
+
+    /// 同期の Issue の取り込み元と、最後に同期したときのリモートの状態。食い違いがあれば、いちばん上に要確認を出す。
+    private func remoteSection(_ remote: RemoteSource) -> some View {
+        let mismatches = viewModel.remoteMismatches(of: issue)
+        return Section("リモート") {
+            if !mismatches.isEmpty {
+                Label(mismatchMessage(mismatches), systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+            }
+            LabeledContent("サービス", value: remote.service)
+            LabeledContent("外部の ID") {
+                Link(remote.externalID, destination: remote.url)
+            }
+            LabeledContent("ステータス", value: "\(remote.status)（\(remote.category.displayName)）")
+            LabeledContent("最後に同期", value: remote.syncedAt.formatted(date: .numeric, time: .shortened))
+        }
+    }
+
+    private func mismatchMessage(_ mismatches: Set<RemoteMismatch>) -> String {
+        let items = RemoteMismatch.allCases.filter(mismatches.contains).map { mismatch in
+            switch mismatch {
+            case .status: "ステータスのカテゴリ"
+            }
+        }
+        return "要確認：\(items.joined(separator: "と"))が、リモートと食い違っています。"
     }
 
     private var linksSection: some View {

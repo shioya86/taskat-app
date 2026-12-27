@@ -611,6 +611,11 @@ final class BoardViewModel {
         status(of: issue).flatMap { issue.resolution(in: $0.category) }
     }
 
+    /// 同期の Issue で、Taskat の値とリモートの値が食い違っている項目。空なら要確認ではない。
+    func remoteMismatches(of issue: Issue) -> Set<RemoteMismatch> {
+        status(of: issue).map { issue.remoteMismatches(statusCategory: $0.category) } ?? []
+    }
+
     /// 完了のカテゴリ以外から完了のカテゴリへ移すか。移すなら、完了理由を選んでもらう。
     private func needsResolution(_ issueID: Issue.ID, toStatus statusID: Status.ID) -> Bool {
         guard let issue = issues.first(where: { $0.id == issueID }),
