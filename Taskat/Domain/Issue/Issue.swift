@@ -39,6 +39,11 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 優先度。`nil` なら優先度なし。
     private(set) var priority: IssuePriority?
 
+    /// 「すぐやる」の印。優先度（どれくらい大事か）とは別に、今取りかかるものを示す。
+    ///
+    /// 完了のカテゴリのステータスへ移すと、自動で外れる。
+    private(set) var isFlagged: Bool
+
     /// 列内の順序。同じプロジェクトかつ同じステータスの Issue の中での位置（0 始まり）。
     ///
     /// 連番の振り直しは、移動を行う側（ユースケース）が組み合わせ全体に対して行う。
@@ -58,7 +63,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 作成日時。
     let createdAt: Date
 
-    /// 最終更新日時。タイトル、説明、ステータス、期限、優先度、ラベル、リンク、チェックリストを変更すると更新される。
+    /// 最終更新日時。タイトル、説明、ステータス、期限、優先度、「すぐやる」の印、ラベル、リンク、チェックリストを変更すると更新される。
     /// 変更用のメソッドに今と同じ値を渡したときは更新しない。
     private(set) var updatedAt: Date
 
@@ -74,6 +79,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         statusID: UUID,
         dueDate: Date? = nil,
         priority: IssuePriority? = .default,
+        isFlagged: Bool = false,
         position: Int = 0,
         labelIDs: Set<UUID> = [],
         links: [ExternalLink] = [],
@@ -89,6 +95,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.statusID = statusID
         self.dueDate = dueDate.map(Self.startOfDay)
         self.priority = priority
+        self.isFlagged = isFlagged
         self.position = position
         self.labelIDs = labelIDs
         self.links = []
@@ -123,11 +130,16 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     }
 
     /// ステータスを変更する。移動先のステータスが存在するかは、呼び出す側が確認する。
-    mutating func changeStatus(to newStatusID: UUID) {
-        guard newStatusID != statusID else {
+    ///
+    /// 完了のカテゴリのステータスへ移したときは、「すぐやる」の印を外す。片付いた Issue に印が残らないようにするため。
+    mutating func changeStatus(to newStatus: Status) {
+        guard newStatus.id != statusID else {
             return
         }
-        statusID = newStatusID
+        statusID = newStatus.id
+        if newStatus.category == .done {
+            isFlagged = false
+        }
         updatedAt = .now
     }
 
@@ -147,6 +159,15 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
             return
         }
         priority = newPriority
+        updatedAt = .now
+    }
+
+    /// 「すぐやる」の印を付ける、または外す。
+    mutating func setFlagged(_ flagged: Bool) {
+        guard flagged != isFlagged else {
+            return
+        }
+        isFlagged = flagged
         updatedAt = .now
     }
 

@@ -23,6 +23,12 @@ struct IssueCardView: View {
     /// 期限切れなら期限を赤く表示する。
     var isOverdue = false
 
+    /// 「すぐやる」の印を切り替える。渡すと、カードの右上の旗を押して切り替えられる。
+    /// 印のないカードにも、押せる場所がわかるよう、輪郭だけの旗を薄く表示する。ポインタを重ねると少し濃くする。
+    var onToggleFlag: (() -> Void)?
+
+    @State private var isHovering = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
@@ -31,6 +37,7 @@ struct IssueCardView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 // 課題キーの長さによらず同じ位置に出るよう、右端に寄せる。
+                flag
                 PriorityIcon(priority: issue.priority)
             }
             Text(issue.title)
@@ -72,10 +79,34 @@ struct IssueCardView: View {
         // 背景から少し浮いて見えるよう、ごく薄い影を付ける。
         .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
         .contentShape(RoundedRectangle(cornerRadius: 8))
+        .onHover { isHovering = $0 }
         .overlay {
             RoundedRectangle(cornerRadius: 8)
                 .strokeBorder(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator),
                               lineWidth: isSelected ? 2 : 1)
+        }
+    }
+
+    /// 右上の「すぐやる」の旗。切り替えられるときはボタンにする。
+    @ViewBuilder
+    private var flag: some View {
+        if let onToggleFlag {
+            Button(action: onToggleFlag) {
+                if issue.isFlagged {
+                    FlaggedIcon()
+                } else {
+                    Image(systemName: "flag")
+                        .font(.caption)
+                        .foregroundStyle(isHovering ? AnyShapeStyle(.secondary) : AnyShapeStyle(.quaternary))
+                }
+            }
+            .buttonStyle(.borderless)
+            .help(issue.isFlagged ? "「すぐやる」を外す" : "すぐやる")
+            .accessibilityLabel(issue.isFlagged ? "「すぐやる」を外す" : "すぐやる")
+        } else if issue.isFlagged {
+            FlaggedIcon()
+                .help("すぐやる")
+                .accessibilityLabel("すぐやる")
         }
     }
 

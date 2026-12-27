@@ -21,6 +21,7 @@ struct NewIssueView: View {
     @State private var dueDate = Date.now
     @State private var selectedLabelIDs: Set<IssueLabel.ID> = []
     @State private var priority: IssuePriority? = .default
+    @State private var isFlagged = false
     @State private var links: [ExternalLink] = []
     @State private var checklist: [ChecklistItem] = []
     @State private var errorMessage: String?
@@ -77,6 +78,7 @@ struct NewIssueView: View {
 
             Section {
                 PriorityPicker(selection: $priority)
+                Toggle("すぐやる", isOn: $isFlagged)
             }
 
             Section("ラベル") {
@@ -134,6 +136,7 @@ struct NewIssueView: View {
         }
         .onAppear {
             projectID = viewModel.defaultProjectIDForNewIssue
+            isFlagged = viewModel.defaultFlagForNewIssue
         }
     }
 
@@ -158,6 +161,7 @@ struct NewIssueView: View {
                     body: bodyText,
                     dueDate: hasDueDate ? dueDate : nil,
                     priority: priority,
+                    isFlagged: isFlagged,
                     labelIDs: selectedLabelIDs,
                     links: links,
                     checklist: checklist

@@ -110,6 +110,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     let project: ProjectRefDTO
     let status: StatusDTO
     let priority: String?
+    let isFlagged: Bool
     /// 期限。日付だけを `YYYY-MM-DD` の形で返す。
     let dueDate: String?
     let isOverdue: Bool
@@ -131,6 +132,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
         try container.encode(project, forKey: .project)
         try container.encode(status, forKey: .status)
         try container.encode(priority, forKey: .priority)
+        try container.encode(isFlagged, forKey: .isFlagged)
         try container.encode(dueDate, forKey: .dueDate)
         try container.encode(isOverdue, forKey: .isOverdue)
         try container.encode(position, forKey: .position)
@@ -143,7 +145,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, key, title, body, project, status, priority, dueDate, isOverdue, position
+        case id, key, title, body, project, status, priority, isFlagged, dueDate, isOverdue, position
         case labels, links, checklist, commentCount, createdAt, updatedAt
     }
 }
@@ -195,6 +197,7 @@ nonisolated struct IssueContext: Sendable {
             project: ProjectRefDTO(key: issue.key.projectKey.rawValue, name: project?.name ?? ""),
             status: StatusDTO(status),
             priority: issue.priority?.rawValue,
+            isFlagged: issue.isFlagged,
             dueDate: issue.dueDate.map(Self.format),
             isOverdue: issue.isOverdue(statusCategory: status.category),
             position: issue.position,

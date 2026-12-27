@@ -23,6 +23,9 @@ nonisolated struct IssueQuery: Sendable {
     /// ラベルの名前。大文字と小文字は区別しない。
     var labelName: String?
 
+    /// 「すぐやる」の印。`true` なら印のある Issue だけ、`false` なら印のない Issue だけに絞る。
+    var isFlagged: Bool?
+
     /// アーカイブしたプロジェクトの Issue も含めるか。プロジェクトのキーを指定したときは、この値によらず含める。
     var includeArchived = false
 }

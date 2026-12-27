@@ -363,6 +363,10 @@
             "type": "string",
             "description": "ラベルの名前。このラベルが付いた Issue に絞る。"
           },
+          "flagged": {
+            "type": "boolean",
+            "description": "「すぐやる」の印。true なら印のある Issue だけ、false なら印のない Issue だけに絞る。"
+          },
           "include_archived": {
             "type": "boolean",
             "description": "アーカイブしたプロジェクトの Issue も含めるか。"
@@ -441,6 +445,10 @@
               null
             ],
             "description": "優先度。null は優先度なし。省くと medium。"
+          },
+          "is_flagged": {
+            "type": "boolean",
+            "description": "「すぐやる」の印。今取りかかる Issue に付ける。省くと付けない。"
           },
           "labels": {
             "type": "array",
@@ -532,6 +540,10 @@
             ],
             "description": "優先度。null で外す。"
           },
+          "is_flagged": {
+            "type": "boolean",
+            "description": "「すぐやる」の印。"
+          },
           "labels": {
             "type": "array",
             "items": {
@@ -553,7 +565,7 @@
     {
       "name": "move_issue",
       "title": "Issue の移動",
-      "description": "Issue を別のステータスの列へ移す、または列の中で並べ替える。status の列の、before の Issue の直前に入れる。before を省くと列の末尾に入れる。別のプロジェクトへは移せない。",
+      "description": "Issue を別のステータスの列へ移す、または列の中で並べ替える。status の列の、before の Issue の直前に入れる。before を省くと列の末尾に入れる。別のプロジェクトへは移せない。完了のカテゴリのステータスへ移すと、「すぐやる」の印（is_flagged）が外れる。",
       "rest": {
         "method": "POST",
         "path": "/api/issues/{key}/move"
@@ -1008,7 +1020,7 @@
     {
       "name": "delete_status",
       "title": "ステータスの削除",
-      "description": "ステータスを削除する。Issue が残っているときは、move_to で移動先を指定する。移した Issue は、移動先の列の末尾に元の順で入る。最後の 1 つは削除できない。",
+      "description": "ステータスを削除する。Issue が残っているときは、move_to で移動先を指定する。移した Issue は、移動先の列の末尾に元の順で入る。移動先が完了のカテゴリなら、「すぐやる」の印が外れる。最後の 1 つは削除できない。",
       "rest": {
         "method": "DELETE",
         "path": "/api/statuses/{status}"

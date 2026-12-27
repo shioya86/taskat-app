@@ -61,6 +61,14 @@ nonisolated struct RequestBody {
         return bool
     }
 
+    /// 真偽値の項目。送られなかったか `null` なら `nil`。
+    func bool(_ key: String) throws -> Bool? {
+        guard let value = object[key], !(value is NSNull) else {
+            return nil
+        }
+        return try requiredBool(key)
+    }
+
     /// 文字列の配列の項目。送られなかったか `null` なら `nil`。
     func stringArray(_ key: String) throws -> [String]? {
         guard let value = object[key], !(value is NSNull) else {

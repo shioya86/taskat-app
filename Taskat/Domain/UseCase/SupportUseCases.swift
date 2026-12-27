@@ -103,14 +103,14 @@ nonisolated struct StatusUseCases: Sendable {
             guard destinationID != statusID else {
                 throw DomainError.invalidStatusDestination
             }
-            guard list.status(id: destinationID) != nil else {
+            guard let destination = list.status(id: destinationID) else {
                 throw DomainError.statusNotFound(id: destinationID)
             }
             for (projectID, projectIssues) in Dictionary(grouping: leaving, by: \.projectID) {
                 let start = allIssues.count { $0.projectID == projectID && $0.statusID == destinationID }
                 for (offset, issue) in projectIssues.sorted(by: { $0.position < $1.position }).enumerated() {
                     var issue = issue
-                    issue.changeStatus(to: destinationID)
+                    issue.changeStatus(to: destination)
                     issue.updatePosition(start + offset)
                     moved.append(issue)
                 }

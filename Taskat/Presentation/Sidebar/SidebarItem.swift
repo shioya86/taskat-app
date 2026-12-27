@@ -10,6 +10,9 @@ enum SidebarItem: Hashable {
     /// 全プロジェクトのすべての Issue。
     case allIssues
 
+    /// 全プロジェクトの、「すぐやる」の印のある Issue。
+    case flagged
+
     /// 指定されたプロジェクトの Issue。
     case project(Project.ID)
 }

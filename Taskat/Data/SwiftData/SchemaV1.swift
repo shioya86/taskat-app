@@ -10,7 +10,8 @@ import SwiftData
 
 // SwiftData に保存するデータの形（版 1）。
 // 保存用の型は Data 層に閉じ込め、Domain のエンティティとはリポジトリの中で相互に変換する。
-// 項目を変えるときは、この版を直接書き換えず、新しい版（SchemaV2）を作って移し替えの手順を書く。
+// 項目を変えるときは、この版を直接書き換えず、新しい版を作って移し替えの手順を書く。
+// 移し替えの手順と、今の版の型の別名は SchemaV2.swift にある。
 
 nonisolated enum SchemaV1: VersionedSchema {
     static let versionIdentifier = Schema.Version(1, 0, 0)
@@ -148,21 +149,3 @@ nonisolated enum SchemaV1: VersionedSchema {
         }
     }
 }
-
-/// 版の移し替えの手順。版 1 だけなので、手順はまだない。
-nonisolated enum TaskatMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self]
-    }
-
-    static var stages: [MigrationStage] {
-        []
-    }
-}
-
-// 今の版の型を、版を書かずに使えるようにする。
-typealias ProjectRecord = SchemaV1.ProjectRecord
-typealias IssueRecord = SchemaV1.IssueRecord
-typealias CommentRecord = SchemaV1.CommentRecord
-typealias StatusRecord = SchemaV1.StatusRecord
-typealias LabelRecord = SchemaV1.LabelRecord

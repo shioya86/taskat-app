@@ -120,6 +120,8 @@ final class BoardViewModel {
         switch selectedItem {
         case .allIssues:
             "すべての Issue"
+        case .flagged:
+            "すぐやる"
         case .project(let id):
             projects.first { $0.id == id }?.name
         case nil:
@@ -131,6 +133,12 @@ final class BoardViewModel {
     var allIssuesCount: Int {
         let activeIDs = Set(activeProjects.map(\.id))
         return issues.count { activeIDs.contains($0.projectID) }
+    }
+
+    /// 「すぐやる」に表示する Issue の件数。アーカイブしたプロジェクトの Issue は数えない。
+    var flaggedIssuesCount: Int {
+        let activeIDs = Set(activeProjects.map(\.id))
+        return issues.count { $0.isFlagged && activeIDs.contains($0.projectID) }
     }
 
     /// アーカイブしていないプロジェクト。サイドバーの「プロジェクト」の一覧に、この順で並べる。
@@ -171,9 +179,9 @@ final class BoardViewModel {
         statusList.statuses
     }
 
-    /// カンバンの列の中を、プロジェクトごとの見出しで区切って表示するか。「すべて」を選んでいるときに区切る。
+    /// カンバンの列の中を、プロジェクトごとの見出しで区切って表示するか。「すべて」と「すぐやる」を選んでいるときに区切る。
     var isGroupedByProject: Bool {
-        selectedItem == .allIssues
+        selectedItem == .allIssues || selectedItem == .flagged
     }
 
     /// 指定されたステータスの列に表示する Issue を、プロジェクトごとにまとめたもの。
@@ -187,9 +195,11 @@ final class BoardViewModel {
     }
 
     /// 指定されたプロジェクトとステータスの組み合わせの Issue を、列内の順序で返す。
+    /// 「すぐやる」を選んでいるときは、印のある Issue だけを返す。
     private func cellIssues(projectID: Project.ID, statusID: Status.ID) -> [Issue] {
         issues
             .filter { $0.projectID == projectID && $0.statusID == statusID }
+            .filter { selectedItem != .flagged || $0.isFlagged }
             .sorted { $0.position < $1.position }
     }
 
@@ -198,6 +208,9 @@ final class BoardViewModel {
         switch selectedItem {
         case .allIssues:
             activeProjects
+        case .flagged:
+            // 印のある Issue がないプロジェクトは、見出しも出さない。
+            activeProjects.filter { project in issues.contains { $0.projectID == project.id && $0.isFlagged } }
         case .project(let id):
             // アーカイブしたプロジェクトも、サイドバーの「アーカイブ済み」から選べば表示する。
             projects.filter { $0.id == id }
@@ -236,6 +249,11 @@ final class BoardViewModel {
         return activeProjects.first?.id
     }
 
+    /// Issue の追加画面で、初めから「すぐやる」の印を付けておくか。サイドバーで「すぐやる」を選んでいるときに付ける。
+    var defaultFlagForNewIssue: Bool {
+        selectedItem == .flagged
+    }
+
     /// Issue を追加し、追加した Issue を選択して詳細パネルを開く。
     ///
     /// - Throws: Domain の規則に違反したら `DomainError`。
@@ -245,6 +263,7 @@ final class BoardViewModel {
         body: String,
         dueDate: Date?,
         priority: IssuePriority? = .default,
+        isFlagged: Bool = false,
         labelIDs: Set<IssueLabel.ID> = [],
         links: [ExternalLink] = [],
         checklist: [ChecklistItem] = []
@@ -256,6 +275,7 @@ final class BoardViewModel {
                 body: body,
                 dueDate: dueDate,
                 priority: priority,
+                isFlagged: isFlagged,
                 labelIDs: labelIDs,
                 links: links,
                 checklist: checklist
@@ -556,6 +576,11 @@ final class BoardViewModel {
     /// Issue の優先度を変更する。`nil` を渡すと優先度なしにする。
     func changeIssuePriority(_ issueID: Issue.ID, to priority: IssuePriority?) {
         performOnIssue { try await $0.changePriority(issueID, to: priority) }
+    }
+
+    /// Issue の「すぐやる」の印を付ける、または外す。
+    func setIssueFlagged(_ issueID: Issue.ID, _ flagged: Bool) {
+        performOnIssue { try await $0.setFlagged(issueID, to: flagged) }
     }
 
     /// Issue に付けるラベルを変更する。存在しないラベルの id は無視する。
