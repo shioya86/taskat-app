@@ -38,10 +38,10 @@ struct ChecklistReorderView: View {
             List {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     HStack {
-                        Text("\(index + 1)")
+                        Text("#\(index + 1)")
                             .font(.callout.monospacedDigit())
                             .foregroundStyle(.secondary)
-                            .frame(width: 24, alignment: .trailing)
+                            .frame(width: 32, alignment: .trailing)
                         Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(item.isDone ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                         Text(item.text)
