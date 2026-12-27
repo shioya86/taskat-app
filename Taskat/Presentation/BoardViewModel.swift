@@ -28,6 +28,9 @@ final class BoardViewModel {
     /// すべての Issue のコメント。
     private(set) var comments: [IssueComment] = []
 
+    /// 取り組みの一覧。作った順に並べて持つ。
+    private(set) var initiatives: [Initiative] = []
+
     /// 保存や読み込みに失敗したときのメッセージ。画面に知らせたら `nil` に戻す。
     var errorMessage: String?
 
@@ -57,6 +60,15 @@ final class BoardViewModel {
 
     /// 削除の確認を表示している Issue。`nil` なら確認を表示しない。
     var issuePendingDeletion: Issue?
+
+    /// 取り組みの追加画面を表示しているか。
+    var isAddingInitiative = false
+
+    /// 編集画面で編集中の取り組み。`nil` なら編集画面を表示しない。
+    var editingInitiative: Initiative?
+
+    /// 削除の確認を表示している取り組み。`nil` なら確認を表示しない。
+    var initiativePendingDeletion: Initiative?
 
     /// 完了理由を選ぶ画面を表示している移動。`nil` なら表示しない。
     var pendingResolutionMove: PendingResolutionMove?
@@ -91,6 +103,7 @@ final class BoardViewModel {
             issues = snapshot.issues
             labels = snapshot.labels
             comments = snapshot.comments
+            initiatives = snapshot.initiatives
         }
     }
 
@@ -101,6 +114,7 @@ final class BoardViewModel {
         var issues: [Issue]
         var labels: [IssueLabel]
         var comments: [IssueComment]
+        var initiatives: [Initiative] = []
     }
 
     /// すべてのデータを読み込む。アプリの起動時に呼ぶ。
@@ -111,6 +125,7 @@ final class BoardViewModel {
             issues = try await useCases.issues.list()
             labels = try await useCases.labels.list()
             comments = try await useCases.comments.list()
+            initiatives = try await useCases.initiatives.list()
         } catch {
             report(error)
         }
@@ -127,6 +142,8 @@ final class BoardViewModel {
             "すぐやる"
         case .project(let id):
             projects.first { $0.id == id }?.name
+        case .initiative(let id):
+            initiatives.first { $0.id == id }?.name
         case nil:
             nil
         }
@@ -182,9 +199,12 @@ final class BoardViewModel {
         statusList.statuses
     }
 
-    /// カンバンの列の中を、プロジェクトごとの見出しで区切って表示するか。「すべて」と「すぐやる」を選んでいるときに区切る。
+    /// カンバンの列の中を、プロジェクトごとの見出しで区切って表示するか。「すべて」、「すぐやる」、取り組みを選んでいるときに区切る。
     var isGroupedByProject: Bool {
-        selectedItem == .allIssues || selectedItem == .flagged
+        switch selectedItem {
+        case .allIssues, .flagged, .initiative: true
+        case .project, nil: false
+        }
     }
 
     /// 指定されたステータスの列に表示する Issue を、プロジェクトごとにまとめたもの。
@@ -198,12 +218,21 @@ final class BoardViewModel {
     }
 
     /// 指定されたプロジェクトとステータスの組み合わせの Issue を、列内の順序で返す。
-    /// 「すぐやる」を選んでいるときは、印のある Issue だけを返す。
+    /// 「すぐやる」を選んでいるときは印のある Issue だけを、取り組みを選んでいるときはその取り組みの Issue だけを返す。
     private func cellIssues(projectID: Project.ID, statusID: Status.ID) -> [Issue] {
         issues
             .filter { $0.projectID == projectID && $0.statusID == statusID }
-            .filter { selectedItem != .flagged || $0.isFlagged }
+            .filter(matchesSelectedItem)
             .sorted { $0.position < $1.position }
+    }
+
+    /// Issue が、サイドバーで選んでいる「すぐやる」や取り組みの条件に合うか。プロジェクトの条件は見ない。
+    private func matchesSelectedItem(_ issue: Issue) -> Bool {
+        switch selectedItem {
+        case .flagged: issue.isFlagged
+        case .initiative(let id): issue.initiativeID == id
+        case .allIssues, .project, nil: true
+        }
     }
 
     /// サイドバーの選択に合うプロジェクト。
@@ -214,6 +243,9 @@ final class BoardViewModel {
         case .flagged:
             // 印のある Issue がないプロジェクトは、見出しも出さない。
             activeProjects.filter { project in issues.contains { $0.projectID == project.id && $0.isFlagged } }
+        case .initiative(let id):
+            // 取り組みの Issue がないプロジェクトは、見出しも出さない。
+            activeProjects.filter { project in issues.contains { $0.projectID == project.id && $0.initiativeID == id } }
         case .project(let id):
             // アーカイブしたプロジェクトも、サイドバーの「アーカイブ済み」から選べば表示する。
             projects.filter { $0.id == id }
@@ -386,6 +418,58 @@ final class BoardViewModel {
     /// プロジェクトに所属する Issue の件数。
     func issueCount(in projectID: Project.ID) -> Int {
         issues.count { $0.projectID == projectID }
+    }
+
+    // MARK: - 取り組み
+
+    /// 取り組みを追加する。
+    ///
+    /// - Throws: 名前が空、長すぎる、ほかの取り組みと同じ名前のときは `DomainError`。
+    func addInitiative(name: String, body: String) async throws {
+        _ = try await serialized {
+            try await self.useCases.initiatives.create(name: name, body: body)
+        }
+        initiatives = try await useCases.initiatives.list()
+    }
+
+    /// 取り組みの名前と説明をまとめて変更する。
+    ///
+    /// - Throws: 名前が空、長すぎる、ほかの取り組みと同じ名前のときは `DomainError`。
+    func updateInitiative(_ initiativeID: Initiative.ID, name: String, body: String) async throws {
+        let initiative = try await serialized {
+            try await self.useCases.initiatives.update(initiativeID, name: name, body: body)
+        }
+        if let index = initiatives.firstIndex(where: { $0.id == initiativeID }) {
+            initiatives[index] = initiative
+        }
+    }
+
+    /// 取り組みを削除する。属していた Issue は、取り組みなしになる。
+    func deleteInitiative(_ initiativeID: Initiative.ID) {
+        perform {
+            let changed = try await self.useCases.initiatives.delete(initiativeID)
+            self.apply(changed)
+            self.initiatives.removeAll { $0.id == initiativeID }
+            if self.selectedItem == .initiative(initiativeID) {
+                self.selectedItem = .allIssues
+            }
+        }
+    }
+
+    /// サイドバーの取り組みの行に出す件数。「すべて」と同じく、アーカイブしたプロジェクトの Issue は数えない。
+    func visibleIssueCount(inInitiative initiativeID: Initiative.ID) -> Int {
+        let activeIDs = Set(activeProjects.map(\.id))
+        return issues.count { $0.initiativeID == initiativeID && activeIDs.contains($0.projectID) }
+    }
+
+    /// 取り組みに属する Issue の件数。アーカイブしたプロジェクトの Issue も数える。
+    func issueCount(inInitiative initiativeID: Initiative.ID) -> Int {
+        issues.count { $0.initiativeID == initiativeID }
+    }
+
+    /// Issue が属する取り組み。属していなければ `nil`。
+    func initiative(of issue: Issue) -> Initiative? {
+        issue.initiativeID.flatMap { id in initiatives.first { $0.id == id } }
     }
 
     // MARK: - ラベル
@@ -638,6 +722,11 @@ final class BoardViewModel {
     /// Issue の「すぐやる」の印を付ける、または外す。
     func setIssueFlagged(_ issueID: Issue.ID, _ flagged: Bool) {
         updateIssue(issueID) { $0.isFlagged = flagged }
+    }
+
+    /// Issue が属する取り組みを変更する。`nil` を渡すと取り組みなしにする。
+    func changeIssueInitiative(_ issueID: Issue.ID, to initiativeID: Initiative.ID?) {
+        updateIssue(issueID) { $0.initiativeID = .some(initiativeID) }
     }
 
     /// Issue に付けるラベルを変更する。存在しないラベルの id は外す。

@@ -15,4 +15,7 @@ enum SidebarItem: Hashable {
 
     /// 指定されたプロジェクトの Issue。
     case project(Project.ID)
+
+    /// 指定された取り組みに属する、全プロジェクトの Issue。
+    case initiative(Initiative.ID)
 }

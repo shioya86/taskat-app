@@ -248,6 +248,15 @@ struct IssueDetailView: View {
                 PriorityPicker(selection: priorityBinding)
                     .labelsHidden()
             }
+            Picker("取り組み", selection: initiativeBinding) {
+                Text("なし").tag(Initiative.ID?.none)
+                if !viewModel.initiatives.isEmpty {
+                    Divider()
+                }
+                ForEach(viewModel.initiatives) { initiative in
+                    Text(initiative.name).tag(Initiative.ID?.some(initiative.id))
+                }
+            }
             Toggle("期限を設定", isOn: hasDueDateBinding)
             if issue.dueDate != nil {
                 DatePicker("期限", selection: dueDateBinding, displayedComponents: .date)
@@ -425,6 +434,13 @@ struct IssueDetailView: View {
         Binding(
             get: { issue.dueDate ?? .now },
             set: { viewModel.changeIssueDueDate(issue.id, to: $0) }
+        )
+    }
+
+    private var initiativeBinding: Binding<Initiative.ID?> {
+        Binding(
+            get: { issue.initiativeID },
+            set: { viewModel.changeIssueInitiative(issue.id, to: $0) }
         )
     }
 
