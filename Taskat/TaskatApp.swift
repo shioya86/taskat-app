@@ -23,9 +23,17 @@ struct TaskatApp: App {
             } else {
                 ContentView(viewModel: viewModel)
                     .environment(container.serverStatus)
+                    .updateCheckNotice(container.updateCheck)
             }
         }
         .commands {
+            // アップデートの確認は、アプリのメニューの「Taskat について」の下に置く。押したときだけ通信する。
+            CommandGroup(after: .appInfo) {
+                Button("アップデートを確認…") {
+                    container.updateCheck.check()
+                }
+                .disabled(container.updateCheck.isChecking)
+            }
             CommandGroup(replacing: .newItem) {
                 Button("新規 Issue") {
                     viewModel.isAddingIssue = true
@@ -69,6 +77,20 @@ final class AppContainer {
     let viewModel: BoardViewModel
     let serverStatus = APIServerStatus(baseURL: APIServer.baseURL)
     private let apiServer: APIServer
+
+    /// メニューの「アップデートを確認…」。公開されている版は、GitHub の Release から読む。
+    let updateCheck = UpdateCheckModel(
+        checker: UpdateChecker(
+            source: GitHubReleaseSource(repository: "shioya86/taskat-app"),
+            currentVersion: AppContainer.currentVersion
+        )
+    )
+
+    /// アプリの今の版。Info.plist の版番号（ビルドの設定の MARKETING_VERSION）から読む。
+    private static var currentVersion: AppVersion {
+        let text = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        return AppVersion(text) ?? AppVersion("0")!
+    }
 
     /// 保存先を開けなかったときの説明。開けたときは `nil`。
     let startupError: String?
