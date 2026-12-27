@@ -227,14 +227,14 @@ nonisolated struct CommentUseCases: Sendable {
             .sorted { $0.createdAt < $1.createdAt }
     }
 
-    /// Issue にコメントを付ける。
+    /// Issue にコメントを付ける。`createdBy` には、コメントを書いた入口（画面、REST、MCP）を渡す。
     ///
     /// - Throws: Issue がない、本文が空、長すぎるときは `DomainError`。
-    func add(to issueID: Issue.ID, body: String) async throws -> IssueComment {
+    func add(to issueID: Issue.ID, body: String, createdBy: Creator) async throws -> IssueComment {
         guard try await issues.fetch(id: issueID) != nil else {
             throw DomainError.issueNotFound(id: issueID)
         }
-        let comment = try IssueComment(issueID: issueID, body: body)
+        let comment = try IssueComment(issueID: issueID, body: body, createdBy: createdBy)
         try await comments.save(comment)
         return comment
     }

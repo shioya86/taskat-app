@@ -194,6 +194,9 @@ struct IssueDetailView: View {
                 }
             }
             LabeledContent("作成日時", value: issue.createdAt.formatted(date: .numeric, time: .shortened))
+            if let createdBy = issue.createdBy {
+                LabeledContent("作成元", value: createdBy.displayName)
+            }
             LabeledContent("更新日時", value: issue.updatedAt.formatted(date: .numeric, time: .shortened))
         }
 

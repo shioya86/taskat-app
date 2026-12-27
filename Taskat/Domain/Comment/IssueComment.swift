@@ -28,8 +28,11 @@ nonisolated struct IssueComment: Identifiable, Equatable, Sendable {
     /// 作成日時。
     let createdAt: Date
 
+    /// どこから書いたか。記録を始める前に書いたコメントは `nil`。
+    let createdBy: Creator?
+
     /// - Throws: 本文が空なら `DomainError.emptyCommentBody`、長すぎれば `DomainError.commentBodyTooLong`。
-    init(id: UUID = UUID(), issueID: UUID, body: String, createdAt: Date = .now) throws {
+    init(id: UUID = UUID(), issueID: UUID, body: String, createdAt: Date = .now, createdBy: Creator? = nil) throws {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             throw DomainError.emptyCommentBody
@@ -41,5 +44,6 @@ nonisolated struct IssueComment: Identifiable, Equatable, Sendable {
         self.issueID = issueID
         self.body = trimmed
         self.createdAt = createdAt
+        self.createdBy = createdBy
     }
 }

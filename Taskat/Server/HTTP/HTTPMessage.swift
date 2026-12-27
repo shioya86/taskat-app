@@ -17,6 +17,8 @@ nonisolated struct HTTPRequest: Sendable {
     /// ヘッダー。名前は小文字にそろえて持つ。
     let headers: [String: String]
     let body: Data
+    /// MCP のツールから中で呼んだリクエストか。HTTP のヘッダーではないため、外から送られたリクエストでは常に false になる。
+    var isFromMCP = false
 
     func header(_ name: String) -> String? {
         headers[name.lowercased()]

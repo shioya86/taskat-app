@@ -63,6 +63,9 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 作成日時。
     let createdAt: Date
 
+    /// どこから作ったか。記録を始める前に作った Issue は `nil`。
+    let createdBy: Creator?
+
     /// 最終更新日時。タイトル、説明、ステータス、期限、優先度、「すぐやる」の印、ラベル、リンク、チェックリストを変更すると更新される。
     /// 変更用のメソッドに今と同じ値を渡したときは更新しない。
     private(set) var updatedAt: Date
@@ -85,6 +88,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         links: [ExternalLink] = [],
         checklist: [ChecklistItem] = [],
         createdAt: Date = .now,
+        createdBy: Creator? = nil,
         updatedAt: Date? = nil
     ) throws {
         self.id = id
@@ -101,6 +105,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.links = []
         self.checklist = checklist
         self.createdAt = createdAt
+        self.createdBy = createdBy
         self.updatedAt = updatedAt ?? createdAt
         for link in links {
             try appendLink(link)

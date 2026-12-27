@@ -94,6 +94,7 @@ nonisolated extension IssueRecord {
             links: RecordCoding.decodeLinks(linksJSON),
             checklist: checklist,
             createdAt: createdAt,
+            createdBy: createdBy.flatMap(Creator.init(rawValue:)),
             updatedAt: updatedAt
         )
     }
@@ -117,6 +118,7 @@ nonisolated extension IssueRecord {
             issue.checklist.map { StoredChecklistItem(id: $0.id, text: $0.text, isDone: $0.isDone) }
         )
         createdAt = issue.createdAt
+        createdBy = issue.createdBy?.rawValue
         updatedAt = issue.updatedAt
     }
 }
@@ -125,7 +127,13 @@ nonisolated extension IssueRecord {
 
 nonisolated extension CommentRecord {
     func toDomain() throws -> IssueComment {
-        try IssueComment(id: id, issueID: issueID, body: body, createdAt: createdAt)
+        try IssueComment(
+            id: id,
+            issueID: issueID,
+            body: body,
+            createdAt: createdAt,
+            createdBy: createdBy.flatMap(Creator.init(rawValue:))
+        )
     }
 }
 

@@ -60,7 +60,8 @@ extension APIRouter {
             isFlagged: try body.bool("is_flagged") ?? false,
             labelIDs: try await labelIDs(try body.stringArray("labels") ?? []),
             links: try (body.links("links") ?? []).map { try ExternalLink(url: $0.url, title: $0.title) },
-            checklist: try (body.stringArray("checklist") ?? []).map { try ChecklistItem(text: $0) }
+            checklist: try (body.stringArray("checklist") ?? []).map { try ChecklistItem(text: $0) },
+            createdBy: request.isFromMCP ? .mcp : .rest
         )
         return changed(try await issueResponse(issue, status: 201))
     }
@@ -191,7 +192,11 @@ extension APIRouter {
     func addComment(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
         let issue = try await issue(parameters)
         let body = try RequestBody(request.body)
-        let comment = try await useCases.comments.add(to: issue.id, body: try body.requiredString("body"))
+        let comment = try await useCases.comments.add(
+            to: issue.id,
+            body: try body.requiredString("body"),
+            createdBy: request.isFromMCP ? .mcp : .rest
+        )
         return changed(.json(201, CommentDTO(comment)))
     }
 

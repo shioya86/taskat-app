@@ -120,9 +120,11 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     let checklist: [ChecklistItemDTO]
     let commentCount: Int
     let createdAt: Date
+    /// どこから作ったか（app、rest、mcp）。記録を始める前に作った Issue は null。
+    let createdBy: String?
     let updatedAt: Date
 
-    // 値がないとき（優先度なし、期限なし）も項目を省かず、null を書き出す。
+    // 値がないとき（優先度なし、期限なし、作成元なし）も項目を省かず、null を書き出す。
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
@@ -141,12 +143,13 @@ nonisolated struct IssueDTO: Encodable, Sendable {
         try container.encode(checklist, forKey: .checklist)
         try container.encode(commentCount, forKey: .commentCount)
         try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(createdBy, forKey: .createdBy)
         try container.encode(updatedAt, forKey: .updatedAt)
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, key, title, body, project, status, priority, isFlagged, dueDate, isOverdue, position
-        case labels, links, checklist, commentCount, createdAt, updatedAt
+        case labels, links, checklist, commentCount, createdAt, createdBy, updatedAt
     }
 }
 
@@ -154,11 +157,27 @@ nonisolated struct CommentDTO: Encodable, Sendable {
     let id: UUID
     let body: String
     let createdAt: Date
+    /// どこから書いたか（app、rest、mcp）。記録を始める前に書いたコメントは null。
+    let createdBy: String?
 
     init(_ comment: IssueComment) {
         id = comment.id
         body = comment.body
         createdAt = comment.createdAt
+        createdBy = comment.createdBy?.rawValue
+    }
+
+    // 作成元がないときも項目を省かず、null を書き出す。
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(body, forKey: .body)
+        try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(createdBy, forKey: .createdBy)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, body, createdAt, createdBy
     }
 }
 
@@ -208,6 +227,7 @@ nonisolated struct IssueContext: Sendable {
             checklist: issue.checklist.map(ChecklistItemDTO.init),
             commentCount: commentCounts[issue.id] ?? 0,
             createdAt: issue.createdAt,
+            createdBy: issue.createdBy?.rawValue,
             updatedAt: issue.updatedAt
         )
     }

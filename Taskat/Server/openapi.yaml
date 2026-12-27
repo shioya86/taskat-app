@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -864,7 +864,7 @@ components:
         is_done: { type: boolean }
     Issue:
       type: object
-      required: [id, key, title, body, project, status, due_date, priority, is_flagged, is_overdue, position, labels, links, checklist, comment_count, created_at, updated_at]
+      required: [id, key, title, body, project, status, due_date, priority, is_flagged, is_overdue, position, labels, links, checklist, comment_count, created_at, created_by, updated_at]
       properties:
         id: { type: string, format: uuid }
         key: { type: string, description: 課題キー（例：`WORK-12`） }
@@ -893,14 +893,22 @@ components:
         checklist: { type: array, items: { $ref: "#/components/schemas/ChecklistItem" } }
         comment_count: { type: integer }
         created_at: { type: string, format: date-time }
+        created_by:
+          type: [string, "null"]
+          enum: [app, rest, mcp, null]
+          description: どこから作ったか。`app` は画面、`rest` は REST API、`mcp` は MCP。作成元を記録する前に作った Issue は `null`。
         updated_at: { type: string, format: date-time, description: 内容を最後に変更した日時。コメントの追加では変わらない }
     Comment:
       type: object
-      required: [id, body, created_at]
+      required: [id, body, created_at, created_by]
       properties:
         id: { type: string, format: uuid }
         body: { type: string }
         created_at: { type: string, format: date-time }
+        created_by:
+          type: [string, "null"]
+          enum: [app, rest, mcp, null]
+          description: どこから書いたか。`app` は画面、`rest` は REST API、`mcp` は MCP。作成元を記録する前に書いたコメントは `null`。
     ProjectList:
       type: object
       required: [items, count]

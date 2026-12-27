@@ -98,6 +98,8 @@ nonisolated struct IssueUseCases: Sendable {
 
     /// Issue を作る。一番左のステータスの列の、同じプロジェクトの Issue の末尾に入る。
     ///
+    /// `createdBy` には、Issue を作った入口（画面、REST、MCP）を渡す。
+    ///
     /// - Throws: プロジェクトがない、アーカイブ済み、ラベルがない、タイトルが規則に違反している、
     ///   同じ URL のリンクがあるときは `DomainError`。
     func create(
@@ -109,7 +111,8 @@ nonisolated struct IssueUseCases: Sendable {
         isFlagged: Bool = false,
         labelIDs: Set<IssueLabel.ID> = [],
         links: [ExternalLink] = [],
-        checklist: [ChecklistItem] = []
+        checklist: [ChecklistItem] = [],
+        createdBy: Creator
     ) async throws -> Issue {
         guard let project = try await projects.fetchAll().first(where: { $0.id == projectID }) else {
             throw DomainError.projectNotFound(id: projectID)
@@ -147,7 +150,8 @@ nonisolated struct IssueUseCases: Sendable {
             position: position,
             labelIDs: labelIDs,
             links: links,
-            checklist: checklist
+            checklist: checklist,
+            createdBy: createdBy
         )
         try await issues.save([issue])
         return issue

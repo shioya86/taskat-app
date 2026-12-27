@@ -102,7 +102,8 @@ nonisolated struct MCPTools: Sendable {
                 "host": "127.0.0.1:\(APIServer.port)",
                 "content-type": "application/json",
             ],
-            body: body
+            body: body,
+            isFromMCP: true
         )
     }
 
