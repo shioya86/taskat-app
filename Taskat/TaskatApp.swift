@@ -33,6 +33,12 @@ struct TaskatApp: App {
                 .keyboardShortcut("n")
                 .disabled(!viewModel.canAddIssue || container.startupError != nil)
 
+                Button("リモートの Issue を取り込む…") {
+                    viewModel.newIssueMode = .importRemote
+                    viewModel.isAddingIssue = true
+                }
+                .disabled(!viewModel.canAddIssue || container.startupError != nil)
+
                 Button("新規プロジェクト") {
                     viewModel.isAddingProject = true
                 }
