@@ -105,12 +105,17 @@ struct ProjectSidebarView: View {
         }
         // macOS 26 の、スクロールする内容の端に置くバーとして配置する。
         // リストの内容がバーの下に隠れるとき、OS 標準のぼかしがかかる。
-        // 一番上に、アプリの印（マスカットの粒の絵とアプリの名前）を置く。
+        // 一番上に、アプリの印（マスカットの粒の絵とアプリの名前）と版番号を置く。
         .safeAreaBar(edge: .top, spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 MuscatBerryImage(size: 26)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
                 Text(verbatim: "Taskat")
                     .font(.title3.weight(.semibold))
+                Text(verbatim: appVersion)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .help("Taskat の版")
                 Spacer()
             }
             .padding(.horizontal, 16)
@@ -124,6 +129,11 @@ struct ProjectSidebarView: View {
 }
 
 extension ProjectSidebarView {
+    /// アプリの版番号（例：1.0.0）。
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    }
+
     /// プロジェクトの 1 行。アイコン、名前、キーを並べ、右クリックのメニューを付ける。
     /// 右クリックのメニューは近道で、同じ操作はプロジェクトを選んだときのツールバーの「…」からもできる。
     private func projectRow(_ project: Project) -> some View {
