@@ -24,7 +24,7 @@ struct IssueCardView: View {
     var isOverdue = false
 
     /// 「すぐやる」の印を切り替える。渡すと、カードの右上の旗を押して切り替えられる。
-    /// 印のないカードにも、押せる場所がわかるよう、輪郭だけの旗を薄く表示する。ポインタを重ねると少し濃くする。
+    /// 印のないカードにも、押せる場所がわかるよう、輪郭だけの旗を濃いめの灰色で表示する。ポインタを重ねるとオレンジにする。
     var onToggleFlag: (() -> Void)?
 
     @State private var isHovering = false
@@ -96,8 +96,8 @@ struct IssueCardView: View {
                     FlaggedIcon()
                 } else {
                     Image(systemName: "flag")
-                        .font(.caption)
-                        .foregroundStyle(isHovering ? AnyShapeStyle(.secondary) : AnyShapeStyle(.quaternary))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(isHovering ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary.opacity(0.55)))
                 }
             }
             .buttonStyle(.borderless)

@@ -21,7 +21,7 @@ struct FlaggedIcon: View {
 
     var body: some View {
         Image(systemName: "flag.fill")
-            .font(.caption)
+            .font(.subheadline.weight(.semibold))
             .foregroundStyle(.orange)
             .background {
                 if !reduceMotion {
@@ -47,7 +47,7 @@ struct FlaggedIcon: View {
     private func ripple(progress: Double) -> some View {
         Circle()
             .fill(.orange.opacity(0.35 * (1 - progress)))
-            .frame(width: 14, height: 14)
+            .frame(width: 18, height: 18)
             .scaleEffect(0.6 + 1.6 * progress)
     }
 }
