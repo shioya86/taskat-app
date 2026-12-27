@@ -49,6 +49,9 @@ final class BoardViewModel {
     /// Issue の追加画面を表示しているか。
     var isAddingIssue = false
 
+    /// 新規 Issue の画面で、新しく作るか、リモートから取り込むか。画面を閉じると、新しく作るに戻る。
+    var newIssueMode: NewIssueMode = .create
+
     /// プロジェクトの追加画面を表示しているか。
     var isAddingProject = false
 
@@ -338,6 +341,50 @@ final class BoardViewModel {
             selectedItem = .project(projectID)
         }
         selectedIssueID = issue.id
+    }
+
+    /// リモートの Issue を、同期の Issue として取り込み、選択する。新しく作ったら `true` を返す。
+    ///
+    /// 同じサービスと外部の ID の同期の Issue がすでにあれば、新しく作らず、その取り込み元の状態だけを更新する（`false` を返す）。
+    ///
+    /// - Throws: 値が規則に違反している、プロジェクトがない、アーカイブ済みのときは `DomainError`。
+    func importRemoteIssue(
+        projectID: Project.ID,
+        service: String,
+        externalID: String,
+        url: String,
+        remoteStatus: String,
+        category: StatusCategory,
+        remoteTitle: String,
+        title: String?
+    ) async throws -> Bool {
+        guard let project = projects.first(where: { $0.id == projectID }) else {
+            throw DomainError.projectNotFound(id: projectID)
+        }
+        let result = try await serialized {
+            let remote = try RemoteSource(
+                service: service,
+                externalID: externalID,
+                url: url,
+                status: remoteStatus,
+                category: category,
+                title: remoteTitle
+            )
+            return try await self.useCases.issues.importRemote(
+                remote,
+                intoProjectWithKey: project.key.rawValue,
+                title: title,
+                createdBy: .app
+            )
+        }
+        // 取り込むと、ステータスの移動で同じプロジェクトの Issue の並びも変わりうるため、読み直す。
+        issues = try await useCases.issues.list()
+
+        if case .project(let id) = selectedItem, id != result.issue.projectID {
+            selectedItem = .project(result.issue.projectID)
+        }
+        selectedIssueID = result.issue.id
+        return result.isNew
     }
 
     // MARK: - プロジェクト

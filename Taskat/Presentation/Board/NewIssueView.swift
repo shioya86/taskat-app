@@ -32,19 +32,40 @@ struct NewIssueView: View {
     }
 
     var body: some View {
+        @Bindable var viewModel = viewModel
         VStack(alignment: .leading, spacing: 0) {
             // macOS のシートでは .navigationTitle が表示されないため、見出しを自分で置く。
-            VStack(alignment: .leading, spacing: 2) {
-                Text("新規 Issue")
-                    .font(.title2.bold())
-                Text("プロジェクトに Issue を追加します。作成した Issue は一番左の列に入ります。")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(viewModel.newIssueMode == .create ? "新規 Issue" : "リモートの Issue を取り込む")
+                        .font(.title2.bold())
+                    Text(viewModel.newIssueMode == .create
+                         ? "プロジェクトに Issue を追加します。作成した Issue は一番左の列に入ります。"
+                         : "GitHub Issues や Jira などの Issue を、同期の Issue として作ります。")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                // 新しく作るか、リモートから取り込むかを切り替える。取り込めることに気付けるよう、画面の一番上に置く。
+                Picker("作り方", selection: $viewModel.newIssueMode) {
+                    ForEach(NewIssueMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
             .padding(.horizontal, 20)
             .padding(.top, 20)
 
-            form
+            switch viewModel.newIssueMode {
+            case .create:
+                form
+            case .importRemote:
+                RemoteIssueImportForm(viewModel: viewModel)
+            }
+        }
+        .onDisappear {
+            viewModel.newIssueMode = .create
         }
     }
 
@@ -170,6 +191,24 @@ struct NewIssueView: View {
             } catch {
                 errorMessage = error.displayMessage
             }
+        }
+    }
+}
+
+/// 新規 Issue の画面の作り方。
+enum NewIssueMode: CaseIterable, Identifiable {
+    /// Taskat で新しく作る。
+    case create
+
+    /// リモートの Issue を、同期の Issue として取り込む。
+    case importRemote
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .create: "新しく作る"
+        case .importRemote: "リモートから取り込む"
         }
     }
 }
