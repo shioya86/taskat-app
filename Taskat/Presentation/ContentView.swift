@@ -70,6 +70,11 @@ struct ContentView: View {
                 // アーカイブしたプロジェクトを表示しているときは、タイトルの下に添える。
                 .navigationSubtitle(viewModel.isSelectedProjectArchived ? "アーカイブ済み" : "")
                 .toolbar {
+                    if let project = viewModel.selectedProject {
+                        ToolbarItem(placement: .primaryAction) {
+                            projectMenu(project)
+                        }
+                    }
                     ToolbarItem(placement: .primaryAction) {
                         appearanceMenu
                     }
@@ -270,6 +275,31 @@ extension ContentView {
             .frame(maxWidth: 640, maxHeight: .infinity, alignment: .top)
             .frame(maxWidth: .infinity, alignment: .center)
             .background(.background, ignoresSafeAreaEdges: [])
+    }
+
+    /// 選択中のプロジェクトの操作のメニュー。サイドバーの行の右クリックのメニューと同じ操作を並べる。
+    private func projectMenu(_ project: Project) -> some View {
+        Menu {
+            Button("プロジェクトを編集…", systemImage: "pencil") {
+                viewModel.editingProject = project
+            }
+            if project.isArchived {
+                Button("アーカイブを解除", systemImage: "tray.and.arrow.up") {
+                    viewModel.unarchiveProject(project.id)
+                }
+            } else {
+                Button("アーカイブ", systemImage: "archivebox") {
+                    viewModel.archiveProject(project.id)
+                }
+            }
+            Divider()
+            Button("プロジェクトを削除…", systemImage: "trash", role: .destructive) {
+                viewModel.projectPendingDeletion = project
+            }
+        } label: {
+            Label("プロジェクトの操作", systemImage: "ellipsis.circle")
+        }
+        .help("プロジェクトの編集、アーカイブ、削除")
     }
 
     /// 外観を切り替えるボタン。押すと、システム、ライト、ダークから選べるメニューが開く。

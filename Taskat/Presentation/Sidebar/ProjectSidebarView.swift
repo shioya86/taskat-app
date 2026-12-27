@@ -125,6 +125,7 @@ struct ProjectSidebarView: View {
 
 extension ProjectSidebarView {
     /// プロジェクトの 1 行。アイコン、名前、キーを並べ、右クリックのメニューを付ける。
+    /// 右クリックのメニューは近道で、同じ操作はプロジェクトを選んだときのツールバーの「…」からもできる。
     private func projectRow(_ project: Project) -> some View {
         HStack {
             Label {
