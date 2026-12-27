@@ -18,6 +18,9 @@ struct ProjectSidebarView: View {
     let archivedProjects: [Project]
 
     let allIssuesCount: Int
+
+    /// 「すぐやる」の印のある Issue の件数。
+    let flaggedIssuesCount: Int
     @Binding var selection: SidebarItem?
 
     /// 「プロジェクト」の見出しの「＋」ボタンが押されたときに呼ばれる。
@@ -47,6 +50,9 @@ struct ProjectSidebarView: View {
                 Label("すべて", systemImage: "tray.full")
                     .badge(allIssuesCount)
                     .tag(SidebarItem.allIssues)
+                Label("すぐやる", systemImage: "flag")
+                    .badge(flaggedIssuesCount)
+                    .tag(SidebarItem.flagged)
             }
 
             Section {
@@ -130,6 +136,7 @@ extension ProjectSidebarView {
         projects: viewModel.activeProjects,
         archivedProjects: viewModel.archivedProjects,
         allIssuesCount: viewModel.allIssuesCount,
+        flaggedIssuesCount: viewModel.flaggedIssuesCount,
         selection: $selection,
         onAddProject: {},
         onEditProject: { _ in },

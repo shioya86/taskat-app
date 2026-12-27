@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -254,6 +254,10 @@ paths:
           in: query
           description: ラベルの名前。このラベルが付いた Issue に絞る。
           schema: { type: string }
+        - name: flagged
+          in: query
+          description: 「すぐやる」の印。`true` なら印のある Issue だけ、`false` なら印のない Issue だけに絞る。
+          schema: { type: boolean }
         - $ref: "#/components/parameters/IncludeArchived"
       responses:
         "200":
@@ -283,6 +287,7 @@ paths:
                 body: { type: string, description: 説明（Markdown 可） }
                 due_date: { type: [string, "null"], format: date }
                 priority: { $ref: "#/components/schemas/PriorityInput" }
+                is_flagged: { type: boolean, description: 「すぐやる」の印。省くと付けない }
                 labels: { type: array, items: { type: string }, description: ラベルの名前か id }
                 links: { type: array, items: { $ref: "#/components/schemas/LinkInput" } }
                 checklist: { type: array, items: { type: string }, description: チェックリストの項目の文（100 文字以内） }
@@ -336,6 +341,7 @@ paths:
                 body: { type: string }
                 due_date: { type: [string, "null"], format: date }
                 priority: { $ref: "#/components/schemas/PriorityInput" }
+                is_flagged: { type: boolean, description: 「すぐやる」の印 }
                 labels: { type: array, items: { type: string }, description: ラベルの名前か id }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
             example: { title: 見積書を送る（再送）, due_date: null, expected_updated_at: "2026-12-27T12:00:00.000Z" }
@@ -362,6 +368,7 @@ paths:
       description: |
         `status` の列の、`before` の Issue の直前に入れる。`before` を省くと列の末尾に入れる。
         ステータスが変わったときだけ `updated_at` が変わる。別のプロジェクトへは移せない。
+        完了のカテゴリのステータスへ移すと、「すぐやる」の印（`is_flagged`）が外れる。
       operationId: moveIssue
       parameters:
         - $ref: "#/components/parameters/IssueKey"
@@ -608,7 +615,7 @@ paths:
       summary: ステータスを削除する
       description: |
         Issue が残っているときは、`move_to` で移動先を指定する。指定しなければ 409 を返す。
-        移した Issue は、移動先の列の末尾に元の順で入り、`updated_at` が変わる。最後の 1 つは削除できない。
+        移した Issue は、移動先の列の末尾に元の順で入り、`updated_at` が変わる。移動先が完了のカテゴリなら、「すぐやる」の印が外れる。最後の 1 つは削除できない。
       operationId: deleteStatus
       parameters:
         - $ref: "#/components/parameters/StatusRef"
@@ -834,7 +841,7 @@ components:
         is_done: { type: boolean }
     Issue:
       type: object
-      required: [id, key, title, body, project, status, due_date, priority, is_overdue, position, labels, links, checklist, comment_count, created_at, updated_at]
+      required: [id, key, title, body, project, status, due_date, priority, is_flagged, is_overdue, position, labels, links, checklist, comment_count, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         key: { type: string, description: 課題キー（例：`WORK-12`） }
@@ -851,6 +858,7 @@ components:
           type: [string, "null"]
           enum: [low, medium, high, null]
           description: 優先度。`null` は優先度なし。
+        is_flagged: { type: boolean, description: 「すぐやる」の印。完了のカテゴリのステータスへ移すと自動で外れる }
         due_date:
           type: [string, "null"]
           format: date

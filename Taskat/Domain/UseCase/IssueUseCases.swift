@@ -77,6 +77,7 @@ nonisolated struct IssueUseCases: Sendable {
                 projectIDs.contains(issue.projectID)
                     && statusIDs.contains(issue.statusID)
                     && requiredLabelID.map { issue.labelIDs.contains($0) } ?? true
+                    && query.isFlagged.map { issue.isFlagged == $0 } ?? true
             }
             .sorted {
                 (projectOrder[$0.projectID] ?? .max, statusOrder[$0.statusID] ?? .max, $0.position)
@@ -105,6 +106,7 @@ nonisolated struct IssueUseCases: Sendable {
         body: String = "",
         dueDate: Date? = nil,
         priority: IssuePriority? = .default,
+        isFlagged: Bool = false,
         labelIDs: Set<IssueLabel.ID> = [],
         links: [ExternalLink] = [],
         checklist: [ChecklistItem] = []
@@ -141,6 +143,7 @@ nonisolated struct IssueUseCases: Sendable {
             statusID: statusID,
             dueDate: dueDate,
             priority: priority,
+            isFlagged: isFlagged,
             position: position,
             labelIDs: labelIDs,
             links: links,
@@ -178,6 +181,9 @@ nonisolated struct IssueUseCases: Sendable {
             if let priority = changes.priority {
                 issue.changePriority(to: priority)
             }
+            if let isFlagged = changes.isFlagged {
+                issue.setFlagged(isFlagged)
+            }
             if let labelIDs = changes.labelIDs {
                 issue.changeLabels(to: labelIDs)
             }
@@ -202,6 +208,11 @@ nonisolated struct IssueUseCases: Sendable {
     /// 優先度を変更する。`nil` を渡すと優先度なしにする。
     func changePriority(_ issueID: Issue.ID, to priority: IssuePriority?) async throws -> Issue {
         try await modify(issueID) { $0.changePriority(to: priority) }
+    }
+
+    /// 「すぐやる」の印を付ける、または外す。
+    func setFlagged(_ issueID: Issue.ID, to flagged: Bool) async throws -> Issue {
+        try await modify(issueID) { $0.setFlagged(flagged) }
     }
 
     /// 付けるラベルを変更する。存在しないラベルの id は無視する。
@@ -330,7 +341,7 @@ nonisolated struct IssueUseCases: Sendable {
         guard targetID != issueID else {
             return []
         }
-        guard try await statusList().status(id: statusID) != nil else {
+        guard let status = try await statusList().status(id: statusID) else {
             throw DomainError.statusNotFound(id: statusID)
         }
         let sourceStatusID = moving.statusID
@@ -344,7 +355,7 @@ nonisolated struct IssueUseCases: Sendable {
 
         var destination = cell(statusID)
         let insertIndex = targetID.flatMap { target in destination.firstIndex { $0.id == target } } ?? destination.count
-        moving.changeStatus(to: statusID)
+        moving.changeStatus(to: status)
         destination.insert(moving, at: insertIndex)
 
         var changed = renumbered(destination)

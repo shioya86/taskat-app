@@ -16,5 +16,6 @@ nonisolated struct IssueChanges: Sendable {
     var body: String?
     var dueDate: Date??
     var priority: IssuePriority??
+    var isFlagged: Bool?
     var labelIDs: Set<IssueLabel.ID>?
 }

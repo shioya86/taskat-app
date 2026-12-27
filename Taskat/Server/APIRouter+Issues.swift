@@ -23,6 +23,10 @@ extension APIRouter {
             query.category = value
         }
         query.includeArchived = try boolQuery(request, "include_archived")
+        // 指定がなければ絞り込まない。true なら印のある Issue だけ、false なら印のない Issue だけにする。
+        if request.query["flagged"] != nil {
+            query.isFlagged = try boolQuery(request, "flagged")
+        }
 
         let issues = try await useCases.issues.list(matching: query)
         let context = try await issueContext()
@@ -53,6 +57,7 @@ extension APIRouter {
             body: try body.string("body") ?? "",
             dueDate: try body.date("due_date"),
             priority: priority,
+            isFlagged: try body.bool("is_flagged") ?? false,
             labelIDs: try await labelIDs(try body.stringArray("labels") ?? []),
             links: try (body.links("links") ?? []).map { try ExternalLink(url: $0.url, title: $0.title) },
             checklist: try (body.stringArray("checklist") ?? []).map { try ChecklistItem(text: $0) }
@@ -72,6 +77,7 @@ extension APIRouter {
         if body.contains("priority") {
             changes.priority = .some(try body.enumValue("priority", as: IssuePriority.self))
         }
+        changes.isFlagged = try body.bool("is_flagged")
         if let labels = try body.stringArray("labels") {
             changes.labelIDs = try await labelIDs(labels)
         }

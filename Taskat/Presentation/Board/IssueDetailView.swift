@@ -62,6 +62,14 @@ struct IssueDetailView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button {
+                    viewModel.setIssueFlagged(issue.id, !issue.isFlagged)
+                } label: {
+                    Image(systemName: issue.isFlagged ? "flag.fill" : "flag")
+                        .foregroundStyle(issue.isFlagged ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                }
+                .buttonStyle(.borderless)
+                .help(issue.isFlagged ? "「すぐやる」を外す" : "すぐやる")
+                Button {
                     viewModel.issuePendingDeletion = issue
                 } label: {
                     Image(systemName: "trash")

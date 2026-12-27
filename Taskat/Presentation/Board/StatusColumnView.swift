@@ -115,11 +115,16 @@ private struct DraggableIssueCard: View {
                 labels: viewModel.labels(of: issue),
                 commentCount: viewModel.commentCount(of: issue),
                 isSelected: issue.id == viewModel.selectedIssueID,
-                isOverdue: issue.isOverdue(statusCategory: group.status.category)
+                isOverdue: issue.isOverdue(statusCategory: group.status.category),
+                onToggleFlag: { viewModel.setIssueFlagged(issue.id, !issue.isFlagged) }
             )
         }
         .buttonStyle(.plain)
         .contextMenu {
+            Button(issue.isFlagged ? "「すぐやる」を外す" : "すぐやる", systemImage: issue.isFlagged ? "flag.slash" : "flag") {
+                viewModel.setIssueFlagged(issue.id, !issue.isFlagged)
+            }
+            Divider()
             Button("削除…", role: .destructive) {
                 viewModel.issuePendingDeletion = issue
             }

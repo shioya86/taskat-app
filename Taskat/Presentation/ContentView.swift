@@ -20,6 +20,7 @@ struct ContentView: View {
                 projects: viewModel.activeProjects,
                 archivedProjects: viewModel.archivedProjects,
                 allIssuesCount: viewModel.allIssuesCount,
+                flaggedIssuesCount: viewModel.flaggedIssuesCount,
                 selection: $viewModel.selectedItem,
                 onAddProject: { viewModel.isAddingProject = true },
                 onEditProject: { viewModel.editingProject = $0 },
