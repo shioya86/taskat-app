@@ -171,8 +171,27 @@ struct InitiativeTimelineView: View {
         }
     }
 
-    /// 取り組みの名前の欄。押すと開閉する。
+    /// 取り組みの名前の欄。押すと開閉する。右端の「…」のボタンで、編集と削除のメニューを開く。
     private func initiativeLabel(_ initiative: Initiative) -> some View {
+        HStack(spacing: 0) {
+            initiativeToggle(initiative)
+            Menu {
+                initiativeMenu(initiative)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .padding(.trailing, 10)
+            .accessibilityLabel("取り組みの操作")
+            .help("取り組みの編集、削除")
+        }
+        .contextMenu { initiativeMenu(initiative) }
+    }
+
+    /// 名前の欄のうち、押すと開閉する部分。
+    private func initiativeToggle(_ initiative: Initiative) -> some View {
         let progress = viewModel.progress(of: initiative)
         return Button {
             toggle(initiative.id)
@@ -205,7 +224,6 @@ struct InitiativeTimelineView: View {
         }
         .buttonStyle(.plain)
         .help(initiative.body)
-        .contextMenu { initiativeMenu(initiative) }
     }
 
     /// 取り組みの帯と、目標の日付の印。

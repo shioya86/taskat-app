@@ -54,7 +54,7 @@ struct ChecklistTimelineView: View {
         }
     }
 
-    /// 1 つの項目。左に丸と線、右に番号、項目の文、削除のボタンを置く。
+    /// 1 つの項目。左に丸と線、右に番号、項目の文、操作のメニュー（「…」）を置く。
     ///
     /// 番号は上から数えた順番（1 から）で、「#3 をやる」のように項目を指すために使う。
     ///
@@ -119,35 +119,45 @@ struct ChecklistTimelineView: View {
                 onEdit(item.id)
             }
 
-            Button {
-                itemPendingDeletion = item
+            Menu {
+                itemMenu(item)
             } label: {
-                Image(systemName: "minus.circle")
+                Image(systemName: "ellipsis.circle")
             }
-            .buttonStyle(.borderless)
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
             .foregroundStyle(.secondary)
             .padding(.top, 3)
-            .help("項目を削除")
-            .accessibilityLabel("項目を削除")
+            .help("項目の編集、取りやめ、削除")
+            .accessibilityLabel("項目の操作")
         }
         // 線を行の高さに合わせて伸ばすため、行の高さを中身から決める。
         .fixedSize(horizontal: false, vertical: true)
+        // 右クリックのメニューは近道として残す。同じ操作は「…」のメニューからもできる。
         .contextMenu {
-            Button("編集…") {
-                onEdit(item.id)
+            itemMenu(item)
+        }
+    }
+
+    /// 項目の操作のメニュー。「…」のボタンと右クリックで同じものを出す。
+    @ViewBuilder
+    private func itemMenu(_ item: ChecklistItem) -> some View {
+        Button("編集…", systemImage: "pencil") {
+            onEdit(item.id)
+        }
+        if item.isCancelled {
+            Button("取りやめを戻す", systemImage: "arrow.uturn.backward") {
+                onSetState(item.id, .open)
             }
-            if item.isCancelled {
-                Button("取りやめを戻す") {
-                    onSetState(item.id, .open)
-                }
-            } else {
-                Button("取りやめにする") {
-                    onSetState(item.id, .cancelled)
-                }
+        } else {
+            Button("取りやめにする", systemImage: "xmark.circle") {
+                onSetState(item.id, .cancelled)
             }
-            Button("削除…", role: .destructive) {
-                itemPendingDeletion = item
-            }
+        }
+        Divider()
+        Button("削除…", systemImage: "trash", role: .destructive) {
+            itemPendingDeletion = item
         }
     }
 

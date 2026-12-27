@@ -178,6 +178,14 @@ final class BoardViewModel {
     }
 
     /// サイドバーで選んでいるプロジェクトがアーカイブ済みか。
+    /// サイドバーで選んでいるプロジェクト。プロジェクト以外を選んでいれば `nil`。
+    var selectedProject: Project? {
+        guard case .project(let id) = selectedItem else {
+            return nil
+        }
+        return projects.first { $0.id == id }
+    }
+
     var isSelectedProjectArchived: Bool {
         guard case .project(let id) = selectedItem else {
             return false
