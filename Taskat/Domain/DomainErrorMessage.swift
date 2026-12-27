@@ -74,6 +74,12 @@ nonisolated extension DomainError {
             "タイトルが長すぎます（\(length) / \(limit) 文字）。要点だけの短い文にしてください。"
         case .startDateAfterDueDate:
             "開始日は、期限と同じ日か、それより前にしてください。"
+        case .invalidFiscalQuarter(let quarter):
+            "四半期は 1〜4 で指定してください（\(quarter) が指定されました）。第 1 四半期は 4〜6 月です。"
+        case .invalidFiscalHalf(let half):
+            "半期は 1（上期、4〜9 月）か 2（下期、10〜3 月）で指定してください（\(half) が指定されました）。"
+        case .reportStartAfterEnd:
+            "期間の開始の日は、終了の日と同じ日か、それより前にしてください。"
         case .emptyLabelName:
             "ラベルの名前を入力してください。"
         case .labelNameTooLong(let length, let limit):

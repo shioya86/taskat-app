@@ -79,6 +79,8 @@ nonisolated struct APIRouter: Sendable {
         Route(method: "POST", pattern: "/api/initiatives") { router, request, _ in try await router.createInitiative(request) },
         Route(method: "PATCH", pattern: "/api/initiatives/{initiative}") { router, request, parameters in try await router.updateInitiative(request, parameters) },
         Route(method: "DELETE", pattern: "/api/initiatives/{initiative}") { router, _, parameters in try await router.deleteInitiative(parameters) },
+
+        Route(method: "GET", pattern: "/api/report") { router, request, _ in try await router.getReport(request) },
     ]
 
     func route(_ request: HTTPRequest) async -> HTTPResponse {

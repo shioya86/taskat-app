@@ -46,6 +46,16 @@ nonisolated struct Initiative: Identifiable, Equatable, Sendable {
         targetDate = newTargetDate.map(Self.startOfDay)
     }
 
+    /// 取り組みを並べるときの順。目標の日付の近い順に並べ、日付のないものは最後に作った順で並べる。
+    static func isOrderedBefore(_ lhs: Initiative, _ rhs: Initiative) -> Bool {
+        switch (lhs.targetDate, rhs.targetDate) {
+        case let (l?, r?) where l != r: l < r
+        case (_?, nil): true
+        case (nil, _?): false
+        default: lhs.createdAt < rhs.createdAt
+        }
+    }
+
     /// 属する Issue の進み具合を数える。`issues` には、どの取り組みの Issue を渡してもよい（この取り組みの Issue だけを数える）。
     func progress(of issues: [Issue]) -> InitiativeProgress {
         let own = issues.filter { $0.initiativeID == id }

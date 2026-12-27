@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.13.0
+  version: 0.14.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -48,6 +48,7 @@ tags:
   - name: Issue
   - name: ステータスとラベル
   - name: 取り組み
+  - name: レポート
 paths:
   /api:
     get:
@@ -890,6 +891,54 @@ paths:
       responses:
         "204": { description: 削除した }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/report:
+    get:
+      tags: [レポート]
+      summary: 期間内に完了した Issue のレポート
+      description: |
+        期間内に完了した（完了のカテゴリのステータスに入った）Issue を、取り組みごとにまとめて返す。期末や週ごとの報告の材料に使う。
+        取り組みは目標の日付の近い順（日付のないものは最後に、作った順）に並べ、取り組みのない Issue のまとまりは最後に置く。Issue のない取り組みは含めない。
+        取り組みの中では、完了した順に並べる。アーカイブしたプロジェクトの Issue も含める。
+        週は月曜に始まる。年度は 4 月に始まり、第 1 四半期は 4〜6 月、上期は 4〜9 月。
+      operationId: getReport
+      parameters:
+        - name: period
+          in: query
+          description: 期間。this_week（今週）、last_week（先週）、this_month（今月）、last_month（先月）、quarter（四半期）、half（半期）、custom（任意）
+          schema: { type: string, enum: [this_week, last_week, this_month, last_month, quarter, half, custom], default: this_week }
+        - name: fiscal_year
+          in: query
+          description: quarter と half の年度（例：2026 は 2026 年 4 月〜2027 年 3 月）。省くと今日が属する年度
+          schema: { type: integer }
+        - name: quarter
+          in: query
+          description: period が quarter のときの四半期（1〜4）。省くと今日が属する四半期
+          schema: { type: integer, minimum: 1, maximum: 4 }
+        - name: half
+          in: query
+          description: period が half のときの半期（1 は上期、2 は下期）。省くと今日が属する半期
+          schema: { type: integer, minimum: 1, maximum: 2 }
+        - name: from
+          in: query
+          description: period が custom のときの最初の日（この日を含む）
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: period が custom のときの最後の日（この日を含む）
+          schema: { type: string, format: date }
+        - name: include_wont_do
+          in: query
+          description: 「修正しない」で終えた Issue を含めるか
+          schema: { type: boolean, default: true }
+      responses:
+        "200":
+          description: レポート
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
 components:
   parameters:
     IncludeArchived:
@@ -1055,6 +1104,39 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+    Report:
+      type: object
+      required: [from, to, include_wont_do, issue_count, groups]
+      properties:
+        from: { type: string, format: date, description: 期間の最初の日（含む） }
+        to: { type: string, format: date, description: 期間の最後の日（含む） }
+        include_wont_do: { type: boolean, description: 「修正しない」で終えた Issue を含めているか }
+        issue_count: { type: integer, description: 含めた Issue の数 }
+        groups: { type: array, items: { $ref: "#/components/schemas/ReportGroup" } }
+    ReportGroup:
+      type: object
+      required: [initiative, issues]
+      properties:
+        initiative:
+          oneOf:
+            - $ref: "#/components/schemas/InitiativeRef"
+            - type: "null"
+          description: 取り組み。取り組みのない Issue のまとまりは `null`
+        issues: { type: array, items: { $ref: "#/components/schemas/ReportIssue" } }
+    ReportIssue:
+      type: object
+      required: [key, title, project, completed_at, resolution]
+      properties:
+        key: { type: string, description: 課題キー }
+        title: { type: string }
+        project:
+          type: object
+          required: [key, name]
+          properties:
+            key: { type: string }
+            name: { type: string }
+        completed_at: { type: string, format: date-time }
+        resolution: { type: string, enum: [done, wont_do], description: 完了理由 }
     InitiativeList:
       type: object
       required: [items, count]

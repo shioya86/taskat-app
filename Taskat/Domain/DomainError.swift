@@ -94,6 +94,15 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// Issue の開始日が期限より後だった。
     case startDateAfterDueDate
 
+    /// レポートの四半期の番号が 1〜4 でなかった。
+    case invalidFiscalQuarter(Int)
+
+    /// レポートの半期の番号が 1 か 2 でなかった。
+    case invalidFiscalHalf(Int)
+
+    /// レポートの任意の期間で、開始の日が終了の日より後だった。
+    case reportStartAfterEnd
+
     /// ラベルの名前が空（前後の空白を除いて 0 文字）だった。
     case emptyLabelName
 

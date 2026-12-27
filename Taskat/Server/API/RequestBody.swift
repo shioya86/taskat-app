@@ -131,8 +131,8 @@ nonisolated struct RequestBody {
         return value
     }
 
-    /// 期限を、利用者の Mac の暦でのその日の始まりとして読む。
-    private static func parseDate(_ text: String, key: String) throws -> Date {
+    /// 日付（`YYYY-MM-DD`）を、利用者の Mac の暦でのその日の始まりとして読む。クエリの日付にも使う。
+    static func parseDate(_ text: String, key: String) throws -> Date {
         let parts = text.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3,
               let date = Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
