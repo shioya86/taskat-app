@@ -91,6 +91,9 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// Issue のタイトルが長すぎる。タイトルは要点だけの短い文にする。
     case issueTitleTooLong(length: Int, limit: Int)
 
+    /// Issue の開始日が期限より後だった。
+    case startDateAfterDueDate
+
     /// ラベルの名前が空（前後の空白を除いて 0 文字）だった。
     case emptyLabelName
 

@@ -33,6 +33,11 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 現在のステータス。
     private(set) var statusID: UUID
 
+    /// 開始日。日付だけを持ち、その日の 0 時（利用者のカレンダー）として保持する。`nil` なら開始日なし。
+    ///
+    /// 期限と両方あるときは、期限より後にできない（同じ日はよい）。
+    private(set) var startDate: Date?
+
     /// 期限。日付だけを持ち、その日の 0 時（利用者のカレンダー）として保持する。`nil` なら期限なし。
     private(set) var dueDate: Date?
 
@@ -90,13 +95,14 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// どこから作ったか。記録を始める前に作った Issue は `nil`。
     let createdBy: Creator?
 
-    /// 最終更新日時。タイトル、説明、ステータス、完了理由、期限、優先度、「すぐやる」の印、ラベル、リンク、チェックリストを変更すると更新される。
+    /// 最終更新日時。タイトル、説明、ステータス、完了理由、開始日、期限、優先度、「すぐやる」の印、ラベル、リンク、チェックリストを変更すると更新される。
     /// 変更用のメソッドに今と同じ値を渡したときは更新しない。
     private(set) var updatedAt: Date
 
     /// - Throws: タイトルが空なら `DomainError.emptyIssueTitle`。
     ///   50 文字を超えていれば `DomainError.issueTitleTooLong`。
     ///   同じ URL のリンクが含まれていれば `DomainError.duplicateLink`。
+    ///   開始日が期限より後なら `DomainError.startDateAfterDueDate`。
     init(
         id: UUID = UUID(),
         projectID: UUID,
@@ -104,6 +110,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         title: String,
         body: String = "",
         statusID: UUID,
+        startDate: Date? = nil,
         dueDate: Date? = nil,
         priority: IssuePriority? = .default,
         isFlagged: Bool = false,
@@ -125,6 +132,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.title = try Self.validatedTitle(title)
         self.body = body
         self.statusID = statusID
+        self.startDate = startDate.map(Self.startOfDay)
         self.dueDate = dueDate.map(Self.startOfDay)
         self.priority = priority
         self.isFlagged = isFlagged
@@ -140,6 +148,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.createdAt = createdAt
         self.createdBy = createdBy
         self.updatedAt = updatedAt ?? createdAt
+        try checkDateOrder()
     }
 
     /// タイトルを変更する。
@@ -237,6 +246,27 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
             mismatches.insert(.status)
         }
         return mismatches
+    }
+
+    /// 開始日を変更する。時刻は切り捨てて日付だけを保持する。`nil` を渡すと開始日を外す。
+    ///
+    /// 期限との前後は確かめない。開始日と期限をまとめて変えることがあるため、変え終えてから `checkDateOrder()` で確かめる。
+    mutating func changeStartDate(to newStartDate: Date?) {
+        let normalized = newStartDate.map(Self.startOfDay)
+        guard normalized != startDate else {
+            return
+        }
+        startDate = normalized
+        updatedAt = .now
+    }
+
+    /// 開始日が期限より後になっていないことを確かめる。どちらかがなければ確かめない。
+    ///
+    /// - Throws: 開始日が期限より後なら `DomainError.startDateAfterDueDate`。
+    func checkDateOrder() throws {
+        if let startDate, let dueDate, startDate > dueDate {
+            throw DomainError.startDateAfterDueDate
+        }
     }
 
     /// 期限を変更する。時刻は切り捨てて日付だけを保持する。`nil` を渡すと期限を外す。過去の日付も設定できる。

@@ -81,6 +81,7 @@ nonisolated extension IssueRecord {
             title: title,
             body: body,
             statusID: statusID,
+            startDate: startDate,
             dueDate: dueDate,
             priority: StoredDataError.decode(priority, as: IssuePriority.self, field: "Issue の優先度"),
             isFlagged: isFlagged,
@@ -106,6 +107,7 @@ nonisolated extension IssueRecord {
         title = issue.title
         body = issue.body
         statusID = issue.statusID
+        startDate = issue.startDate
         dueDate = issue.dueDate
         priority = issue.priority?.rawValue
         isFlagged = issue.isFlagged
@@ -203,7 +205,7 @@ nonisolated extension StatusRecord {
 
 nonisolated extension InitiativeRecord {
     func toDomain() throws -> Initiative {
-        try Initiative(id: id, name: name, body: body, createdAt: createdAt)
+        try Initiative(id: id, name: name, body: body, targetDate: targetDate, createdAt: createdAt)
     }
 }
 

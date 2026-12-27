@@ -10,7 +10,7 @@ import Foundation
 /// 取り組み。Issue がどの成果につながるかを表す入れ物。
 ///
 /// 取り組みの一覧はアプリ全体で 1 組だけ持ち、プロジェクトには属さない。Issue は、どのプロジェクトのものでも、取り組みに 1 つだけ属せる（属さなくてもよい）。
-/// 取り組みは、期間ごとの報告で Issue をまとめるために使い、ステータスや期日は持たない。
+/// 取り組みは、期間ごとの報告で Issue をまとめるために使う。ステータスは持たず、目安として目標の日付を持てる。
 ///
 /// 1 つの取り組みだけで判断できる規則（名前は空にできない、長さの上限）は、この型が守る。
 /// ほかの取り組みとの比較が必要な規則（名前の重複の禁止）は、ユースケースが守る。
@@ -27,14 +27,41 @@ nonisolated struct Initiative: Identifiable, Equatable, Sendable {
     /// 説明。空でもよい。
     var body: String
 
+    /// 目標の日付。利用者の Mac の暦で、その日の始まりの時刻にそろえて持つ。決めていなければ `nil`。
+    private(set) var targetDate: Date?
+
     let createdAt: Date
 
     /// - Throws: 名前が空なら `DomainError.emptyInitiativeName`、長すぎれば `DomainError.initiativeNameTooLong`。
-    init(id: UUID = UUID(), name: String, body: String = "", createdAt: Date = .now) throws {
+    init(id: UUID = UUID(), name: String, body: String = "", targetDate: Date? = nil, createdAt: Date = .now) throws {
         self.id = id
         self.name = try Self.validatedName(name)
         self.body = body
+        self.targetDate = targetDate.map(Self.startOfDay)
         self.createdAt = createdAt
+    }
+
+    /// 目標の日付を変える。`nil` を渡すと外す。時刻は捨て、その日の始まりにそろえる。
+    mutating func changeTargetDate(_ newTargetDate: Date?) {
+        targetDate = newTargetDate.map(Self.startOfDay)
+    }
+
+    /// 属する Issue の進み具合を数える。`issues` には、どの取り組みの Issue を渡してもよい（この取り組みの Issue だけを数える）。
+    func progress(of issues: [Issue]) -> InitiativeProgress {
+        let own = issues.filter { $0.initiativeID == id }
+        return InitiativeProgress(issueCount: own.count, completedCount: own.count { $0.completedAt != nil })
+    }
+
+    /// 目標の日付を過ぎていて、終わっていない Issue が残っているか。
+    func isOverdue(progress: InitiativeProgress, now: Date = .now) -> Bool {
+        guard let targetDate, progress.completedCount < progress.issueCount else {
+            return false
+        }
+        return targetDate < Self.startOfDay(now)
+    }
+
+    private static func startOfDay(_ date: Date) -> Date {
+        Calendar.current.startOfDay(for: date)
     }
 
     /// 名前を変更する。

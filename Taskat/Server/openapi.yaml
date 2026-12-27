@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.12.0
+  version: 0.13.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -298,6 +298,7 @@ paths:
                 project: { type: string, description: プロジェクトのキー }
                 title: { type: string, description: 1 行、50 文字以内 }
                 body: { type: string, description: 説明（Markdown 可） }
+                start_date: { type: [string, "null"], format: date, description: 開始日。期限より後にはできない }
                 due_date: { type: [string, "null"], format: date }
                 priority: { $ref: "#/components/schemas/PriorityInput" }
                 is_flagged: { type: boolean, description: 「すぐやる」の印。省くと付けない }
@@ -378,7 +379,7 @@ paths:
       tags: [Issue]
       summary: Issue を変える
       description: |
-        送った項目だけを変える。`due_date` と `priority` は `null` を送ると外れる。`labels` は、付けるラベルを丸ごと置き換える。
+        送った項目だけを変える。`start_date`、`due_date`、`priority` は `null` を送ると外れる。開始日は期限より後にできない。`labels` は、付けるラベルを丸ごと置き換える。
         どれか 1 つでも規則に違反していれば、どの項目も変えずに 422 を返す。
         ステータスを変えるときは move を使う。
       operationId: updateIssue
@@ -393,6 +394,7 @@ paths:
               properties:
                 title: { type: string }
                 body: { type: string }
+                start_date: { type: [string, "null"], format: date, description: 開始日。null で外す }
                 due_date: { type: [string, "null"], format: date }
                 priority: { $ref: "#/components/schemas/PriorityInput" }
                 is_flagged: { type: boolean, description: 「すぐやる」の印 }
@@ -819,7 +821,7 @@ paths:
     get:
       tags: [取り組み]
       summary: 取り組みの一覧
-      description: 取り組みを、作った順で返す。
+      description: 取り組みを、作った順で返す。各取り組みには、属する Issue の数と、そのうち完了のカテゴリのステータスにある数を付ける。
       operationId: listInitiatives
       responses:
         "200":
@@ -846,7 +848,8 @@ paths:
               properties:
                 name: { type: string, description: 50 文字以内 }
                 body: { type: string, description: 説明 }
-            example: { name: ログイン画面の改善, body: 問い合わせの多いログインまわりを直す }
+                target_date: { type: [string, "null"], format: date, description: 目標の日付 }
+            example: { name: ログイン画面の改善, body: 問い合わせの多いログインまわりを直す, target_date: "2027-03-31" }
       responses:
         "201": { description: 作った取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -857,7 +860,7 @@ paths:
     patch:
       tags: [取り組み]
       summary: 取り組みを変える
-      description: 送った項目だけを変える。
+      description: 送った項目だけを変える。`target_date` に null を送ると、目標の日付を外す。
       operationId: updateInitiative
       parameters:
         - $ref: "#/components/parameters/InitiativeRef"
@@ -870,6 +873,7 @@ paths:
               properties:
                 name: { type: string, description: 50 文字以内 }
                 body: { type: string, description: 説明 }
+                target_date: { type: [string, "null"], format: date, description: 目標の日付。null で外す }
       responses:
         "200": { description: 変えた後の取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -1035,11 +1039,15 @@ components:
         color: { $ref: "#/components/schemas/PaletteColor" }
     Initiative:
       type: object
-      required: [id, name, body, created_at]
+      required: [id, name, body, target_date, issue_count, completed_issue_count, is_overdue, created_at]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         body: { type: string, description: 説明 }
+        target_date: { type: [string, "null"], format: date, description: 目標の日付。決めていなければ null }
+        issue_count: { type: integer, description: 属する Issue の数（アーカイブしたプロジェクトの Issue も数える） }
+        completed_issue_count: { type: integer, description: 属する Issue のうち、完了のカテゴリのステータスにある数（「修正しない」も含む） }
+        is_overdue: { type: boolean, description: 目標の日付を過ぎていて、終わっていない Issue が残っているか }
         created_at: { type: string, format: date-time }
     InitiativeRef:
       type: object
@@ -1083,7 +1091,7 @@ components:
           description: Taskat の値とリモートの値が食い違っている項目。今は完了かどうか（`status`）だけを比べる
     Issue:
       type: object
-      required: [id, key, title, body, project, status, due_date, priority, is_flagged, resolution, completed_at, remote, needs_review, is_overdue, position, labels, initiative, links, checklist, comment_count, created_at, created_by, updated_at]
+      required: [id, key, title, body, project, status, start_date, due_date, priority, is_flagged, resolution, completed_at, remote, needs_review, is_overdue, position, labels, initiative, links, checklist, comment_count, created_at, created_by, updated_at]
       properties:
         id: { type: string, format: uuid }
         key: { type: string, description: 課題キー（例：`WORK-12`） }
@@ -1115,6 +1123,10 @@ components:
             - type: "null"
           description: 同期の Issue の取り込み元と、最後に同期したときのリモートの状態。通常の Issue は `null`。
         needs_review: { type: boolean, description: 要確認。完了かどうかが Taskat とリモートで食い違っていれば `true` }
+        start_date:
+          type: [string, "null"]
+          format: date
+          description: 開始日（日付だけ）。`null` は開始日なし。
         due_date:
           type: [string, "null"]
           format: date

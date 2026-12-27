@@ -70,13 +70,43 @@ nonisolated struct InitiativeDTO: Encodable, Sendable {
     let id: UUID
     let name: String
     let body: String
+    /// 目標の日付（YYYY-MM-DD）。決めていなければ null。
+    let targetDate: String?
+    /// 属する Issue の数。
+    let issueCount: Int
+    /// 属する Issue のうち、完了のカテゴリのステータスにあるものの数。
+    let completedIssueCount: Int
+    /// 目標の日付を過ぎていて、終わっていない Issue が残っているか。
+    let isOverdue: Bool
     let createdAt: Date
 
-    init(_ initiative: Initiative) {
+    init(_ initiative: Initiative, progress: InitiativeProgress?) {
+        let progress = progress ?? InitiativeProgress(issueCount: 0, completedCount: 0)
         id = initiative.id
         name = initiative.name
         body = initiative.body
+        targetDate = initiative.targetDate.map(IssueContext.formatDate)
+        issueCount = progress.issueCount
+        completedIssueCount = progress.completedCount
+        isOverdue = initiative.isOverdue(progress: progress)
         createdAt = initiative.createdAt
+    }
+
+    // 目標の日付がないときも項目を省かず、null を書き出す。
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(body, forKey: .body)
+        try container.encode(targetDate, forKey: .targetDate)
+        try container.encode(issueCount, forKey: .issueCount)
+        try container.encode(completedIssueCount, forKey: .completedIssueCount)
+        try container.encode(isOverdue, forKey: .isOverdue)
+        try container.encode(createdAt, forKey: .createdAt)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, body, targetDate, issueCount, completedIssueCount, isOverdue, createdAt
     }
 }
 
@@ -171,6 +201,8 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     /// 要確認（完了かどうかが Taskat とリモートで食い違っている）か。
     let needsReview: Bool
     /// 期限。日付だけを `YYYY-MM-DD` の形で返す。
+    /// 開始日（YYYY-MM-DD）。なければ null。
+    let startDate: String?
     let dueDate: String?
     let isOverdue: Bool
     let position: Int
@@ -200,6 +232,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
         try container.encode(completedAt, forKey: .completedAt)
         try container.encode(remote, forKey: .remote)
         try container.encode(needsReview, forKey: .needsReview)
+        try container.encode(startDate, forKey: .startDate)
         try container.encode(dueDate, forKey: .dueDate)
         try container.encode(isOverdue, forKey: .isOverdue)
         try container.encode(position, forKey: .position)
@@ -214,7 +247,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, key, title, body, project, status, priority, isFlagged, resolution, completedAt, remote, needsReview, dueDate, isOverdue, position
+        case id, key, title, body, project, status, priority, isFlagged, resolution, completedAt, remote, needsReview, startDate, dueDate, isOverdue, position
         case labels, initiative, links, checklist, commentCount, createdAt, createdBy, updatedAt
     }
 }
@@ -266,8 +299,8 @@ nonisolated struct IssueContext: Sendable {
     let initiatives: [Initiative.ID: Initiative]
     let commentCounts: [Issue.ID: Int]
 
-    /// 期限を `YYYY-MM-DD` にする。期限は利用者の Mac の暦での日付として保存しているため、その暦で書き出す。
-    private static func format(_ date: Date) -> String {
+    /// 日付（Issue の期限、取り組みの目標の日付）を `YYYY-MM-DD` にする。日付は利用者の Mac の暦で保存しているため、その暦で書き出す。
+    static func formatDate(_ date: Date) -> String {
         let components = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
     }
@@ -289,7 +322,8 @@ nonisolated struct IssueContext: Sendable {
             completedAt: issue.completedAt,
             remote: issue.remote.map { RemoteDTO($0, mismatches: mismatches) },
             needsReview: !mismatches.isEmpty,
-            dueDate: issue.dueDate.map(Self.format),
+            startDate: issue.startDate.map(Self.formatDate),
+            dueDate: issue.dueDate.map(Self.formatDate),
             isOverdue: issue.isOverdue(statusCategory: status.category),
             position: issue.position,
             labels: issue.labelIDs.compactMap { labels[$0] }
