@@ -83,7 +83,8 @@ actor SwiftDataStore {
                 let record = IssueRecord(
                     id: issue.id, projectID: issue.projectID, projectKey: "", number: 0, title: "", body: "",
                     statusID: issue.statusID, dueDate: nil, priority: nil, isFlagged: false, position: 0, labelIDsJSON: Data(),
-                    linksJSON: Data(), checklistJSON: Data(), createdAt: issue.createdAt, updatedAt: issue.updatedAt
+                    linksJSON: Data(), checklistJSON: Data(), createdAt: issue.createdAt, createdBy: nil,
+                    updatedAt: issue.updatedAt
                 )
                 try record.update(from: issue)
                 modelContext.insert(record)

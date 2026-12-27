@@ -278,7 +278,8 @@ final class BoardViewModel {
                 isFlagged: isFlagged,
                 labelIDs: labelIDs,
                 links: links,
-                checklist: checklist
+                checklist: checklist,
+                createdBy: .app
             )
         }
         issues.append(issue)

@@ -60,7 +60,8 @@ extension APIRouter {
             isFlagged: try body.bool("is_flagged") ?? false,
             labelIDs: try await labelIDs(try body.stringArray("labels") ?? []),
             links: try (body.links("links") ?? []).map { try ExternalLink(url: $0.url, title: $0.title) },
-            checklist: try (body.stringArray("checklist") ?? []).map { try ChecklistItem(text: $0) }
+            checklist: try (body.stringArray("checklist") ?? []).map { try ChecklistItem(text: $0) },
+            createdBy: request.isFromMCP ? .mcp : .rest
         )
         return changed(try await issueResponse(issue, status: 201))
     }

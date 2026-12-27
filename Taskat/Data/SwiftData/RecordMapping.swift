@@ -94,6 +94,7 @@ nonisolated extension IssueRecord {
             links: RecordCoding.decodeLinks(linksJSON),
             checklist: checklist,
             createdAt: createdAt,
+            createdBy: createdBy.flatMap(IssueCreator.init(rawValue:)),
             updatedAt: updatedAt
         )
     }
@@ -117,6 +118,7 @@ nonisolated extension IssueRecord {
             issue.checklist.map { StoredChecklistItem(id: $0.id, text: $0.text, isDone: $0.isDone) }
         )
         createdAt = issue.createdAt
+        createdBy = issue.createdBy?.rawValue
         updatedAt = issue.updatedAt
     }
 }
