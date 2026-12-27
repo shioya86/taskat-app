@@ -49,8 +49,9 @@ nonisolated struct StatusUseCases: Sendable {
     ///
     /// - Throws: ステータスがない、名前が空、長すぎる、ほかのステータスと同じ名前のときは `DomainError`。
     ///
-    /// 完了のカテゴリから別のカテゴリに変えたときは、そのステータスにある Issue の完了理由を外す。
-    /// 変更後のステータスの一覧と、完了理由を外した Issue を返す。
+    /// 完了のカテゴリに入るか出るようにカテゴリを変えたときは、そのステータスにある Issue の完了理由と完了日時を合わせる
+    /// （完了に入るなら完了日時を記録し、出るなら完了理由と完了日時を外す）。
+    /// 変更後のステータスの一覧と、完了理由や完了日時を合わせた Issue を返す。
     func update(
         _ statusID: Status.ID,
         name: String,
@@ -61,14 +62,15 @@ nonisolated struct StatusUseCases: Sendable {
             try list.rename(id: statusID, to: name)
             try list.changeCategory(id: statusID, to: category)
         }
-        guard wasDone && category != .done else {
+        // 完了のカテゴリに入るか出るときだけ、そのステータスの Issue の完了理由と完了日時を合わせる。
+        guard wasDone != (category == .done) else {
             return (list, [])
         }
         let changed = try await issues.fetchAll()
-            .filter { $0.statusID == statusID && $0.resolution != nil }
+            .filter { $0.statusID == statusID }
             .map { issue in
                 var issue = issue
-                issue.clearResolution()
+                issue.applyStatusCategory(category)
                 return issue
             }
         try await issues.save(changed)

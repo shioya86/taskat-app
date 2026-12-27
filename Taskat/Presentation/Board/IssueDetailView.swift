@@ -262,6 +262,9 @@ struct IssueDetailView: View {
                 LabeledContent("作成元", value: createdBy.displayName)
             }
             LabeledContent("更新日時", value: issue.updatedAt.formatted(date: .numeric, time: .shortened))
+            if let completedAt = issue.completedAt {
+                LabeledContent("完了日時", value: completedAt.formatted(date: .numeric, time: .shortened))
+            }
         }
 
         Section("ラベル") {

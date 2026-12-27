@@ -144,6 +144,8 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     let isFlagged: Bool
     /// 完了理由（done、wont_do）。完了のカテゴリのステータスでなければ null。
     let resolution: String?
+    /// 完了日時（完了のカテゴリのステータスに入った日時）。完了のカテゴリのステータスでなければ null。
+    let completedAt: Date?
     /// 同期の Issue の取り込み元。通常の Issue は null。
     let remote: RemoteDTO?
     /// 要確認（完了かどうかが Taskat とリモートで食い違っている）か。
@@ -173,6 +175,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
         try container.encode(priority, forKey: .priority)
         try container.encode(isFlagged, forKey: .isFlagged)
         try container.encode(resolution, forKey: .resolution)
+        try container.encode(completedAt, forKey: .completedAt)
         try container.encode(remote, forKey: .remote)
         try container.encode(needsReview, forKey: .needsReview)
         try container.encode(dueDate, forKey: .dueDate)
@@ -188,7 +191,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, key, title, body, project, status, priority, isFlagged, resolution, remote, needsReview, dueDate, isOverdue, position
+        case id, key, title, body, project, status, priority, isFlagged, resolution, completedAt, remote, needsReview, dueDate, isOverdue, position
         case labels, links, checklist, commentCount, createdAt, createdBy, updatedAt
     }
 }
@@ -259,6 +262,7 @@ nonisolated struct IssueContext: Sendable {
             priority: issue.priority?.rawValue,
             isFlagged: issue.isFlagged,
             resolution: issue.resolution(in: status.category)?.rawValue,
+            completedAt: issue.completedAt,
             remote: issue.remote.map { RemoteDTO($0, mismatches: mismatches) },
             needsReview: !mismatches.isEmpty,
             dueDate: issue.dueDate.map(Self.format),
