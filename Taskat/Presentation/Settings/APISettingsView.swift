@@ -155,5 +155,5 @@ struct APISettingsView: View {
 
 #Preview {
     APISettingsView(status: APIServerStatus(baseURL: "http://127.0.0.1:47600"))
-        .frame(width: 480, height: 360)
+        .frame(width: 480, height: 600)
 }
