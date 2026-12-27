@@ -63,6 +63,8 @@ struct ProjectSidebarView: View {
                 Label("すべての取り組み", systemImage: "target")
                     .badge(initiativeCount)
                     .tag(SidebarItem.initiatives)
+                Label("レポート", systemImage: "doc.text.magnifyingglass")
+                    .tag(SidebarItem.report)
             }
 
             Section {

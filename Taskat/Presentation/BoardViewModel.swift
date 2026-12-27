@@ -144,6 +144,8 @@ final class BoardViewModel {
             projects.first { $0.id == id }?.name
         case .initiatives:
             "取り組み"
+        case .report:
+            "レポート"
         case nil:
             nil
         }
@@ -209,6 +211,11 @@ final class BoardViewModel {
         selectedItem == .initiatives
     }
 
+    /// カンバンの代わりに、レポートを表示しているか。
+    var isShowingReport: Bool {
+        selectedItem == .report
+    }
+
     /// 指定されたステータスの列に表示する Issue を、プロジェクトごとにまとめたもの。
     ///
     /// サイドバーの選択に合うプロジェクトを、サイドバーの並び順で返す。
@@ -239,7 +246,7 @@ final class BoardViewModel {
         case .project(let id):
             // アーカイブしたプロジェクトも、サイドバーの「アーカイブ済み」から選べば表示する。
             projects.filter { $0.id == id }
-        case .initiatives, nil:
+        case .initiatives, .report, nil:
             []
         }
     }
@@ -445,14 +452,7 @@ final class BoardViewModel {
 
     /// 取り組みの一覧に並べる順の取り組み。目標の日付の近い順に並べ、日付のないものは最後に作った順で並べる。
     var sortedInitiatives: [Initiative] {
-        initiatives.sorted { lhs, rhs in
-            switch (lhs.targetDate, rhs.targetDate) {
-            case let (l?, r?) where l != r: l < r
-            case (_?, nil): true
-            case (nil, _?): false
-            default: lhs.createdAt < rhs.createdAt
-            }
-        }
+        initiatives.sorted(by: Initiative.isOrderedBefore)
     }
 
     /// 取り組みの進み具合。アーカイブしたプロジェクトの Issue も数える。
@@ -514,6 +514,24 @@ final class BoardViewModel {
     /// Issue が属する取り組み。属していなければ `nil`。
     func initiative(of issue: Issue) -> Initiative? {
         issue.initiativeID.flatMap { id in initiatives.first { $0.id == id } }
+    }
+
+    // MARK: - レポート
+
+    /// レポートの画面で選んでいる条件。
+    var reportSettings = ReportSettings()
+
+    /// 選んでいる条件のレポート。手元に読み込んである Issue から作るため、Issue を変えるとすぐに反映される。
+    /// 期間の指定が規則に違反していれば、そのエラー。
+    var currentReport: Result<Report, any Error> {
+        Result {
+            try Report(
+                period: reportSettings.period,
+                issues: issues,
+                initiatives: initiatives,
+                includeWontDo: reportSettings.includesWontDo
+            )
+        }
     }
 
     // MARK: - ラベル

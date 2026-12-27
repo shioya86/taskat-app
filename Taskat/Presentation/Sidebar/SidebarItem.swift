@@ -18,4 +18,7 @@ enum SidebarItem: Hashable {
 
     /// 取り組みの一覧。カンバンの代わりに、取り組みごとの進み具合を並べる。
     case initiatives
+
+    /// レポート。期間内に完了した Issue を、取り組みごとに並べる。
+    case report
 }

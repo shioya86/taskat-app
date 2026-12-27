@@ -36,7 +36,9 @@ struct ContentView: View {
                 // 詳細パネルは標準のインスペクター（.inspector）を使わず、カンバンの横に並べる。
                 // インスペクターはツールバーを含むウィンドウ全体の高さで開き、ツールバーの配置を変えてしまうため。
                 HStack(spacing: 0) {
-                    if viewModel.isShowingInitiatives {
+                    if viewModel.isShowingReport {
+                        ReportView(viewModel: viewModel)
+                    } else if viewModel.isShowingInitiatives {
                         InitiativeTimelineView(viewModel: viewModel)
                     } else {
                         BoardView(viewModel: viewModel)
@@ -68,7 +70,10 @@ struct ContentView: View {
                         appearanceMenu
                     }
                     ToolbarItem(placement: .primaryAction) {
-                        if viewModel.isShowingInitiatives {
+                        if viewModel.isShowingReport {
+                            // レポートの画面では、追加する対象がないため、ボタンを置かない。
+                            EmptyView()
+                        } else if viewModel.isShowingInitiatives {
                             Button {
                                 viewModel.isAddingInitiative = true
                             } label: {
