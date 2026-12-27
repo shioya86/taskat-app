@@ -22,6 +22,9 @@ struct IssueDetailView: View {
     /// 入力中のタイトル。反映するまでは Issue のタイトルとは別に持つ。
     @State private var titleDraft: String
 
+    /// チェックリストの並べ替えの画面を開いているか。
+    @State private var isReorderingChecklist = false
+
     /// 入力中の説明。反映するまでは Issue の説明とは別に持つ。
     @State private var bodyDraft: String
 
@@ -201,14 +204,33 @@ struct IssueDetailView: View {
         linksSection
     }
 
+    /// 「チェックリスト」タブの中身。タイムラインで表示し、並べ替えは別の画面で行う。
     private var checklistSection: some View {
-        Section("チェックリスト") {
-            ChecklistEditor(
+        Section {
+            if !issue.checklist.isEmpty {
+                ChecklistProgressView(items: issue.checklist)
+            }
+            ChecklistTimelineView(
                 items: issue.checklist,
-                onAdd: { text in try await viewModel.addChecklistItem(to: issue.id, text: text) },
                 onToggle: { viewModel.toggleChecklistItem($0, in: issue.id) },
+                onAdd: { text in try await viewModel.addChecklistItem(to: issue.id, text: text) },
                 onRemove: { viewModel.removeChecklistItem($0, from: issue.id) }
             )
+        } header: {
+            HStack {
+                Text("チェックリスト")
+                Spacer()
+                Button("並べ替え…", systemImage: "arrow.up.arrow.down") {
+                    isReorderingChecklist = true
+                }
+                .labelStyle(.titleAndIcon)
+                .buttonStyle(.borderless)
+                .disabled(issue.checklist.count < 2)
+                .help("取りかかる順に並べ替える")
+            }
+        }
+        .sheet(isPresented: $isReorderingChecklist) {
+            ChecklistReorderView(viewModel: viewModel, issueID: issue.id)
         }
     }
 

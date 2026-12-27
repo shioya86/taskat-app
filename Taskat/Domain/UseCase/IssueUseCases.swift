@@ -271,6 +271,17 @@ nonisolated struct IssueUseCases: Sendable {
         }
     }
 
+    /// チェックリストを並べ替える。渡した id の順に並べ、渡さなかった項目は、その後ろに今の順で並べる。
+    ///
+    /// - Throws: Issue がない、チェックリストにない id が含まれている、ほかの操作で変更されていたときは `DomainError`。
+    func reorderChecklist(
+        _ orderedIDs: [ChecklistItem.ID],
+        in issueID: Issue.ID,
+        expectedUpdatedAt: Date? = nil
+    ) async throws -> Issue {
+        try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { try $0.reorderChecklist(orderedIDs) }
+    }
+
     /// チェックリストの項目を削除する。
     ///
     /// - Throws: 項目がなければ `DomainError.checklistItemNotFound`。

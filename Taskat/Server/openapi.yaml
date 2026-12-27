@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -449,6 +449,29 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/issues/{key}/checklist/order:
+    put:
+      tags: [Issue]
+      summary: チェックリストを並べ替える
+      description: 渡した id の順に並べる。渡さなかった項目は、その後ろに今の順で並ぶ。順番が変わると `updated_at` が変わる。
+      operationId: reorderChecklist
+      parameters:
+        - $ref: "#/components/parameters/IssueKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items: { type: array, items: { type: string, format: uuid }, description: チェックリストの項目の id の配列 }
+                expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
+      responses:
+        "200": { description: 並べ替えた後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/issues/{key}/checklist/{id}:
     patch:
       tags: [Issue]

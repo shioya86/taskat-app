@@ -738,6 +738,44 @@
       }
     },
     {
+      "name": "reorder_checklist",
+      "title": "チェックリストの並べ替え",
+      "description": "Issue のチェックリストを、渡した id の順に並べる。渡さなかった項目は、その後ろに今の順で並ぶ。チェックリストは上から順に進める前提で、上から見て最初の未完了の項目が「今の項目」になる。項目の id は get_issue の checklist で確かめる。",
+      "rest": {
+        "method": "PUT",
+        "path": "/api/issues/{key}/checklist/order"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "チェックリストの項目の id（UUID）の配列。"
+          },
+          "expected_updated_at": {
+            "type": "string",
+            "description": "get_issue などで読み込んだときの Issue の updated_at（ISO 8601）。その後にほかの操作で変更されていれば、何も変えずにエラーを返す。省くと確かめない。"
+          }
+        },
+        "required": [
+          "key",
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "update_checklist_item",
       "title": "チェックリストの項目の完了",
       "description": "チェックリストの項目に完了の印を付ける、または外す。項目の id は get_issue の checklist で確かめる。",
