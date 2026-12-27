@@ -177,7 +177,7 @@ extension ProjectSidebarView {
         onMoveProjects: { _, _ in },
         onArchiveProject: { _ in },
         onUnarchiveProject: { _ in },
-        initiativeCount: viewModel.initiatives.count
+        initiativeCount: viewModel.sortedInitiatives.count
     )
         .frame(width: 220, height: 300)
 }

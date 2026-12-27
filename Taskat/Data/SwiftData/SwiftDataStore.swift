@@ -226,13 +226,15 @@ actor SwiftDataStore {
             record.name = initiative.name
             record.body = initiative.body
             record.targetDate = initiative.targetDate
+            record.archivedAt = initiative.archivedAt
         } else {
             modelContext.insert(InitiativeRecord(
                 id: initiative.id,
                 name: initiative.name,
                 body: initiative.body,
                 createdAt: initiative.createdAt,
-                targetDate: initiative.targetDate
+                targetDate: initiative.targetDate,
+                archivedAt: initiative.archivedAt
             ))
         }
         try modelContext.save()
@@ -299,11 +301,12 @@ actor SwiftDataStore {
                 record.name = initiative.name
                 record.body = initiative.body
                 record.targetDate = initiative.targetDate
+                record.archivedAt = initiative.archivedAt
                 record.createdAt = initiative.createdAt
             } else {
                 modelContext.insert(InitiativeRecord(
                     id: initiative.id, name: initiative.name, body: initiative.body,
-                    createdAt: initiative.createdAt, targetDate: initiative.targetDate
+                    createdAt: initiative.createdAt, targetDate: initiative.targetDate, archivedAt: initiative.archivedAt
                 ))
             }
         }

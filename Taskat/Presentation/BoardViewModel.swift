@@ -541,9 +541,39 @@ final class BoardViewModel {
         }
     }
 
-    /// 取り組みの一覧に並べる順の取り組み。目標の日付の近い順に並べ、日付のないものは最後に作った順で並べる。
+    /// 取り組みをアーカイブする。属する Issue はそのまま残す。
+    func archiveInitiative(_ initiativeID: Initiative.ID) {
+        changeInitiative(initiativeID) { try await $0.archive(initiativeID) }
+    }
+
+    /// 取り組みのアーカイブを解除する。
+    func unarchiveInitiative(_ initiativeID: Initiative.ID) {
+        changeInitiative(initiativeID) { try await $0.unarchive(initiativeID) }
+    }
+
+    private func changeInitiative(_ initiativeID: Initiative.ID, _ change: @escaping (InitiativeUseCases) async throws -> Initiative) {
+        perform {
+            let initiative = try await change(self.useCases.initiatives)
+            if let index = self.initiatives.firstIndex(where: { $0.id == initiativeID }) {
+                self.initiatives[index] = initiative
+            }
+        }
+    }
+
+    /// アーカイブしていない取り組みを、一覧に並べる順で返す。目標の日付の近い順に並べ、日付のないものは最後に作った順で並べる。
     var sortedInitiatives: [Initiative] {
-        initiatives.sorted(by: Initiative.isOrderedBefore)
+        initiatives.filter { !$0.isArchived }.sorted(by: Initiative.isOrderedBefore)
+    }
+
+    /// アーカイブした取り組みを、一覧に並べる順で返す。
+    var archivedInitiatives: [Initiative] {
+        initiatives.filter(\.isArchived).sorted(by: Initiative.isOrderedBefore)
+    }
+
+    /// Issue の取り組みの選択肢。アーカイブしていない取り組みに加え、その Issue がアーカイブした取り組みに入っていれば、それも含める。
+    func initiativeChoices(for issue: Issue) -> [Initiative] {
+        let current = initiatives.filter { $0.isArchived && $0.id == issue.initiativeID }
+        return sortedInitiatives + current
     }
 
     /// 取り組みの進み具合。アーカイブしたプロジェクトの Issue も数える。

@@ -87,6 +87,8 @@ nonisolated struct BackupFile: Codable, Sendable {
         let name: String
         let body: String
         let targetDate: Date?
+        /// アーカイブした日時。形式の版 1 の途中で足したため、古いファイルにはない（ないときはアーカイブしていない）。
+        let archivedAt: Date?
         let createdAt: Date
 
         init(_ initiative: Initiative) {
@@ -94,6 +96,7 @@ nonisolated struct BackupFile: Codable, Sendable {
             name = initiative.name
             body = initiative.body
             targetDate = initiative.targetDate
+            archivedAt = initiative.archivedAt
             createdAt = initiative.createdAt
         }
     }

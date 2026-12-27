@@ -59,7 +59,7 @@ nonisolated extension BackupFile {
         let statusList = try StatusList(statuses.map { try Status(id: $0.id, name: $0.name, category: Self.value($0.category, "ステータスのカテゴリ")) })
         let labels = try self.labels.map { try IssueLabel(id: $0.id, name: $0.name, color: Self.value($0.color, "ラベルの色")) }
         let initiatives = try self.initiatives.map {
-            try Initiative(id: $0.id, name: $0.name, body: $0.body, targetDate: $0.targetDate, createdAt: $0.createdAt)
+            try Initiative(id: $0.id, name: $0.name, body: $0.body, targetDate: $0.targetDate, archivedAt: $0.archivedAt, createdAt: $0.createdAt)
         }
         let projects = try self.projects.map { dto in
             try Project(

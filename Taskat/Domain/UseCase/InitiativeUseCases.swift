@@ -12,7 +12,7 @@ nonisolated struct InitiativeUseCases: Sendable {
     let initiatives: any InitiativeRepository
     let issues: any IssueRepository
 
-    /// すべての取り組みを、作った順に返す。
+    /// すべての取り組みを、作った順に返す。アーカイブしたものも含む。
     func list() async throws -> [Initiative] {
         try await initiatives.fetchAll().sorted { $0.createdAt < $1.createdAt }
     }
@@ -65,6 +65,29 @@ nonisolated struct InitiativeUseCases: Sendable {
             initiative.changeTargetDate(targetDate)
         }
         try await checkNoDuplicateName(of: initiative)
+        try await initiatives.save(initiative)
+        return initiative
+    }
+
+    /// 取り組みをアーカイブする。属する Issue はそのまま残す。
+    ///
+    /// - Throws: 取り組みがなければ `DomainError.initiativeNotFound`。
+    func archive(_ initiativeID: Initiative.ID) async throws -> Initiative {
+        try await modify(initiativeID) { $0.archive() }
+    }
+
+    /// 取り組みのアーカイブを解除する。
+    ///
+    /// - Throws: 取り組みがなければ `DomainError.initiativeNotFound`。
+    func unarchive(_ initiativeID: Initiative.ID) async throws -> Initiative {
+        try await modify(initiativeID) { $0.unarchive() }
+    }
+
+    private func modify(_ initiativeID: Initiative.ID, _ change: (inout Initiative) -> Void) async throws -> Initiative {
+        guard var initiative = try await initiatives.fetchAll().first(where: { $0.id == initiativeID }) else {
+            throw DomainError.initiativeNotFound(id: initiativeID)
+        }
+        change(&initiative)
         try await initiatives.save(initiative)
         return initiative
     }

@@ -258,7 +258,9 @@ nonisolated struct IssueUseCases: Sendable {
     ///   取り組みがない、開始日が期限より後になる、ほかの操作で変更されていたときは `DomainError`。
     func update(_ issueID: Issue.ID, with changes: IssueChanges, expectedUpdatedAt: Date? = nil) async throws -> Issue {
         let labelIDs = try await changes.labelIDs.asyncMap(existingLabelIDs)
-        if case let .some(.some(initiativeID)) = changes.initiativeID {
+        if case let .some(.some(initiativeID)) = changes.initiativeID,
+           try await issues.fetch(id: issueID)?.initiativeID != initiativeID {
+            // すでに入っている取り組みを指定し直すだけなら、アーカイブしていても受け付ける。
             try await checkInitiativeExists(initiativeID)
         }
         let statusList = try await statusList()
@@ -528,9 +530,15 @@ nonisolated struct IssueUseCases: Sendable {
 
     /// 渡したラベルの id のうち、存在するものだけを返す。途中で消されたラベルは、黙って外す。
     /// 取り組みが存在することを確かめる。
+    /// Issue を入れられる取り組みかを確かめる。
+    ///
+    /// - Throws: 取り組みがなければ `DomainError.initiativeNotFound`、アーカイブしていれば `DomainError.initiativeArchived`。
     private func checkInitiativeExists(_ initiativeID: Initiative.ID) async throws {
-        guard try await initiatives.fetchAll().contains(where: { $0.id == initiativeID }) else {
+        guard let initiative = try await initiatives.fetchAll().first(where: { $0.id == initiativeID }) else {
             throw DomainError.initiativeNotFound(id: initiativeID)
+        }
+        guard !initiative.isArchived else {
+            throw DomainError.initiativeArchived(name: initiative.name)
         }
     }
 

@@ -1408,7 +1408,7 @@
     {
       "name": "list_initiatives",
       "title": "取り組みの一覧",
-      "description": "取り組みを、作った順に返す。各取り組みには、目標の日付、属する Issue の数（issue_count）、そのうち完了のカテゴリのステータスにある数（completed_issue_count）を付ける。取り組みは、Issue がどの成果につながるかを表す入れ物で、アプリ全体で 1 組だけ持つ（プロジェクトには属さない）。Issue は、どのプロジェクトのものでも、取り組みに 1 つだけ属せる。",
+      "description": "取り組みを、作った順に返す。アーカイブした（終わった）取り組みは、include_archived に true を渡したときだけ含める。各取り組みには、目標の日付、属する Issue の数（issue_count）、そのうち完了のカテゴリのステータスにある数（completed_issue_count）を付ける。取り組みは、Issue がどの成果につながるかを表す入れ物で、アプリ全体で 1 組だけ持つ（プロジェクトには属さない）。Issue は、どのプロジェクトのものでも、取り組みに 1 つだけ属せる。",
       "rest": {
         "method": "GET",
         "path": "/api/initiatives"
@@ -1418,7 +1418,12 @@
       },
       "inputSchema": {
         "type": "object",
-        "properties": {},
+        "properties": {
+          "include_archived": {
+            "type": "boolean",
+            "description": "アーカイブした取り組みも含めるか。省くと含めない。"
+          }
+        },
         "additionalProperties": false
       }
     },
@@ -1510,6 +1515,58 @@
       "annotations": {
         "destructiveHint": true,
         "idempotentHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "initiative": {
+            "type": "string",
+            "description": "取り組みの名前か id。名前に / を含むときは id を指定する。"
+          }
+        },
+        "required": [
+          "initiative"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "archive_initiative",
+      "title": "取り組みのアーカイブ",
+      "description": "終わった取り組みをアーカイブして、一覧（list_initiatives）と選択肢から隠す。属する Issue はそのまま残り、レポートにも出る。アーカイブした取り組みには、新しく Issue を入れられない。",
+      "rest": {
+        "method": "POST",
+        "path": "/api/initiatives/{initiative}/archive"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "initiative": {
+            "type": "string",
+            "description": "取り組みの名前か id。名前に / を含むときは id を指定する。"
+          }
+        },
+        "required": [
+          "initiative"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "unarchive_initiative",
+      "title": "取り組みのアーカイブの解除",
+      "description": "取り組みのアーカイブを解除する。",
+      "rest": {
+        "method": "POST",
+        "path": "/api/initiatives/{initiative}/unarchive"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true
       },
       "inputSchema": {
         "type": "object",

@@ -28,7 +28,7 @@ struct ContentView: View {
                 onMoveProjects: { viewModel.moveProjects(fromOffsets: $0, toOffset: $1) },
                 onArchiveProject: { viewModel.archiveProject($0.id) },
                 onUnarchiveProject: { viewModel.unarchiveProject($0.id) },
-                initiativeCount: viewModel.initiatives.count
+                initiativeCount: viewModel.sortedInitiatives.count
             )
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
