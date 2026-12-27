@@ -89,6 +89,7 @@ nonisolated extension IssueRecord {
             remote: remote?.toDomain(),
             position: position,
             labelIDs: Set(labels.map(\.id)),
+            initiativeID: initiative?.id,
             links: links.sorted { $0.sortOrder < $1.sortOrder }.map { try $0.toDomain() },
             checklist: checklistItems.sorted { $0.sortOrder < $1.sortOrder }.map { try $0.toDomain() },
             createdAt: createdAt,
@@ -97,7 +98,7 @@ nonisolated extension IssueRecord {
         )
     }
 
-    /// Domain の Issue の項目を書き写す。ラベル、リンク、チェックリストの項目は変えない。
+    /// Domain の Issue の項目を書き写す。ラベル、取り組み、リンク、チェックリストの項目は変えない。
     func update(from issue: Issue) {
         projectID = issue.projectID
         projectKey = issue.key.projectKey.rawValue
@@ -197,6 +198,12 @@ nonisolated extension CommentRecord {
 nonisolated extension StatusRecord {
     func toDomain() throws -> Status {
         try Status(id: id, name: name, category: StoredDataError.decode(category, as: StatusCategory.self, field: "ステータスのカテゴリ"))
+    }
+}
+
+nonisolated extension InitiativeRecord {
+    func toDomain() throws -> Initiative {
+        try Initiative(id: id, projectID: projectID, name: name, body: body, createdAt: createdAt)
     }
 }
 

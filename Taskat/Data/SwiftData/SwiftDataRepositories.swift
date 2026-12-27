@@ -58,12 +58,22 @@ nonisolated struct SwiftDataLabelRepository: LabelRepository {
     func delete(id: IssueLabel.ID) async throws { try await store.deleteLabel(id: id) }
 }
 
+nonisolated struct SwiftDataInitiativeRepository: InitiativeRepository {
+    let store: SwiftDataStore
+
+    func fetchAll() async throws -> [Initiative] { try await store.fetchInitiatives() }
+    func fetchAll(projectID: Project.ID) async throws -> [Initiative] { try await store.fetchInitiatives(projectID: projectID) }
+    func save(_ initiative: Initiative) async throws { try await store.saveInitiative(initiative) }
+    func delete(id: Initiative.ID) async throws { try await store.deleteInitiative(id: id) }
+    func deleteAll(projectID: Project.ID) async throws { try await store.deleteInitiatives(projectID: projectID) }
+}
+
 extension UseCases {
     /// SwiftData に保存するユースケースを組み立てる。保存先は、アプリのサンドボックスの中の Application Support。
     ///
     /// - Throws: 保存先を開けない、データの形を移し替えられないときは SwiftData のエラー。
     static func persistent() throws -> UseCases {
-        let schema = Schema(versionedSchema: SchemaV8.self)
+        let schema = Schema(versionedSchema: SchemaV9.self)
         let container = try ModelContainer(
             for: schema,
             migrationPlan: TaskatMigrationPlan.self,
@@ -75,7 +85,8 @@ extension UseCases {
             issues: SwiftDataIssueRepository(store: store),
             comments: SwiftDataCommentRepository(store: store),
             statuses: SwiftDataStatusRepository(store: store),
-            labels: SwiftDataLabelRepository(store: store)
+            labels: SwiftDataLabelRepository(store: store),
+            initiatives: SwiftDataInitiativeRepository(store: store)
         )
     }
 }

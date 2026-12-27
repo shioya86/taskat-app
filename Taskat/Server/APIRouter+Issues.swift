@@ -16,6 +16,7 @@ extension APIRouter {
         query.projectKey = request.query["project"]
         query.statusName = request.query["status"]
         query.labelName = request.query["label"]
+        query.initiative = request.query["initiative"]
         if let category = request.query["category"] {
             guard let value = StatusCategory(rawValue: category) else {
                 throw RequestError("category には todo、inProgress、done のどれかを指定してください。")
@@ -66,6 +67,7 @@ extension APIRouter {
             priority: priority,
             isFlagged: try body.bool("is_flagged") ?? false,
             labelIDs: try await labelIDs(try body.stringArray("labels") ?? []),
+            initiativeID: try await body.string("initiative").asyncMap { try await useCases.initiatives.find($0, in: project.id).id },
             links: try (body.links("links") ?? []).map { try ExternalLink(url: $0.url, title: $0.title) },
             checklist: try (body.stringArray("checklist") ?? []).map { try ChecklistItem(text: $0) },
             createdBy: request.creator
@@ -122,6 +124,12 @@ extension APIRouter {
         changes.resolution = try body.enumValue("resolution", as: IssueResolution.self)
         if let labels = try body.stringArray("labels") {
             changes.labelIDs = try await labelIDs(labels)
+        }
+        // null なら取り組みから外す。
+        if body.contains("initiative") {
+            changes.initiativeID = .some(
+                try await body.string("initiative").asyncMap { try await useCases.initiatives.find($0, in: issue.projectID).id }
+            )
         }
         let updated = try await useCases.issues.update(
             issue.id,
@@ -295,12 +303,13 @@ extension APIRouter {
         return .json(status, try await issueContext(commentCounts: [issue.id: commentCount]).dto(for: issue))
     }
 
-    /// Issue を JSON にするときに使う、プロジェクト、ステータス、ラベルの一覧。コメントの件数は、呼び出す側が数えて渡す。
+    /// Issue を JSON にするときに使う、プロジェクト、ステータス、ラベル、取り組みの一覧。コメントの件数は、呼び出す側が数えて渡す。
     private func issueContext(commentCounts: [Issue.ID: Int]) async throws -> IssueContext {
         IssueContext(
             projects: Dictionary(uniqueKeysWithValues: try await useCases.projects.list().map { ($0.id, $0) }),
             statusList: try await useCases.statuses.load(),
             labels: Dictionary(uniqueKeysWithValues: try await useCases.labels.list().map { ($0.id, $0) }),
+            initiatives: Dictionary(uniqueKeysWithValues: try await useCases.initiatives.list().map { ($0.id, $0) }),
             commentCounts: commentCounts
         )
     }

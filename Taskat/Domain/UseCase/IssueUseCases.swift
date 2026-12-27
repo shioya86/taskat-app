@@ -22,6 +22,7 @@ nonisolated struct IssueUseCases: Sendable {
     let projects: any ProjectRepository
     let statuses: any StatusRepository
     let labels: any LabelRepository
+    let initiatives: any InitiativeRepository
 
     /// すべての Issue を返す。並び順は決めない。
     func list() async throws -> [Issue] {
@@ -55,6 +56,11 @@ nonisolated struct IssueUseCases: Sendable {
             statusIDs = statusIDs.filter { statusList.status(id: $0)?.category == category }
         }
 
+        var requiredInitiativeID: Initiative.ID?
+        if let reference = query.initiative {
+            requiredInitiativeID = try await initiativeID(for: reference, projectKey: query.projectKey)
+        }
+
         var requiredLabelID: IssueLabel.ID?
         if let labelName = query.labelName {
             let trimmed = labelName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -73,6 +79,7 @@ nonisolated struct IssueUseCases: Sendable {
                 projectIDs.contains(issue.projectID)
                     && statusIDs.contains(issue.statusID)
                     && requiredLabelID.map { issue.labelIDs.contains($0) } ?? true
+                    && requiredInitiativeID.map { issue.initiativeID == $0 } ?? true
                     && query.isFlagged.map { issue.isFlagged == $0 } ?? true
                     && query.isSynced.map { issue.isSynced == $0 } ?? true
                     && query.needsReview.map { needsReview in
@@ -104,7 +111,7 @@ nonisolated struct IssueUseCases: Sendable {
     /// 存在しないラベルの id は外す。
     ///
     /// - Throws: プロジェクトがない、アーカイブ済み、タイトルが規則に違反している、
-    ///   同じ URL のリンクがあるときは `DomainError`。
+    ///   同じ URL のリンクがある、取り組みがない、別のプロジェクトの取り組みを指定したときは `DomainError`。
     func create(
         projectID: Project.ID,
         title: String,
@@ -113,6 +120,7 @@ nonisolated struct IssueUseCases: Sendable {
         priority: IssuePriority? = .default,
         isFlagged: Bool = false,
         labelIDs: Set<IssueLabel.ID> = [],
+        initiativeID: Initiative.ID? = nil,
         links: [ExternalLink] = [],
         checklist: [ChecklistItem] = [],
         createdBy: Creator,
@@ -125,6 +133,9 @@ nonisolated struct IssueUseCases: Sendable {
             throw DomainError.projectArchived(name: project.name)
         }
         let labelIDs = try await existingLabelIDs(labelIDs)
+        if let initiativeID {
+            try await checkInitiative(initiativeID, belongsTo: projectID)
+        }
         let status = try await statusList().first
         let statusID = status.id
         let position = try await issues.fetchAll(projectID: projectID).count { $0.statusID == statusID }
@@ -153,6 +164,7 @@ nonisolated struct IssueUseCases: Sendable {
             remote: remote,
             position: position,
             labelIDs: labelIDs,
+            initiativeID: initiativeID,
             links: links,
             checklist: checklist,
             createdBy: createdBy
@@ -239,9 +251,12 @@ nonisolated struct IssueUseCases: Sendable {
     /// 付けるラベルのうち、存在しないものの id は外す。
     ///
     /// - Throws: Issue がない、タイトルが規則に違反している、完了のカテゴリでないのに完了理由を指定した、
-    ///   ほかの操作で変更されていたときは `DomainError`。
+    ///   取り組みがない、別のプロジェクトの取り組みを指定した、ほかの操作で変更されていたときは `DomainError`。
     func update(_ issueID: Issue.ID, with changes: IssueChanges, expectedUpdatedAt: Date? = nil) async throws -> Issue {
         let labelIDs = try await changes.labelIDs.asyncMap(existingLabelIDs)
+        if case let .some(.some(initiativeID)) = changes.initiativeID {
+            try await checkInitiative(initiativeID, belongsTo: try await find(issueID).projectID)
+        }
         let statusList = try await statusList()
         return try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { issue in
             if let resolution = changes.resolution {
@@ -264,6 +279,9 @@ nonisolated struct IssueUseCases: Sendable {
             }
             if let labelIDs {
                 issue.changeLabels(to: labelIDs)
+            }
+            if let initiativeID = changes.initiativeID {
+                issue.changeInitiative(to: initiativeID)
             }
         }
     }
@@ -501,6 +519,27 @@ nonisolated struct IssueUseCases: Sendable {
     }
 
     /// 渡したラベルの id のうち、存在するものだけを返す。途中で消されたラベルは、黙って外す。
+    /// 取り組みが存在し、指定されたプロジェクトのものであることを確かめる。
+    private func checkInitiative(_ initiativeID: Initiative.ID, belongsTo projectID: Project.ID) async throws {
+        guard let initiative = try await initiatives.fetchAll().first(where: { $0.id == initiativeID }) else {
+            throw DomainError.initiativeNotFound(id: initiativeID)
+        }
+        guard initiative.projectID == projectID else {
+            throw DomainError.initiativeInOtherProject(name: initiative.name)
+        }
+    }
+
+    /// 絞り込みに使う取り組みの id。id ならそのまま探し、名前ならプロジェクトの中で探す。
+    private func initiativeID(for reference: String, projectKey: String?) async throws -> Initiative.ID {
+        if let id = UUID(uuidString: reference), try await initiatives.fetchAll().contains(where: { $0.id == id }) {
+            return id
+        }
+        guard let projectKey else {
+            throw DomainError.initiativeNameRequiresProject(reference.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return try await initiatives.find(reference, in: try await projects.find(key: projectKey).id).id
+    }
+
     private func existingLabelIDs(_ labelIDs: Set<IssueLabel.ID>) async throws -> Set<IssueLabel.ID> {
         guard !labelIDs.isEmpty else {
             return []

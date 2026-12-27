@@ -95,6 +95,24 @@ nonisolated protocol LabelRepository: Sendable {
     func delete(id: IssueLabel.ID) async throws
 }
 
+/// 取り組みの保存先。
+nonisolated protocol InitiativeRepository: Sendable {
+    /// すべての取り組みを返す。並び順は決めない。
+    func fetchAll() async throws -> [Initiative]
+
+    /// 指定されたプロジェクトの取り組みを返す。並び順は決めない。
+    func fetchAll(projectID: Project.ID) async throws -> [Initiative]
+
+    /// 取り組みを保存する。同じ id のものがあれば置き換え、なければ加える。
+    func save(_ initiative: Initiative) async throws
+
+    /// 取り組みを削除する。属していた Issue からは外さない（ユースケースが別に外す）。
+    func delete(id: Initiative.ID) async throws
+
+    /// 指定されたプロジェクトの取り組みをすべて削除する。
+    func deleteAll(projectID: Project.ID) async throws
+}
+
 nonisolated extension ProjectRepository {
     /// キー（例：`WORK`）でプロジェクトを探す。大文字と小文字は区別しない。
     ///
@@ -105,5 +123,22 @@ nonisolated extension ProjectRepository {
             throw DomainError.projectKeyNotFound(projectKey.rawValue)
         }
         return project
+    }
+}
+
+nonisolated extension InitiativeRepository {
+    /// プロジェクトの取り組みを、id か名前で探す。名前の大文字と小文字は区別しない。
+    ///
+    /// - Throws: 取り組みがなければ `DomainError.initiativeNameNotFound`。
+    func find(_ reference: String, in projectID: Project.ID) async throws -> Initiative {
+        let all = try await fetchAll(projectID: projectID)
+        if let id = UUID(uuidString: reference), let initiative = all.first(where: { $0.id == id }) {
+            return initiative
+        }
+        let trimmed = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let initiative = all.first(where: { $0.name.isSameName(as: trimmed) }) else {
+            throw DomainError.initiativeNameNotFound(trimmed)
+        }
+        return initiative
     }
 }

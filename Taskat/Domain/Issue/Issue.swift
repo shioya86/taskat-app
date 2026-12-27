@@ -75,6 +75,9 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// ラベルが存在するかは、ラベルを付ける側（ユースケース）が確認する。
     private(set) var labelIDs: Set<UUID>
 
+    /// 属する取り組みの id。取り組みに属さなければ `nil`。取り組みは同じプロジェクトのものに限る（呼び出す側が確かめる）。
+    private(set) var initiativeID: UUID?
+
     /// 関連リンク。追加した順に並べる。同じ URL は 1 回だけ持てる。
     private(set) var links: [ExternalLink]
 
@@ -109,6 +112,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         remote: RemoteSource? = nil,
         position: Int = 0,
         labelIDs: Set<UUID> = [],
+        initiativeID: UUID? = nil,
         links: [ExternalLink] = [],
         checklist: [ChecklistItem] = [],
         createdAt: Date = .now,
@@ -129,6 +133,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.remote = remote
         self.position = position
         self.labelIDs = labelIDs
+        self.initiativeID = initiativeID
         try ExternalLink.checkNoDuplicates(links)
         self.links = links
         self.checklist = checklist
@@ -269,6 +274,22 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         }
         labelIDs = newLabelIDs
         updatedAt = .now
+    }
+
+    /// 属する取り組みを変更する。`nil` を渡すと取り組みから外す。取り組みが存在し、同じプロジェクトのものかは、呼び出す側が確認する。
+    mutating func changeInitiative(to newInitiativeID: UUID?) {
+        guard newInitiativeID != initiativeID else {
+            return
+        }
+        initiativeID = newInitiativeID
+        updatedAt = .now
+    }
+
+    /// 取り組みから外す。取り組み自体を削除したときに使う。
+    ///
+    /// 利用者がこの Issue を編集したわけではないため、更新日時は変えない。
+    mutating func detachInitiative() {
+        initiativeID = nil
     }
 
     /// ラベルを外す。ラベル自体を削除したときに使う。
