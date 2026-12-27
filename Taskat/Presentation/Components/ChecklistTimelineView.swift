@@ -33,7 +33,7 @@ struct ChecklistTimelineView: View {
         let currentID = items.first { !$0.isDone }?.id
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                row(item, isCurrent: item.id == currentID, isFirst: index == 0)
+                row(item, number: index + 1, isCurrent: item.id == currentID, isFirst: index == 0)
             }
             addRow
         }
@@ -54,10 +54,12 @@ struct ChecklistTimelineView: View {
         }
     }
 
-    /// 1 つの項目。左に丸と線、右に項目の文と削除のボタンを置く。
+    /// 1 つの項目。左に丸と線、右に番号、項目の文、削除のボタンを置く。
+    ///
+    /// 番号は上から数えた順番（1 から）で、「#3 をやる」のように項目を指すために使う。
     ///
     /// 下の線は、最後に置く追加の行へもつなげる。
-    private func row(_ item: ChecklistItem, isCurrent: Bool, isFirst: Bool) -> some View {
+    private func row(_ item: ChecklistItem, number: Int, isCurrent: Bool, isFirst: Bool) -> some View {
         let nextIsDone = items.firstIndex(where: { $0.id == item.id }).flatMap { index in
             index + 1 < items.count ? items[index + 1].isDone : nil
         } ?? false
@@ -74,12 +76,18 @@ struct ChecklistTimelineView: View {
             }
             .frame(width: 20)
 
-            Text(item.text)
-                .fontWeight(isCurrent ? .semibold : .regular)
-                .foregroundStyle(item.isDone || isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 6)
-                .padding(.bottom, 14)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("#\(number)")
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 22, alignment: .trailing)
+                Text(item.text)
+                    .fontWeight(isCurrent ? .semibold : .regular)
+                    .foregroundStyle(item.isDone || isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.top, 6)
+            .padding(.bottom, 14)
 
             Button {
                 itemPendingDeletion = item
