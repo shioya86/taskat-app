@@ -28,7 +28,11 @@ struct InitiativeTimelineView: View {
     var body: some View {
         if viewModel.initiatives.isEmpty {
             ContentUnavailableView {
-                Label("取り組みはまだありません", systemImage: "target")
+                Label {
+                    Text("取り組みはまだありません")
+                } icon: {
+                    MuscatBerryImage()
+                }
             } description: {
                 Text("取り組みは、Issue がつながる成果をまとめる入れ物です。Issue は、詳細パネルで取り組みに入れられます。")
             } actions: {
