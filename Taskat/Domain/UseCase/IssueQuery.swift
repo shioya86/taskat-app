@@ -29,7 +29,7 @@ nonisolated struct IssueQuery: Sendable {
     /// 同期の Issue か。`true` なら同期の Issue だけ、`false` なら通常の Issue だけに絞る。
     var isSynced: Bool?
 
-    /// 要確認（ステータスのカテゴリが Taskat とリモートで食い違っている）か。`true` なら要確認の同期の Issue だけに絞る。
+    /// 要確認（完了かどうかが Taskat とリモートで食い違っている）か。`true` なら要確認の同期の Issue だけに絞る。
     var needsReview: Bool?
 
     /// アーカイブしたプロジェクトの Issue も含めるか。プロジェクトのキーを指定したときは、この値によらず含める。

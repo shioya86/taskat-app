@@ -264,7 +264,7 @@ paths:
           schema: { type: boolean }
         - name: needs_review
           in: query
-          description: 要確認か。`true` なら、ステータスのカテゴリが Taskat とリモートで食い違っている同期の Issue だけに絞る。
+          description: 要確認か。`true` なら、完了かどうかが Taskat とリモートで食い違っている同期の Issue だけに絞る。
           schema: { type: boolean }
         - $ref: "#/components/parameters/IncludeArchived"
       responses:
@@ -325,7 +325,7 @@ paths:
         なければ `project` に同期の Issue を作り、201 を返す。
         タイトルは `title`、省けば `remote_title` を使う。ステータスは、`remote_category` と同じカテゴリの一番左のステータスにする。
 
-        ステータスのカテゴリが Taskat とリモートで食い違うと、Issue の `needs_review` が `true` になる。
+        完了かどうか（ステータスのカテゴリが `done` か）が Taskat とリモートで食い違うと、Issue の `needs_review` が `true` になる。未着手と進行中の違いは食い違いとしない。
         食い違いは、利用者がリモートか Taskat のどちらかを直して揃える。揃えたあとでリモートの状態を記録し直すと、食い違いが消える。タイトルは比べない。
         リモートで消えた Issue は、Taskat では消さない。
       operationId: importIssue
@@ -974,7 +974,7 @@ components:
         mismatches:
           type: array
           items: { type: string, enum: [status] }
-          description: Taskat の値とリモートの値が食い違っている項目。今はステータスのカテゴリ（`status`）だけを比べる
+          description: Taskat の値とリモートの値が食い違っている項目。今は完了かどうか（`status`）だけを比べる
     Issue:
       type: object
       required: [id, key, title, body, project, status, due_date, priority, is_flagged, resolution, remote, needs_review, is_overdue, position, labels, links, checklist, comment_count, created_at, created_by, updated_at]
@@ -1004,7 +1004,7 @@ components:
             - $ref: "#/components/schemas/Remote"
             - type: "null"
           description: 同期の Issue の取り込み元と、最後に同期したときのリモートの状態。通常の Issue は `null`。
-        needs_review: { type: boolean, description: 要確認。ステータスのカテゴリが Taskat とリモートで食い違っていれば `true` }
+        needs_review: { type: boolean, description: 要確認。完了かどうかが Taskat とリモートで食い違っていれば `true` }
         due_date:
           type: [string, "null"]
           format: date

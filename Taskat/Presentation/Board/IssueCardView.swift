@@ -26,7 +26,7 @@ struct IssueCardView: View {
     /// 完了理由。「修正しない」なら、印を付けてカードを薄く表示する。
     var resolution: IssueResolution?
 
-    /// 要確認（同期の Issue で、ステータスのカテゴリが Taskat とリモートで食い違っている）なら、印を付ける。
+    /// 要確認（同期の Issue で、完了かどうかが Taskat とリモートで食い違っている）なら、印を付ける。
     var needsReview = false
 
     /// 「すぐやる」の印を切り替える。渡すと、カードの右上の旗を押して切り替えられる。

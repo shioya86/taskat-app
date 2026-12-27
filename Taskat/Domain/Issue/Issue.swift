@@ -212,8 +212,9 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
             return []
         }
         var mismatches: Set<RemoteMismatch> = []
+        // 完了かどうかだけを比べる。未着手と進行中を区別しないサービス（例：open と closed だけのもの）があるため。
         // タイトルは、Taskat で短く書き直すことがあるため比べない。
-        if remote.category != statusCategory {
+        if (remote.category == .done) != (statusCategory == .done) {
             mismatches.insert(.status)
         }
         return mismatches

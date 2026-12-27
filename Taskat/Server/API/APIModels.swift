@@ -146,7 +146,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     let resolution: String?
     /// 同期の Issue の取り込み元。通常の Issue は null。
     let remote: RemoteDTO?
-    /// 要確認（ステータスのカテゴリが Taskat とリモートで食い違っている）か。
+    /// 要確認（完了かどうかが Taskat とリモートで食い違っている）か。
     let needsReview: Bool
     /// 期限。日付だけを `YYYY-MM-DD` の形で返す。
     let dueDate: String?

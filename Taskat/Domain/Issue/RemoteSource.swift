@@ -29,7 +29,7 @@ nonisolated struct RemoteSource: Equatable, Sendable {
     /// リモートのステータスの名前（例：`In Review`、`open`）。サービスの値をそのまま持つ。
     let status: String
 
-    /// リモートのステータスのカテゴリ。サービスごとのステータスを、Taskat のカテゴリに当てはめたもの。スクリプトが決める。
+    /// リモートのステータスのカテゴリ。サービスごとのステータスを、Taskat のカテゴリに当てはめたもの。記録する側（AI エージェント）が決める。
     let category: StatusCategory
 
     /// リモートのタイトル。Taskat のタイトルより長くてもよい。
@@ -74,8 +74,8 @@ nonisolated struct RemoteSource: Equatable, Sendable {
 
 /// 同期の Issue で、Taskat の値とリモートの値が食い違っている項目。
 ///
-/// 今はステータスのカテゴリだけを比べる。比べる項目を足せるよう、項目の集まりとして扱う。
+/// 今は完了かどうかだけを比べる。比べる項目を足せるよう、項目の集まりとして扱う。
 nonisolated enum RemoteMismatch: String, Sendable, CaseIterable {
-    /// ステータスのカテゴリ（例：Taskat では完了、リモートでは進行中）。
+    /// 完了かどうか（例：Taskat では完了、リモートでは進行中）。未着手と進行中の違いは食い違いとしない。
     case status
 }

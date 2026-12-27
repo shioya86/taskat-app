@@ -333,7 +333,7 @@ struct IssueDetailView: View {
     private func mismatchMessage(_ mismatches: Set<RemoteMismatch>) -> String {
         let items = RemoteMismatch.allCases.filter(mismatches.contains).map { mismatch in
             switch mismatch {
-            case .status: "ステータスのカテゴリ"
+            case .status: "完了かどうか"
             }
         }
         return "要確認：\(items.joined(separator: "と"))が、リモートと食い違っています。"
