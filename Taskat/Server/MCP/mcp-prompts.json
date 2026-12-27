@@ -1,0 +1,10 @@
+{
+  "prompts": [
+    {
+      "name": "sync_remote",
+      "title": "リモートとの同期",
+      "description": "同期の Issue に、リモート（GitHub Issues、Jira）の今の状態を記録し、食い違いを知らせる。リモートは変えない。",
+      "file": "mcp-prompt-sync-remote"
+    }
+  ]
+}
