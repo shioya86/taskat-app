@@ -97,10 +97,12 @@ struct ChecklistProgressView: View {
     let items: [ChecklistItem]
 
     var body: some View {
+        // 取りやめた項目は、進み具合に数えない。
         let doneCount = items.filter(\.isDone).count
+        let total = items.count { !$0.isCancelled }
         HStack {
-            ProgressView(value: Double(doneCount), total: Double(items.count))
-            Text("\(doneCount) / \(items.count)")
+            ProgressView(value: Double(doneCount), total: Double(max(total, 1)))
+            Text("\(doneCount) / \(total)")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
         }

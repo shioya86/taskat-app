@@ -706,6 +706,11 @@ final class BoardViewModel {
         performOnIssue { try await $0.reorderChecklist(ids, in: issueID) }
     }
 
+    /// チェックリストの項目を、取りやめにする（`true`）か、取りやめを戻して未完了にする（`false`）。
+    func setChecklistItemCancelled(_ itemID: ChecklistItem.ID, in issueID: Issue.ID, _ isCancelled: Bool) {
+        performOnIssue { try await $0.updateChecklistItem(itemID, in: issueID, state: isCancelled ? .cancelled : .open) }
+    }
+
     /// チェックリストの項目の文、やることの詳細、先に終わらせることを変更する。規則に違反していれば `DomainError` を投げる。
     func editChecklistItem(
         _ itemID: ChecklistItem.ID,

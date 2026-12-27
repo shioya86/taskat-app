@@ -22,7 +22,10 @@ nonisolated struct StoredLink: Codable {
 nonisolated struct StoredChecklistItem: Codable {
     var id: UUID
     var text: String
+    /// 完了したかどうか。状態を持つ前に保存した項目は、これだけで状態を表す。
     var isDone: Bool
+    /// 状態（ChecklistItemState の rawValue）。状態を持つ前に保存した項目にはないため、省略できるようにする。
+    var state: String?
     /// やることの詳細。詳細を持つ前に保存した項目にはないため、省略できるようにする。
     var note: String?
     /// 先に終わらせること。これを持つ前に保存した項目にはないため、省略できるようにする。
@@ -86,7 +89,7 @@ nonisolated extension IssueRecord {
                 try ChecklistItem(
                     id: $0.id,
                     text: $0.text,
-                    isDone: $0.isDone,
+                    state: $0.state.flatMap(ChecklistItemState.init(rawValue:)) ?? ($0.isDone ? .done : .open),
                     note: $0.note ?? "",
                     prerequisite: $0.prerequisite ?? ""
                 )
@@ -134,6 +137,7 @@ nonisolated extension IssueRecord {
                     id: $0.id,
                     text: $0.text,
                     isDone: $0.isDone,
+                    state: $0.state.rawValue,
                     note: $0.note,
                     prerequisite: $0.prerequisite
                 )

@@ -7,7 +7,7 @@
 
 import Foundation
 
-/// Issue の中のチェックリストの 1 項目。完了したかどうかの印と、やることの詳細、先に終わらせることを持つ。
+/// Issue の中のチェックリストの 1 項目。状態（未完了、完了、取りやめ）と、やることの詳細、先に終わらせることを持つ。
 ///
 /// サブタスクと違い、ステータスや期限は持たない。Issue の中の小さな手順を並べるために使う。
 nonisolated struct ChecklistItem: Identifiable, Equatable, Sendable {
@@ -26,8 +26,24 @@ nonisolated struct ChecklistItem: Identifiable, Equatable, Sendable {
     /// 項目の文。前後の空白を取り除いた値を保持する。
     let text: String
 
-    /// 完了したかどうか。
-    var isDone: Bool
+    /// 状態。
+    var state: ChecklistItemState
+
+    /// 完了したかどうか。`true` にすると完了、`false` にすると未完了になる。
+    var isDone: Bool {
+        get { state == .done }
+        set { state = newValue ? .done : .open }
+    }
+
+    /// 取りやめたかどうか。
+    var isCancelled: Bool {
+        state == .cancelled
+    }
+
+    /// まだ終わっていない（完了も取りやめもしていない）かどうか。
+    var isOpen: Bool {
+        state == .open
+    }
 
     /// やることの詳細。プレーンテキストで、空でもよい。前後の空白と改行を取り除いた値を保持する。
     let note: String
@@ -41,6 +57,11 @@ nonisolated struct ChecklistItem: Identifiable, Equatable, Sendable {
     ///   やることの詳細が長すぎれば `DomainError.checklistNoteTooLong`。
     ///   先に終わらせることが長すぎれば `DomainError.checklistPrerequisiteTooLong`。
     init(id: UUID = UUID(), text: String, isDone: Bool = false, note: String = "", prerequisite: String = "") throws {
+        try self.init(id: id, text: text, state: isDone ? .done : .open, note: note, prerequisite: prerequisite)
+    }
+
+    /// - Throws: `init(id:text:isDone:note:prerequisite:)` と同じ。
+    init(id: UUID = UUID(), text: String, state: ChecklistItemState, note: String = "", prerequisite: String = "") throws {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             throw DomainError.emptyChecklistItem
@@ -54,7 +75,7 @@ nonisolated struct ChecklistItem: Identifiable, Equatable, Sendable {
         }
         self.id = id
         self.text = trimmed
-        self.isDone = isDone
+        self.state = state
         let trimmedPrerequisite = prerequisite.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmedPrerequisite.count <= Self.prerequisiteLimit else {
             throw DomainError.checklistPrerequisiteTooLong(length: trimmedPrerequisite.count, limit: Self.prerequisiteLimit)
@@ -62,4 +83,14 @@ nonisolated struct ChecklistItem: Identifiable, Equatable, Sendable {
         self.note = trimmedNote
         self.prerequisite = trimmedPrerequisite
     }
+}
+
+/// チェックリストの項目の状態。
+nonisolated enum ChecklistItemState: String, Sendable, CaseIterable {
+    /// 未完了。
+    case open
+    /// 完了。
+    case done
+    /// 取りやめ。やらないことにした。今の項目にも、進み具合にも数えない。
+    case cancelled
 }
