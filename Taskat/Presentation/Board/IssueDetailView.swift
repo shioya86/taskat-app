@@ -163,6 +163,14 @@ struct IssueDetailView: View {
     /// 「詳細」タブの中身。
     @ViewBuilder
     private var detailsContent: some View {
+        // どんな Issue かをすぐ読めるよう、説明をいちばん上に置く。
+        Section("説明") {
+            TextField("説明", text: $bodyDraft, prompt: Text("説明を書く"), axis: .vertical)
+                .lineLimit(3...12)
+                .labelsHidden()
+                .focused($focusedField, equals: .body)
+        }
+
         Section("情報") {
             Picker("ステータス", selection: statusBinding) {
                 ForEach(viewModel.statuses) { status in
@@ -191,13 +199,6 @@ struct IssueDetailView: View {
         }
 
         linksSection
-
-        Section("説明") {
-            TextField("説明", text: $bodyDraft, prompt: Text("説明を書く"), axis: .vertical)
-                .lineLimit(3...12)
-                .labelsHidden()
-                .focused($focusedField, equals: .body)
-        }
     }
 
     private var checklistSection: some View {
