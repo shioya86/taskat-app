@@ -105,6 +105,18 @@ struct ProjectSidebarView: View {
         }
         // macOS 26 の、スクロールする内容の端に置くバーとして配置する。
         // リストの内容がバーの下に隠れるとき、OS 標準のぼかしがかかる。
+        // 一番上に、アプリの印（マスカットの粒の絵とアプリの名前）を置く。
+        .safeAreaBar(edge: .top, spacing: 0) {
+            HStack(spacing: 8) {
+                MuscatBerryImage(size: 26)
+                Text(verbatim: "Taskat")
+                    .font(.title3.weight(.semibold))
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
+        }
         .safeAreaBar(edge: .bottom, spacing: 0) {
             UserProfileView()
         }

@@ -128,8 +128,14 @@ struct ReportView: View {
             }
             .listStyle(.inset)
         } else {
-            ContentUnavailableView("この期間に完了した Issue はありません", systemImage: "checkmark.circle")
-                .frame(maxHeight: .infinity)
+            ContentUnavailableView {
+                Label {
+                    Text("この期間に完了した Issue はありません")
+                } icon: {
+                    MuscatBerryImage()
+                }
+            }
+            .frame(maxHeight: .infinity)
         }
     }
 

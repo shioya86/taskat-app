@@ -8,6 +8,7 @@
 import SwiftUI
 
 /// メイン画面（カンバン）の背景。白を基調に、淡い赤と青がにじむグラデーション。
+/// 右下には、アプリのアイコンと同じ水彩画のマスカットの房を、透かしのように淡く重ねる。
 ///
 /// 格子状に並べた点に色を割り当て、そのあいだをなめらかにつなぐ `MeshGradient` で描く。
 /// 画像を使わないため、ウィンドウの大きさを変えても崩れない。
@@ -16,6 +17,30 @@ struct BoardBackground: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            gradient
+            cluster
+        }
+        .ignoresSafeArea()
+    }
+
+    /// 房の絵。ウィンドウの短い辺の 7 割の大きさで、右下の隅に少しはみ出させて置く。
+    private var cluster: some View {
+        GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height) * 0.7
+            Image("MuscatCluster")
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: side, height: side)
+                .opacity(colorScheme == .dark ? 0.14 : 0.22)
+                .position(x: proxy.size.width - side * 0.38, y: proxy.size.height - side * 0.36)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var gradient: some View {
         MeshGradient(
             width: 3,
             height: 3,
@@ -26,7 +51,6 @@ struct BoardBackground: View {
             ],
             colors: colorScheme == .dark ? Self.darkColors : Self.lightColors
         )
-        .ignoresSafeArea()
     }
 
     /// ライトモードの色。左上に淡い赤、右下に淡い青を置き、中央は白にする。

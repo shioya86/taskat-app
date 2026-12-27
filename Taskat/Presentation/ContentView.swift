@@ -98,7 +98,13 @@ struct ContentView: View {
                     }
                 }
             } else {
-                ContentUnavailableView("サイドバーから項目を選択してください", systemImage: "sidebar.left")
+                ContentUnavailableView {
+                    Label {
+                        Text("サイドバーから項目を選択してください")
+                    } icon: {
+                        MuscatBerryImage()
+                    }
+                }
             }
         }
         // 詳細パネルを開いても、サイドバー（200）、カンバンの列 1 つ分（260 と余白 32）、詳細パネル（420）が収まる幅にする。
