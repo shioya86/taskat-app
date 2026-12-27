@@ -672,7 +672,7 @@ final class BoardViewModel {
     /// - Throws: 本文が空、または長すぎるときは `DomainError`。
     func addComment(to issueID: Issue.ID, body: String) async throws {
         let comment = try await serialized {
-            try await self.useCases.comments.add(to: issueID, body: body)
+            try await self.useCases.comments.add(to: issueID, body: body, createdBy: .app)
         }
         comments.append(comment)
     }

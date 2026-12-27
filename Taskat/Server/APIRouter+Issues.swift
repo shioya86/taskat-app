@@ -192,7 +192,11 @@ extension APIRouter {
     func addComment(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
         let issue = try await issue(parameters)
         let body = try RequestBody(request.body)
-        let comment = try await useCases.comments.add(to: issue.id, body: try body.requiredString("body"))
+        let comment = try await useCases.comments.add(
+            to: issue.id,
+            body: try body.requiredString("body"),
+            createdBy: request.isFromMCP ? .mcp : .rest
+        )
         return changed(.json(201, CommentDTO(comment)))
     }
 

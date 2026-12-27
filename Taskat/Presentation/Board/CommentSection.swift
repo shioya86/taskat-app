@@ -29,6 +29,11 @@ struct CommentSection: View {
                     Text(comment.createdAt.formatted(date: .numeric, time: .shortened))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if let createdBy = comment.createdBy {
+                        Text(createdBy.displayName)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer()
                     Button {
                         onRemove(comment.id)

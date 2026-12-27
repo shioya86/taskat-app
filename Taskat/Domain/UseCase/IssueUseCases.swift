@@ -112,7 +112,7 @@ nonisolated struct IssueUseCases: Sendable {
         labelIDs: Set<IssueLabel.ID> = [],
         links: [ExternalLink] = [],
         checklist: [ChecklistItem] = [],
-        createdBy: IssueCreator
+        createdBy: Creator
     ) async throws -> Issue {
         guard let project = try await projects.fetchAll().first(where: { $0.id == projectID }) else {
             throw DomainError.projectNotFound(id: projectID)

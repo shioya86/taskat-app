@@ -327,14 +327,3 @@ struct IssueDetailView: View {
     )
         .frame(width: 420, height: 700)
 }
-
-private extension IssueCreator {
-    /// 詳細パネルに表示する名前。
-    var displayName: String {
-        switch self {
-        case .app: "ユーザー（手動）"
-        case .rest: "REST API"
-        case .mcp: "AI（MCP）"
-        }
-    }
-}

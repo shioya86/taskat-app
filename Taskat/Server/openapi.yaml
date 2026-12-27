@@ -900,11 +900,15 @@ components:
         updated_at: { type: string, format: date-time, description: 内容を最後に変更した日時。コメントの追加では変わらない }
     Comment:
       type: object
-      required: [id, body, created_at]
+      required: [id, body, created_at, created_by]
       properties:
         id: { type: string, format: uuid }
         body: { type: string }
         created_at: { type: string, format: date-time }
+        created_by:
+          type: [string, "null"]
+          enum: [app, rest, mcp, null]
+          description: どこから書いたか。`app` は画面、`rest` は REST API、`mcp` は MCP。作成元を記録する前に書いたコメントは `null`。
     ProjectList:
       type: object
       required: [items, count]

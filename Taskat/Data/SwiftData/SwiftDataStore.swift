@@ -114,7 +114,13 @@ actor SwiftDataStore {
         if let record = try modelContext.fetch(FetchDescriptor<CommentRecord>(predicate: #Predicate { $0.id == id })).first {
             record.body = comment.body
         } else {
-            modelContext.insert(CommentRecord(id: comment.id, issueID: comment.issueID, body: comment.body, createdAt: comment.createdAt))
+            modelContext.insert(CommentRecord(
+                id: comment.id,
+                issueID: comment.issueID,
+                body: comment.body,
+                createdAt: comment.createdAt,
+                createdBy: comment.createdBy?.rawValue
+            ))
         }
         try modelContext.save()
     }

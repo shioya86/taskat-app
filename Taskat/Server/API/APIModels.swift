@@ -157,11 +157,27 @@ nonisolated struct CommentDTO: Encodable, Sendable {
     let id: UUID
     let body: String
     let createdAt: Date
+    /// どこから書いたか（app、rest、mcp）。記録を始める前に書いたコメントは null。
+    let createdBy: String?
 
     init(_ comment: IssueComment) {
         id = comment.id
         body = comment.body
         createdAt = comment.createdAt
+        createdBy = comment.createdBy?.rawValue
+    }
+
+    // 作成元がないときも項目を省かず、null を書き出す。
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(body, forKey: .body)
+        try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(createdBy, forKey: .createdBy)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, body, createdAt, createdBy
     }
 }
 

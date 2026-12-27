@@ -60,7 +60,7 @@ extension UseCases {
     ///
     /// - Throws: 保存先を開けない、データの形を移し替えられないときは SwiftData のエラー。
     static func persistent() throws -> UseCases {
-        let schema = Schema(versionedSchema: SchemaV3.self)
+        let schema = Schema(versionedSchema: SchemaV4.self)
         let container = try ModelContainer(
             for: schema,
             migrationPlan: TaskatMigrationPlan.self,

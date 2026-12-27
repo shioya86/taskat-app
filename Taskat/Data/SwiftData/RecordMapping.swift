@@ -94,7 +94,7 @@ nonisolated extension IssueRecord {
             links: RecordCoding.decodeLinks(linksJSON),
             checklist: checklist,
             createdAt: createdAt,
-            createdBy: createdBy.flatMap(IssueCreator.init(rawValue:)),
+            createdBy: createdBy.flatMap(Creator.init(rawValue:)),
             updatedAt: updatedAt
         )
     }
@@ -127,7 +127,13 @@ nonisolated extension IssueRecord {
 
 nonisolated extension CommentRecord {
     func toDomain() throws -> IssueComment {
-        try IssueComment(id: id, issueID: issueID, body: body, createdAt: createdAt)
+        try IssueComment(
+            id: id,
+            issueID: issueID,
+            body: body,
+            createdAt: createdAt,
+            createdBy: createdBy.flatMap(Creator.init(rawValue:))
+        )
     }
 }
 

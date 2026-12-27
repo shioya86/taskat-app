@@ -9,7 +9,7 @@ import Foundation
 import SwiftData
 
 // SwiftData に保存するデータの形（版 3）。
-// 版 2 から、Issue にどこから作ったか（createdBy）を足した。ほかの型は版 1 と同じものを使う。
+// 版 2 から、Issue に、どこから作ったか（createdBy）を足した。ほかの型は版 1 と同じものを使う。
 
 nonisolated enum SchemaV3: VersionedSchema {
     static let versionIdentifier = Schema.Version(3, 0, 0)
@@ -41,7 +41,7 @@ nonisolated enum SchemaV3: VersionedSchema {
         /// チェックリストを JSON にしたもの。
         var checklistJSON: Data
         var createdAt: Date
-        /// どこから作ったか（IssueCreator の rawValue）。版 2 から移したデータは nil になる。
+        /// どこから作ったか（Creator の rawValue）。版 2 から移したデータは nil になる。
         var createdBy: String?
         var updatedAt: Date
 
@@ -70,25 +70,3 @@ nonisolated enum SchemaV3: VersionedSchema {
         }
     }
 }
-
-/// 版の移し替えの手順。
-nonisolated enum TaskatMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self, SchemaV3.self]
-    }
-
-    /// どの版の間も、項目を足しただけなので、SwiftData が自動で移す。
-    static var stages: [MigrationStage] {
-        [
-            .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
-            .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
-        ]
-    }
-}
-
-// 今の版の型を、版を書かずに使えるようにする。
-typealias ProjectRecord = SchemaV1.ProjectRecord
-typealias IssueRecord = SchemaV3.IssueRecord
-typealias CommentRecord = SchemaV1.CommentRecord
-typealias StatusRecord = SchemaV1.StatusRecord
-typealias LabelRecord = SchemaV1.LabelRecord
