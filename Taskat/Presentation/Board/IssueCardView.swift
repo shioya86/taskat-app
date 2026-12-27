@@ -52,6 +52,15 @@ struct IssueCardView: View {
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let next = issue.checklist.first(where: { !$0.isDone }) {
+                // チェックリストの今の項目（上から見て最初の未完了の項目）。どこまで進んでいるかを示す。
+                Label(next.text, systemImage: "arrow.turn.down.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help("次：\(next.text)")
+            }
             if issue.dueDate != nil || !issue.checklist.isEmpty || commentCount > 0 {
                 HStack(spacing: 10) {
                     if let dueDate = issue.dueDate {

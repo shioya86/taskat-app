@@ -144,6 +144,26 @@ extension APIRouter {
         return changed(try await issueResponse(updated, status: 201))
     }
 
+    func reorderChecklist(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        let body = try RequestBody(request.body)
+        guard let texts = try body.stringArray("items") else {
+            throw RequestError("items にチェックリストの項目の id の配列を指定してください。")
+        }
+        let ids = try texts.map { text in
+            guard let id = UUID(uuidString: text) else {
+                throw RequestError("items には UUID の配列を指定してください。")
+            }
+            return id
+        }
+        let updated = try await useCases.issues.reorderChecklist(
+            ids,
+            in: issue.id,
+            expectedUpdatedAt: try body.dateTime("expected_updated_at")
+        )
+        return changed(try await issueResponse(updated))
+    }
+
     func updateChecklistItem(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
         let issue = try await issue(parameters)
         let body = try RequestBody(request.body)

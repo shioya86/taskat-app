@@ -637,6 +637,16 @@ final class BoardViewModel {
         performOnIssue { try await $0.toggleChecklistItem(itemID, in: issueID) }
     }
 
+    /// チェックリストの項目を並べ替える。並べ替えの画面の `List` の `onMove` から呼ぶ。
+    func moveChecklistItems(in issueID: Issue.ID, fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        guard let issue = issues.first(where: { $0.id == issueID }) else {
+            return
+        }
+        var ids = issue.checklist.map(\.id)
+        ids.move(fromOffsets: offsets, toOffset: destination)
+        performOnIssue { try await $0.reorderChecklist(ids, in: issueID) }
+    }
+
     /// チェックリストの項目を削除する。
     func removeChecklistItem(_ itemID: ChecklistItem.ID, from issueID: Issue.ID) {
         performOnIssue { try await $0.removeChecklistItem(itemID, from: issueID) }

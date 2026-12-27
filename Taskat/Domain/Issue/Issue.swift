@@ -220,6 +220,25 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     }
 
     /// チェックリストの項目を削除する。見つからなければ何もしない。
+    /// チェックリストを並べ替える。渡した id の順に並べ、渡さなかった項目は、その後ろに今の順で並べる。
+    /// 順番が変わらなければ何もしない。
+    ///
+    /// - Throws: チェックリストにない id が含まれていれば `DomainError.checklistItemNotFound`。
+    mutating func reorderChecklist(_ orderedIDs: [ChecklistItem.ID]) throws {
+        if let unknown = orderedIDs.first(where: { id in !checklist.contains { $0.id == id } }) {
+            throw DomainError.checklistItemNotFound(id: unknown)
+        }
+        var seen = Set<ChecklistItem.ID>()
+        let listed = orderedIDs.filter { seen.insert($0).inserted }
+        let reordered = listed.compactMap { id in checklist.first { $0.id == id } }
+            + checklist.filter { !seen.contains($0.id) }
+        guard reordered.map(\.id) != checklist.map(\.id) else {
+            return
+        }
+        checklist = reordered
+        updatedAt = .now
+    }
+
     /// チェックリストの項目の完了の印を、指定した状態にする。すでにその状態なら何もしない。
     mutating func setChecklistItem(id: ChecklistItem.ID, isDone: Bool) {
         guard let index = checklist.firstIndex(where: { $0.id == id }), checklist[index].isDone != isDone else {

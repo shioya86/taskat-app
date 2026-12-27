@@ -55,6 +55,7 @@ nonisolated struct APIRouter: Sendable {
         Route(method: "POST", pattern: "/api/issues/{key}/links") { router, request, parameters in try await router.addLink(request, parameters) },
         Route(method: "DELETE", pattern: "/api/issues/{key}/links/{id}") { router, request, parameters in try await router.removeLink(request, parameters) },
         Route(method: "POST", pattern: "/api/issues/{key}/checklist") { router, request, parameters in try await router.addChecklistItem(request, parameters) },
+        Route(method: "PUT", pattern: "/api/issues/{key}/checklist/order") { router, request, parameters in try await router.reorderChecklist(request, parameters) },
         Route(method: "PATCH", pattern: "/api/issues/{key}/checklist/{id}") { router, request, parameters in try await router.updateChecklistItem(request, parameters) },
         Route(method: "DELETE", pattern: "/api/issues/{key}/checklist/{id}") { router, request, parameters in try await router.removeChecklistItem(request, parameters) },
         Route(method: "GET", pattern: "/api/issues/{key}/comments") { router, _, parameters in try await router.listComments(parameters) },
