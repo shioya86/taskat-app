@@ -387,6 +387,17 @@ final class BoardViewModel {
         return result.isNew
     }
 
+    // MARK: - 書き出し
+
+    /// 保存しているデータをすべて、書き出しのファイルの形式（JSON）にする。
+    func exportedData() async throws -> Data {
+        let data = try await serialized {
+            try await self.useCases.backup.export()
+        }
+        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        return try BackupFile(data, appVersion: appVersion).encoded()
+    }
+
     // MARK: - プロジェクト
 
     /// プロジェクトを追加し、サイドバーで選択する。

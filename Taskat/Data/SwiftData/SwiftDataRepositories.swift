@@ -18,6 +18,7 @@ nonisolated struct SwiftDataProjectRepository: ProjectRepository {
     func saveOrder(_ projectIDs: [Project.ID]) async throws { try await store.saveProjectOrder(projectIDs) }
     func delete(id: Project.ID) async throws { try await store.deleteProject(id: id) }
     func nextIssueNumber(for projectID: Project.ID) async throws -> Int { try await store.nextIssueNumber(projectID: projectID) }
+    func lastIssueNumbers() async throws -> [Project.ID: Int] { try await store.lastIssueNumbers() }
 }
 
 nonisolated struct SwiftDataIssueRepository: IssueRepository {
