@@ -16,12 +16,12 @@ actor InMemoryProjectRepository: ProjectRepository {
     private var projects: [Project]
 
     /// プロジェクトごとに最後に振った Issue の番号。
-    private var lastIssueNumbers: [Project.ID: Int]
+    private var issueNumbers: [Project.ID: Int]
 
     /// - Parameter lastIssueNumbers: すでにある Issue の番号の最大値。仮データを入れるときに渡す。
     init(projects: [Project] = [], lastIssueNumbers: [Project.ID: Int] = [:]) {
         self.projects = projects
-        self.lastIssueNumbers = lastIssueNumbers
+        self.issueNumbers = lastIssueNumbers
     }
 
     func fetchAll() -> [Project] {
@@ -42,13 +42,17 @@ actor InMemoryProjectRepository: ProjectRepository {
 
     func delete(id: Project.ID) {
         projects.removeAll { $0.id == id }
-        lastIssueNumbers[id] = nil
+        issueNumbers[id] = nil
     }
 
     func nextIssueNumber(for projectID: Project.ID) -> Int {
-        let number = (lastIssueNumbers[projectID] ?? 0) + 1
-        lastIssueNumbers[projectID] = number
+        let number = (issueNumbers[projectID] ?? 0) + 1
+        issueNumbers[projectID] = number
         return number
+    }
+
+    func lastIssueNumbers() -> [Project.ID: Int] {
+        Dictionary(uniqueKeysWithValues: projects.map { ($0.id, issueNumbers[$0.id] ?? 0) })
     }
 }
 

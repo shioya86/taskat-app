@@ -61,6 +61,10 @@ actor SwiftDataStore {
         return record.lastIssueNumber
     }
 
+    func lastIssueNumbers() throws -> [UUID: Int] {
+        Dictionary(uniqueKeysWithValues: try projectRecords().map { ($0.id, $0.lastIssueNumber) })
+    }
+
     // MARK: - Issue
 
     func fetchIssues() throws -> [Issue] {

@@ -53,6 +53,13 @@ struct TaskatApp: App {
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(container.startupError != nil)
             }
+            // データの書き出しは、「ファイル」のメニューの、保存の項目の並びに置く。
+            CommandGroup(replacing: .saveItem) {
+                Button("書き出す…") {
+                    DataExporter.export(viewModel: viewModel)
+                }
+                .disabled(container.startupError != nil)
+            }
         }
 
         // 設定ウィンドウ。メニューの「Taskat ▸ 設定…」と ⌘, は、SwiftUI が自動で用意する。

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.14.0
+  version: 0.15.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -49,6 +49,7 @@ tags:
   - name: ステータスとラベル
   - name: 取り組み
   - name: レポート
+  - name: データ
 paths:
   /api:
     get:
@@ -939,6 +940,23 @@ paths:
                 $ref: "#/components/schemas/Report"
         "400": { $ref: "#/components/responses/BadRequest" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/export:
+    get:
+      tags: [データ]
+      summary: データの書き出し
+      description: |
+        Taskat に保存しているデータを、すべて 1 つの JSON にして返す。アプリのメニューの「書き出す…」で保存するファイルと同じ形式。
+        アーカイブしたプロジェクトとその Issue も含める。バックアップに使う。
+        参照（Issue のプロジェクト、ステータス、ラベル、取り組み、コメントの Issue）は id で持つ。
+        ファイルの形を変えるときは format_version を上げる。
+      operationId: exportData
+      responses:
+        "200":
+          description: 書き出したデータ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupFile"
 components:
   parameters:
     IncludeArchived:
@@ -1104,6 +1122,126 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+    BackupFile:
+      type: object
+      required: [format, format_version, exported_at, app_version, statuses, labels, initiatives, projects, issues, comments]
+      properties:
+        format: { type: string, enum: [taskat-backup], description: Taskat の書き出しのファイルであることを表す }
+        format_version: { type: integer, description: ファイルの形式の版。今は 1 }
+        exported_at: { type: string, format: date-time }
+        app_version: { type: string, description: 書き出したアプリの版 }
+        statuses:
+          type: array
+          description: ステータス。カンバンの左から右の順
+          items:
+            type: object
+            required: [id, name, category]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              category: { type: string, enum: [todo, inProgress, done] }
+        labels:
+          type: array
+          items:
+            type: object
+            required: [id, name, color]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              color: { type: string }
+        initiatives:
+          type: array
+          items:
+            type: object
+            required: [id, name, body, created_at]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              body: { type: string }
+              target_date: { type: string, format: date-time }
+              created_at: { type: string, format: date-time }
+        projects:
+          type: array
+          description: プロジェクト。サイドバーの並び順
+          items:
+            type: object
+            required: [id, key, name, body, links, color, icon, created_at, last_issue_number]
+            properties:
+              id: { type: string, format: uuid }
+              key: { type: string }
+              name: { type: string }
+              body: { type: string }
+              links: { type: array, items: { $ref: "#/components/schemas/BackupLink" } }
+              color: { type: string }
+              icon: { type: string }
+              archived_at: { type: string, format: date-time }
+              created_at: { type: string, format: date-time }
+              last_issue_number: { type: integer, description: これまでに振った課題の番号の最大値。消した Issue の番号を使い回さないために持つ }
+        issues:
+          type: array
+          items:
+            type: object
+            required: [id, project_id, number, title, body, status_id, is_flagged, position, label_ids, links, checklist, created_at, updated_at]
+            properties:
+              id: { type: string, format: uuid }
+              project_id: { type: string, format: uuid }
+              number: { type: integer, description: 課題の番号。課題キーは、プロジェクトのキーとこの番号からなる }
+              title: { type: string }
+              body: { type: string }
+              status_id: { type: string, format: uuid }
+              start_date: { type: string, format: date-time }
+              due_date: { type: string, format: date-time }
+              priority: { type: string, enum: [low, medium, high] }
+              is_flagged: { type: boolean }
+              resolution: { type: string, enum: [done, wont_do] }
+              completed_at: { type: string, format: date-time }
+              remote:
+                type: object
+                required: [service, external_id, url, status, category, title, synced_at]
+                properties:
+                  service: { type: string }
+                  external_id: { type: string }
+                  url: { type: string }
+                  status: { type: string }
+                  category: { type: string, enum: [todo, inProgress, done] }
+                  title: { type: string }
+                  synced_at: { type: string, format: date-time }
+              position: { type: integer, description: 同じプロジェクトとステータスの中での並び順 }
+              label_ids: { type: array, items: { type: string, format: uuid } }
+              initiative_id: { type: string, format: uuid }
+              links: { type: array, items: { $ref: "#/components/schemas/BackupLink" } }
+              checklist:
+                type: array
+                items:
+                  type: object
+                  required: [id, text, state, note, prerequisite]
+                  properties:
+                    id: { type: string, format: uuid }
+                    text: { type: string }
+                    state: { type: string, enum: [open, done, cancelled] }
+                    note: { type: string }
+                    prerequisite: { type: string }
+              created_at: { type: string, format: date-time }
+              created_by: { type: string, enum: [app, rest, mcp] }
+              updated_at: { type: string, format: date-time }
+        comments:
+          type: array
+          items:
+            type: object
+            required: [id, issue_id, body, created_at]
+            properties:
+              id: { type: string, format: uuid }
+              issue_id: { type: string, format: uuid }
+              body: { type: string }
+              created_at: { type: string, format: date-time }
+              created_by: { type: string, enum: [app, rest, mcp] }
+    BackupLink:
+      type: object
+      required: [id, url]
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string }
+        title: { type: string }
     Report:
       type: object
       required: [from, to, include_wont_do, issue_count, groups]
