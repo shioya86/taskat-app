@@ -94,6 +94,14 @@ struct ProjectSidebarView: View {
                     }
                 }
             }
+
+            // ステータスとラベルは、すべてのプロジェクトに共通のため、プロジェクトの外の区切りに置く。
+            Section("共通") {
+                Label("ステータス", systemImage: "rectangle.split.3x1")
+                    .tag(SidebarItem.statuses)
+                Label("ラベル", systemImage: "tag")
+                    .tag(SidebarItem.labels)
+            }
         }
         // macOS 26 の、スクロールする内容の端に置くバーとして配置する。
         // リストの内容がバーの下に隠れるとき、OS 標準のぼかしがかかる。
