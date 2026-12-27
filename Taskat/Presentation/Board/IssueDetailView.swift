@@ -31,6 +31,10 @@ struct IssueDetailView: View {
     /// タイトルが規則に違反していたときのメッセージ。
     @State private var titleError: String?
 
+    /// タイトルを書き換えている最中か。誤って書き換えないよう、ふだんはタイトルを文字として表示し、
+    /// 鉛筆のボタンかダブルクリックで書き換えを始める。
+    @State private var isEditingTitle = false
+
     @FocusState private var focusedField: Field?
 
     private enum Field {
@@ -83,7 +87,8 @@ struct IssueDetailView: View {
                     Image(systemName: "xmark")
                 }
                 .buttonStyle(.borderless)
-                .keyboardShortcut(.cancelAction)
+                // タイトルの書き換え中は、Esc を書き換えの取り消しに使うため、閉じるボタンには割り当てない。
+                .keyboardShortcut(isEditingTitle ? nil : .cancelAction)
                 .help("詳細を閉じる（Esc）")
             }
             .padding(.horizontal, 20)
@@ -113,39 +118,80 @@ struct IssueDetailView: View {
             }
             .formStyle(.grouped)
         }
-        // 入力欄から離れたら、入力中のタイトルと説明を反映する。
+        // 説明の入力欄から離れたら、入力中の説明を反映する。
         .onChange(of: focusedField) { oldValue, _ in
             switch oldValue {
-            case .title: commitTitle()
+            // タイトルは「保存」か Return で確定するため、入力欄から離れただけでは反映しない。
+            // 離れたときに反映すると、「キャンセル」を押したときにも先に反映されてしまう。
+            case .title: break
             case .body: commitBody()
             case nil: break
             }
         }
         // 入力中のまま詳細パネルを閉じたり、別の Issue を選んだりしたときも、入力を失わないよう反映する。
         .onDisappear {
-            commitTitle()
+            if isEditingTitle {
+                commitTitle()
+            }
             commitBody()
         }
     }
 
-    /// タイトルの入力欄。タブを切り替えても常に表示する。
+    /// タイトル。タブを切り替えても常に表示する。
+    ///
+    /// ふだんは文字として表示し、タイトルのすぐ後ろの鉛筆のボタンかダブルクリックで入力欄に切り替える。
+    /// 入力欄では、「保存」か Return で確定し、「キャンセル」か Esc で取り消す。
     private var titleField: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            TextField("タイトル", text: $titleDraft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.title3.bold())
-                .labelsHidden()
-                .focused($focusedField, equals: .title)
-                // 長いタイトルを折り返して見せるため複数行の入力欄にしているが、タイトルは 1 行の文なので、
-                // Return では改行を入れずに確定する。
-                .onKeyPress(.return) {
-                    commitTitle()
-                    return .handled
+        VStack(alignment: .leading, spacing: 6) {
+            if isEditingTitle {
+                // 書き換え中であることがひと目でわかるよう、枠のある入力欄にする。
+                TextField("タイトル", text: $titleDraft, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.title3.bold())
+                    .labelsHidden()
+                    .focused($focusedField, equals: .title)
+                    // 長いタイトルを折り返して見せるため複数行の入力欄にしているが、タイトルは 1 行の文なので、
+                    // Return では改行を入れずに確定する。
+                    .onKeyPress(.return) {
+                        commitTitle()
+                        return .handled
+                    }
+                    .onExitCommand(perform: cancelTitleEditing)
+                    .onAppear {
+                        focusedField = .title
+                    }
+                HStack {
+                    if let titleError {
+                        Text(titleError)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    } else {
+                        Text("Return で保存、Esc でキャンセル")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("キャンセル", action: cancelTitleEditing)
+                    Button("保存", action: commitTitle)
+                        .buttonStyle(.borderedProminent)
                 }
-            if let titleError {
-                Text(titleError)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                .controlSize(.small)
+            } else {
+                // 鉛筆のボタンは、上の操作のボタン（すぐやる、削除、閉じる）から離し、タイトルのすぐ後ろに置く。
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(issue.title)
+                        .font(.title3.bold())
+                        .textSelection(.enabled)
+                        .onTapGesture(count: 2, perform: startTitleEditing)
+                    Button(action: startTitleEditing) {
+                        Image(systemName: "pencil")
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("タイトルを編集")
+                    .accessibilityLabel("タイトルを編集")
+                    Spacer(minLength: 0)
+                }
             }
         }
     }
@@ -260,12 +306,27 @@ struct IssueDetailView: View {
 
     // MARK: - 反映
 
-    /// 入力中のタイトルを反映する。規則に違反していれば反映せず、理由を表示する。
+    /// タイトルの書き換えを始める。今のタイトルを入力欄に入れる。
+    private func startTitleEditing() {
+        titleDraft = issue.title
+        titleError = nil
+        isEditingTitle = true
+    }
+
+    /// タイトルの書き換えをやめ、入力した内容を捨てる。
+    private func cancelTitleEditing() {
+        titleDraft = issue.title
+        titleError = nil
+        isEditingTitle = false
+    }
+
+    /// 入力中のタイトルを反映し、書き換えを終える。規則に違反していれば書き換えを続け、理由を表示する。
     private func commitTitle() {
         Task {
             do {
                 try await viewModel.retitleIssue(issue.id, to: titleDraft)
                 titleError = nil
+                isEditingTitle = false
             } catch let error as DomainError {
                 titleError = error.message
             } catch {
