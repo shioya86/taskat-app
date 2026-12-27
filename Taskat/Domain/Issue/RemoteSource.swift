@@ -9,7 +9,7 @@ import Foundation
 
 /// 同期の Issue の取り込み元。リモート（Jira、GitHub Issues など）の Issue を指し、最後に同期したときのリモートの状態を持つ。
 ///
-/// Taskat はリモートに接続しない。取り込みと書き戻しは、サービスごとのスクリプトが REST で行う。
+/// Taskat はリモートに接続せず、リモートを変えることもない。リモートの状態は、AI エージェントが読んで REST や MCP で記録する。
 /// リモートの状態は、ステータスが Taskat と食い違っていないかを確かめるため（要確認の印）と、画面に見せるために持つ。
 nonisolated struct RemoteSource: Equatable, Sendable {
     static let serviceLimit = 50
