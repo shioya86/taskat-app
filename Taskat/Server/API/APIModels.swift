@@ -94,11 +94,15 @@ nonisolated struct ChecklistItemDTO: Encodable, Sendable {
     let id: UUID
     let text: String
     let isDone: Bool
+    let note: String
+    let prerequisite: String
 
     init(_ item: ChecklistItem) {
         id = item.id
         text = item.text
         isDone = item.isDone
+        note = item.note
+        prerequisite = item.prerequisite
     }
 }
 

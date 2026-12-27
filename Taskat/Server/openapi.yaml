@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -441,7 +441,9 @@ paths:
               type: object
               required: [text]
               properties:
-                text: { type: string, description: 100 文字以内 }
+                text: { type: string, description: 項目の文。100 文字以内 }
+                note: { type: string, description: やることの詳細。2000 文字以内。省くと空 }
+                prerequisite: { type: string, description: 先に終わらせること。500 文字以内。省くと空 }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
       responses:
         "201": { description: 加えた後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
@@ -475,7 +477,8 @@ paths:
   /api/issues/{key}/checklist/{id}:
     patch:
       tags: [Issue]
-      summary: チェックリストの項目の完了の印を付ける、または外す
+      summary: チェックリストの項目を変更する
+      description: 指定した値だけを変える。text、note、prerequisite、is_done のどれか 1 つ以上を指定する。
       operationId: updateChecklistItem
       parameters:
         - $ref: "#/components/parameters/IssueKey"
@@ -486,8 +489,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [is_done]
               properties:
+                text: { type: string, description: 項目の文。100 文字以内 }
+                note: { type: string, description: やることの詳細。2000 文字以内。空にすると詳細なし }
+                prerequisite: { type: string, description: 先に終わらせること。500 文字以内。空にすると指定なし }
                 is_done: { type: boolean }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
       responses:
@@ -857,11 +862,13 @@ components:
         color: { $ref: "#/components/schemas/PaletteColor" }
     ChecklistItem:
       type: object
-      required: [id, text, is_done]
+      required: [id, text, is_done, note, prerequisite]
       properties:
         id: { type: string, format: uuid }
-        text: { type: string }
+        text: { type: string, description: 項目の文。短い見出しとして書く }
         is_done: { type: boolean }
+        note: { type: string, description: やることの詳細。空なら詳細なし }
+        prerequisite: { type: string, description: 先に終わらせること（例：「#23 の後」）。文章で書き、アプリは解釈しない。空なら指定なし }
     Issue:
       type: object
       required: [id, key, title, body, project, status, due_date, priority, is_flagged, is_overdue, position, labels, links, checklist, comment_count, created_at, created_by, updated_at]

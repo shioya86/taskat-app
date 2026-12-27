@@ -261,6 +261,29 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         updatedAt = .now
     }
 
+    /// チェックリストの項目の文、やることの詳細、先に終わらせることを変更する。完了の印は変えない。
+    /// 内容が変わらなければ何もしない。
+    ///
+    /// - Throws: 項目がなければ `DomainError.checklistItemNotFound`。
+    ///   文などが規則に違反していれば、`ChecklistItem` の初期化と同じ `DomainError`。
+    mutating func editChecklistItem(id: ChecklistItem.ID, text: String, note: String, prerequisite: String) throws {
+        guard let index = checklist.firstIndex(where: { $0.id == id }) else {
+            throw DomainError.checklistItemNotFound(id: id)
+        }
+        let edited = try ChecklistItem(
+            id: id,
+            text: text,
+            isDone: checklist[index].isDone,
+            note: note,
+            prerequisite: prerequisite
+        )
+        guard edited != checklist[index] else {
+            return
+        }
+        checklist[index] = edited
+        updatedAt = .now
+    }
+
     /// 列内の順序を変更する。並べ替えは内容の変更ではないため、更新日時は変えない。
     mutating func updatePosition(_ newPosition: Int) {
         position = newPosition

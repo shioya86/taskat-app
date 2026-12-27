@@ -23,6 +23,10 @@ nonisolated struct StoredChecklistItem: Codable {
     var id: UUID
     var text: String
     var isDone: Bool
+    /// やることの詳細。詳細を持つ前に保存した項目にはないため、省略できるようにする。
+    var note: String?
+    /// 先に終わらせること。これを持つ前に保存した項目にはないため、省略できるようにする。
+    var prerequisite: String?
 }
 
 nonisolated enum RecordCoding {
@@ -78,7 +82,15 @@ nonisolated extension ProjectRecord {
 nonisolated extension IssueRecord {
     func toDomain() throws -> Issue {
         let checklist = try RecordCoding.decode([StoredChecklistItem].self, from: checklistJSON)
-            .map { try ChecklistItem(id: $0.id, text: $0.text, isDone: $0.isDone) }
+            .map {
+                try ChecklistItem(
+                    id: $0.id,
+                    text: $0.text,
+                    isDone: $0.isDone,
+                    note: $0.note ?? "",
+                    prerequisite: $0.prerequisite ?? ""
+                )
+            }
         return try Issue(
             id: id,
             projectID: projectID,
@@ -115,7 +127,15 @@ nonisolated extension IssueRecord {
         labelIDsJSON = try RecordCoding.encode(issue.labelIDs.sorted { $0.uuidString < $1.uuidString })
         linksJSON = try RecordCoding.encodeLinks(issue.links)
         checklistJSON = try RecordCoding.encode(
-            issue.checklist.map { StoredChecklistItem(id: $0.id, text: $0.text, isDone: $0.isDone) }
+            issue.checklist.map {
+                StoredChecklistItem(
+                    id: $0.id,
+                    text: $0.text,
+                    isDone: $0.isDone,
+                    note: $0.note,
+                    prerequisite: $0.prerequisite
+                )
+            }
         )
         createdAt = issue.createdAt
         createdBy = issue.createdBy?.rawValue

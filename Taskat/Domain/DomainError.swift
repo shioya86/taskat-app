@@ -121,6 +121,12 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// チェックリストの項目の文が長すぎる。
     case checklistItemTooLong(length: Int, limit: Int)
 
+    /// チェックリストの項目のやることの詳細が長すぎる。
+    case checklistNoteTooLong(length: Int, limit: Int)
+
+    /// チェックリストの項目の先に終わらせることが長すぎる。
+    case checklistPrerequisiteTooLong(length: Int, limit: Int)
+
     /// コメントの本文が空（前後の空白と改行を除いて 0 文字）だった。
     case emptyCommentBody
 

@@ -12,6 +12,8 @@ import SwiftUI
 /// 項目を縦の線でつなぎ、完了した項目、今の項目（上から見て最初の未完了の項目）、まだの項目で見た目を変える。
 /// 色で塗るのは完了した項目だけで、今の項目は濃い輪郭と太字で示す。
 /// 丸を押すと完了の印を付け外しできる。削除は、確認のダイアログで確かめてから行う。
+/// 項目の文の下に、先に終わらせること（未完了の項目だけ）と、やることの詳細（枠に入れて 3 行まで）を表示する。
+/// 項目をダブルクリックするか、右クリックの「編集…」を選ぶと、`onEdit` が呼ばれる。
 /// 並べ替えは、この部品ではなく `ChecklistReorderView` で行う。
 struct ChecklistTimelineView: View {
     let items: [ChecklistItem]
@@ -24,6 +26,9 @@ struct ChecklistTimelineView: View {
 
     /// 削除が確かめられたときに呼ばれる。
     let onRemove: (ChecklistItem.ID) -> Void
+
+    /// 項目の編集が求められたときに呼ばれる。
+    let onEdit: (ChecklistItem.ID) -> Void
 
     @State private var text = ""
     @State private var errorMessage: String?
@@ -63,31 +68,60 @@ struct ChecklistTimelineView: View {
         let nextIsDone = items.firstIndex(where: { $0.id == item.id }).flatMap { index in
             index + 1 < items.count ? items[index + 1].isDone : nil
         } ?? false
-        return HStack(alignment: .top, spacing: 10) {
+        return HStack(alignment: .top, spacing: 6) {
             VStack(spacing: 0) {
                 // 上の線。完了した項目へつながる線には色を付ける。
                 line(isDone: item.isDone)
-                    .frame(height: 6)
+                    .frame(height: 3)
                     .opacity(isFirst ? 0 : 1)
                 marker(item, isCurrent: isCurrent)
                 // 下の線。行の高さいっぱいに伸ばし、次の行の上の線につなげる。
                 line(isDone: nextIsDone)
                     .frame(maxHeight: .infinity)
             }
-            .frame(width: 20)
+            .frame(width: 16)
 
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("#\(number)")
-                    .font(.callout.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 22, alignment: .trailing)
-                Text(item.text)
-                    .fontWeight(isCurrent ? .semibold : .regular)
-                    .foregroundStyle(item.isDone || isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            // 番号と文を 1 行に並べ、先に終わらせることとやることは、番号の左端からそろえて下に置く。
+            // 詳細を文の位置まで下げると右に寄って見え、幅も狭くなるため。
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("#\(number)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Text(item.text)
+                        .fontWeight(isCurrent ? .semibold : .regular)
+                        .foregroundStyle(item.isDone || isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                }
+                if !item.prerequisite.isEmpty && !item.isDone {
+                    // 先に終わらせることは、終わった項目では不要になるため、未完了の項目だけに出す。
+                    Label(item.prerequisite, systemImage: "hourglass")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .lineLimit(2)
+                        .help("先に終わらせること：\(item.prerequisite)")
+                }
+                if !item.note.isEmpty {
+                    // やることの詳細は、項目の文と分けて、薄い背景の枠の中に 3 行まで見せる。全体は編集の画面で読む。
+                    // 詳細をここに書けるため、項目の文は短く書ける。
+                    Text(item.note)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                        .padding(.top, 1)
+                        .help(item.note)
+                }
             }
-            .padding(.top, 6)
-            .padding(.bottom, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 3)
+            .padding(.bottom, 6)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                onEdit(item.id)
+            }
 
             Button {
                 itemPendingDeletion = item
@@ -96,13 +130,16 @@ struct ChecklistTimelineView: View {
             }
             .buttonStyle(.borderless)
             .foregroundStyle(.secondary)
-            .padding(.top, 6)
+            .padding(.top, 3)
             .help("項目を削除")
             .accessibilityLabel("項目を削除")
         }
         // 線を行の高さに合わせて伸ばすため、行の高さを中身から決める。
         .fixedSize(horizontal: false, vertical: true)
         .contextMenu {
+            Button("編集…") {
+                onEdit(item.id)
+            }
             Button("削除…", role: .destructive) {
                 itemPendingDeletion = item
             }
@@ -111,17 +148,17 @@ struct ChecklistTimelineView: View {
 
     /// 最後の行。項目を追加する入力欄を、タイムラインの続きとして置く。
     private var addRow: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 6) {
             VStack(spacing: 0) {
                 line(isDone: false)
-                    .frame(height: 6)
+                    .frame(height: 3)
                     .opacity(items.isEmpty ? 0 : 1)
                 Image(systemName: "plus.circle")
-                    .font(.title3)
+                    .font(.body)
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
-            .frame(width: 20)
+            .frame(width: 16)
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -137,7 +174,7 @@ struct ChecklistTimelineView: View {
                         .foregroundStyle(.red)
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 1)
         }
     }
 
@@ -153,7 +190,7 @@ struct ChecklistTimelineView: View {
         } label: {
             // 色で塗るのは完了した項目だけにする。今の項目は、塗らずに濃い輪郭と太い線で示し、完了と見分けやすくする。
             Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
-                .font(.title3.weight(isCurrent ? .bold : .regular))
+                .font(.body.weight(isCurrent ? .bold : .regular))
                 .foregroundStyle(item.isDone ? AnyShapeStyle(.tint) : (isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary)))
         }
         .buttonStyle(.borderless)
@@ -188,7 +225,7 @@ struct ChecklistTimelineView: View {
     ]
     Form {
         Section {
-            ChecklistTimelineView(items: items, onToggle: { _ in }, onAdd: { _ in }, onRemove: { _ in })
+            ChecklistTimelineView(items: items, onToggle: { _ in }, onAdd: { _ in }, onRemove: { _ in }, onEdit: { _ in })
         }
     }
     .formStyle(.grouped)

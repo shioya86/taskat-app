@@ -92,6 +92,10 @@ nonisolated extension DomainError {
             "チェックリストの項目を入力してください。"
         case .checklistItemTooLong(let length, let limit):
             "チェックリストの項目が長すぎます（\(length) / \(limit) 文字）。項目を分けてください。"
+        case .checklistNoteTooLong(let length, let limit):
+            "チェックリストの項目のやることが長すぎます（\(length) / \(limit) 文字）。"
+        case .checklistPrerequisiteTooLong(let length, let limit):
+            "チェックリストの項目の先に終わらせることが長すぎます（\(length) / \(limit) 文字）。"
         case .emptyCommentBody:
             "コメントを入力してください。"
         case .commentBodyTooLong(let length, let limit):
