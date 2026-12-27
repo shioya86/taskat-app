@@ -11,6 +11,7 @@ import SwiftData
 /// SwiftData への読み書きをまとめて受け持つアクター。
 ///
 /// 5 つのリポジトリは、すべてこのアクターを通して読み書きする。
+/// ラベル、リンク、チェックリストの項目の結び付きも、ここで書き込む。
 /// 同じ ModelContext を使うため、あるリポジトリで保存した内容が、ほかのリポジトリからもすぐに見える。
 /// アクターなので、メインスレッドを止めずに読み書きでき、同時に呼ばれても順番に処理する。
 @ModelActor
@@ -22,32 +23,32 @@ actor SwiftDataStore {
     }
 
     func saveProject(_ project: Project) throws {
-        if let record = try projectRecord(id: project.id) {
-            try record.update(from: project)
+        let record: ProjectRecord
+        if let existing = try projectRecord(id: project.id) {
+            record = existing
         } else {
             let nextOrder = (try projectRecords().map(\.sortOrder).max() ?? -1) + 1
-            let record = ProjectRecord(
-                id: project.id, key: "", name: "", body: "", linksJSON: Data(), color: "", icon: "",
+            record = ProjectRecord(
+                id: project.id, key: "", name: "", body: "", color: "", icon: "",
                 archivedAt: nil, createdAt: project.createdAt, sortOrder: nextOrder, lastIssueNumber: 0
             )
-            try record.update(from: project)
             modelContext.insert(record)
         }
+        record.update(from: project)
+        record.links = linkRecords(for: project.links, replacing: record.links)
         try modelContext.save()
     }
 
     func saveProjectOrder(_ projectIDs: [UUID]) throws {
-        let records = try projectRecords()
-        let ordered = projectIDs.compactMap { id in records.first { $0.id == id } }
-        let rest = records.filter { !projectIDs.contains($0.id) }
-        for (order, record) in (ordered + rest).enumerated() {
+        for (order, record) in try projectRecords().reordered(by: projectIDs, id: \.id).enumerated() {
             record.sortOrder = order
         }
         try modelContext.save()
     }
 
     func deleteProject(id: UUID) throws {
-        try modelContext.delete(model: ProjectRecord.self, where: #Predicate { $0.id == id })
+        // 結び付いたリンクも消えるよう、1 件ずつ消す（条件を指定した一括の削除では、結び付きの規則が働かないことがある）。
+        try projectRecord(id: id).map(modelContext.delete)
         try modelContext.save()
     }
 
@@ -71,35 +72,49 @@ actor SwiftDataStore {
         return try modelContext.fetch(descriptor).map { try $0.toDomain() }
     }
 
+    func fetchIssues(labelID: UUID) throws -> [Issue] {
+        try labelRecord(id: labelID)?.issues.map { try $0.toDomain() } ?? []
+    }
+
     func fetchIssue(id: UUID) throws -> Issue? {
         try issueRecord(id: id)?.toDomain()
     }
 
     func saveIssues(_ issues: [Issue]) throws {
         for issue in issues {
-            if let record = try issueRecord(id: issue.id) {
-                try record.update(from: issue)
+            let record: IssueRecord
+            if let existing = try issueRecord(id: issue.id) {
+                record = existing
             } else {
-                let record = IssueRecord(
+                record = IssueRecord(
                     id: issue.id, projectID: issue.projectID, projectKey: "", number: 0, title: "", body: "",
-                    statusID: issue.statusID, dueDate: nil, priority: nil, isFlagged: false, resolution: nil, position: 0, labelIDsJSON: Data(),
-                    linksJSON: Data(), checklistJSON: Data(), createdAt: issue.createdAt, createdBy: nil,
-                    updatedAt: issue.updatedAt
+                    statusID: issue.statusID, dueDate: nil, priority: nil, isFlagged: false, resolution: nil, position: 0,
+                    createdAt: issue.createdAt, createdBy: nil, updatedAt: issue.updatedAt
                 )
-                try record.update(from: issue)
                 modelContext.insert(record)
             }
+            record.update(from: issue)
+            if Set(record.labels.map(\.id)) != issue.labelIDs {
+                record.labels = try labelRecords(ids: issue.labelIDs)
+            }
+            record.links = linkRecords(for: issue.links, replacing: record.links)
+            record.checklistItems = checklistItemRecords(for: issue.checklist, replacing: record.checklistItems)
         }
         try modelContext.save()
     }
 
+    // 結び付いたリンクとチェックリストの項目も消えるよう、1 件ずつ消す。
+
     func deleteIssue(id: UUID) throws {
-        try modelContext.delete(model: IssueRecord.self, where: #Predicate { $0.id == id })
+        try issueRecord(id: id).map(modelContext.delete)
         try modelContext.save()
     }
 
     func deleteIssues(projectID: UUID) throws {
-        try modelContext.delete(model: IssueRecord.self, where: #Predicate { $0.projectID == projectID })
+        let descriptor = FetchDescriptor<IssueRecord>(predicate: #Predicate { $0.projectID == projectID })
+        for record in try modelContext.fetch(descriptor) {
+            modelContext.delete(record)
+        }
         try modelContext.save()
     }
 
@@ -107,6 +122,15 @@ actor SwiftDataStore {
 
     func fetchComments() throws -> [IssueComment] {
         try modelContext.fetch(FetchDescriptor<CommentRecord>()).map { try $0.toDomain() }
+    }
+
+    func fetchComments(issueID: UUID) throws -> [IssueComment] {
+        let descriptor = FetchDescriptor<CommentRecord>(predicate: #Predicate { $0.issueID == issueID })
+        return try modelContext.fetch(descriptor).map { try $0.toDomain() }
+    }
+
+    func countComments(issueID: UUID) throws -> Int {
+        try modelContext.fetchCount(FetchDescriptor<CommentRecord>(predicate: #Predicate { $0.issueID == issueID }))
     }
 
     func saveComment(_ comment: IssueComment) throws {
@@ -161,8 +185,7 @@ actor SwiftDataStore {
     }
 
     func saveLabel(_ label: IssueLabel) throws {
-        let id = label.id
-        if let record = try modelContext.fetch(FetchDescriptor<LabelRecord>(predicate: #Predicate { $0.id == id })).first {
+        if let record = try labelRecord(id: label.id) {
             record.name = label.name
             record.color = label.color.rawValue
         } else {
@@ -172,7 +195,8 @@ actor SwiftDataStore {
     }
 
     func deleteLabel(id: UUID) throws {
-        try modelContext.delete(model: LabelRecord.self, where: #Predicate { $0.id == id })
+        // Issue との結び付きも外れるよう、1 件ずつ消す。
+        try labelRecord(id: id).map(modelContext.delete)
         try modelContext.save()
     }
 
@@ -188,5 +212,61 @@ actor SwiftDataStore {
 
     private func issueRecord(id: UUID) throws -> IssueRecord? {
         try modelContext.fetch(FetchDescriptor<IssueRecord>(predicate: #Predicate { $0.id == id })).first
+    }
+
+    private func labelRecord(id: UUID) throws -> LabelRecord? {
+        try modelContext.fetch(FetchDescriptor<LabelRecord>(predicate: #Predicate { $0.id == id })).first
+    }
+
+    /// 指定された id のラベル。ない id は無視する（Issue の側で、存在しないラベルは外してある）。
+    private func labelRecords(ids: Set<UUID>) throws -> [LabelRecord] {
+        let ids = Array(ids)
+        return try modelContext.fetch(FetchDescriptor<LabelRecord>(predicate: #Predicate { ids.contains($0.id) }))
+    }
+
+    /// Domain のリンクの一覧に合わせて、持ち主のリンクのデータを作り直す。
+    /// 同じ id のものは書き換え、新しいものは加え、なくなったものは消す。
+    private func linkRecords(for links: [ExternalLink], replacing existing: [LinkRecord]) -> [LinkRecord] {
+        synced(links, replacing: existing, valueID: \.id, recordID: \.id) { link in
+            LinkRecord(id: link.id, url: "", title: nil, sortOrder: 0)
+        } update: { record, link, order in
+            record.update(from: link, sortOrder: order)
+        }
+    }
+
+    /// Domain のチェックリストに合わせて、Issue のチェックリストの項目のデータを作り直す。
+    private func checklistItemRecords(for items: [ChecklistItem], replacing existing: [ChecklistItemRecord]) -> [ChecklistItemRecord] {
+        synced(items, replacing: existing, valueID: \.id, recordID: \.id) { item in
+            ChecklistItemRecord(id: item.id, text: "", state: "", note: "", prerequisite: "", sortOrder: 0)
+        } update: { record, item, order in
+            record.update(from: item, sortOrder: order)
+        }
+    }
+
+    /// Domain の値の一覧に合わせて、結び付いたデータの一覧を作り直す。
+    ///
+    /// 同じ id のデータは書き換え、新しい値のデータは作って加え、一覧からなくなったデータは消す。
+    private func synced<Value, Record: PersistentModel>(
+        _ values: [Value],
+        replacing existing: [Record],
+        valueID: (Value) -> UUID,
+        recordID: (Record) -> UUID,
+        make: (Value) -> Record,
+        update: (Record, Value, Int) -> Void
+    ) -> [Record] {
+        var remaining = Dictionary(existing.map { (recordID($0), $0) }, uniquingKeysWith: { first, _ in first })
+        let records = values.enumerated().map { order, value in
+            let record = remaining.removeValue(forKey: valueID(value)) ?? {
+                let record = make(value)
+                modelContext.insert(record)
+                return record
+            }()
+            update(record, value, order)
+            return record
+        }
+        for removed in remaining.values {
+            modelContext.delete(removed)
+        }
+        return records
     }
 }

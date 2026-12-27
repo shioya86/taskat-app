@@ -103,10 +103,8 @@ struct StatusSettingsView: View {
         Task {
             do {
                 try await viewModel.deleteStatus(status.id, movingIssuesTo: nil)
-            } catch let error as DomainError {
-                viewModel.errorMessage = error.message
             } catch {
-                viewModel.errorMessage = error.localizedDescription
+                viewModel.errorMessage = error.displayMessage
             }
         }
     }
@@ -125,14 +123,7 @@ struct StatusSettingsView: View {
 
     /// Issue のないステータスの削除の確認を表示しているか。閉じたら、削除の対象を外す。
     private var isConfirmingEmptyDeletion: Binding<Bool> {
-        Binding(
-            get: { viewModel.statusPendingDeletion.map { !hasIssues($0) } ?? false },
-            set: { isPresented in
-                if !isPresented {
-                    viewModel.statusPendingDeletion = nil
-                }
-            }
-        )
+        Binding(isPresented: { viewModel.statusPendingDeletion.map { !hasIssues($0) } ?? false }, onDismiss: { viewModel.statusPendingDeletion = nil })
     }
 
     private var emptyDeletionTitle: String {

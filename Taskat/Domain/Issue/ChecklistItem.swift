@@ -62,26 +62,19 @@ nonisolated struct ChecklistItem: Identifiable, Equatable, Sendable {
 
     /// - Throws: `init(id:text:isDone:note:prerequisite:)` と同じ。
     init(id: UUID = UUID(), text: String, state: ChecklistItemState, note: String = "", prerequisite: String = "") throws {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            throw DomainError.emptyChecklistItem
-        }
-        guard trimmed.count <= Self.textLimit else {
-            throw DomainError.checklistItemTooLong(length: trimmed.count, limit: Self.textLimit)
-        }
-        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmedNote.count <= Self.noteLimit else {
-            throw DomainError.checklistNoteTooLong(length: trimmedNote.count, limit: Self.noteLimit)
-        }
         self.id = id
-        self.text = trimmed
+        self.text = try text.validatedText(
+            limit: Self.textLimit,
+            ifEmpty: .emptyChecklistItem,
+            ifTooLong: DomainError.checklistItemTooLong
+        )
         self.state = state
-        let trimmedPrerequisite = prerequisite.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmedPrerequisite.count <= Self.prerequisiteLimit else {
-            throw DomainError.checklistPrerequisiteTooLong(length: trimmedPrerequisite.count, limit: Self.prerequisiteLimit)
-        }
-        self.note = trimmedNote
-        self.prerequisite = trimmedPrerequisite
+        self.note = try note.validatedText(limit: Self.noteLimit, ifEmpty: nil, ifTooLong: DomainError.checklistNoteTooLong)
+        self.prerequisite = try prerequisite.validatedText(
+            limit: Self.prerequisiteLimit,
+            ifEmpty: nil,
+            ifTooLong: DomainError.checklistPrerequisiteTooLong
+        )
     }
 }
 
@@ -93,4 +86,16 @@ nonisolated enum ChecklistItemState: String, Sendable, CaseIterable {
     case done
     /// 取りやめ。やらないことにした。今の項目にも、進み具合にも数えない。
     case cancelled
+}
+
+nonisolated extension Array where Element == ChecklistItem {
+    /// 今の項目。上から見て最初の、まだ終わっていない（完了も取りやめもしていない）項目。
+    var currentItem: ChecklistItem? {
+        first(where: \.isOpen)
+    }
+
+    /// 終わった（完了か取りやめの）項目の数。進み具合の表示に使う。
+    var finishedCount: Int {
+        count { !$0.isOpen }
+    }
 }

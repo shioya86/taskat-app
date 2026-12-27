@@ -7,12 +7,12 @@
 
 import Foundation
 
-/// Issue に対する操作。画面と、今後作る REST と MCP の入口から呼ぶ。
+/// Issue に対する操作。画面と、REST と MCP の入口から呼ぶ。
 ///
 /// 複数のデータにまたがる規則を守る。
 /// - 番号の採番（リポジトリに振らせる）
 /// - アーカイブしたプロジェクトへの追加の拒否
-/// - 付けるラベル、移動先のステータスが存在するかの確認
+/// - 移動先のステータスが存在するかの確認（付けるラベルのうち、存在しないものは外す）
 /// - 列内の順序の振り直し
 ///
 /// 変更した Issue を返す。呼び出す側は、手元に持っている Issue をこれで置き換える。
@@ -63,7 +63,7 @@ nonisolated struct IssueUseCases: Sendable {
         if let labelName = query.labelName {
             let trimmed = labelName.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let label = try await labels.fetchAll().first(where: {
-                $0.name.caseInsensitiveCompare(trimmed) == .orderedSame
+                $0.name.isSameName(as: trimmed)
             }) else {
                 throw DomainError.labelNameNotFound(trimmed)
             }
@@ -100,7 +100,9 @@ nonisolated struct IssueUseCases: Sendable {
     ///
     /// `createdBy` には、Issue を作った入口（画面、REST、MCP）を渡す。
     ///
-    /// - Throws: プロジェクトがない、アーカイブ済み、ラベルがない、タイトルが規則に違反している、
+    /// 存在しないラベルの id は外す。
+    ///
+    /// - Throws: プロジェクトがない、アーカイブ済み、タイトルが規則に違反している、
     ///   同じ URL のリンクがあるときは `DomainError`。
     func create(
         projectID: Project.ID,
@@ -120,10 +122,7 @@ nonisolated struct IssueUseCases: Sendable {
         guard !project.isArchived else {
             throw DomainError.projectArchived(name: project.name)
         }
-        let knownLabelIDs = Set(try await labels.fetchAll().map(\.id))
-        if let unknown = labelIDs.first(where: { !knownLabelIDs.contains($0) }) {
-            throw DomainError.labelNotFound(id: unknown)
-        }
+        let labelIDs = try await existingLabelIDs(labelIDs)
         let statusID = try await statusList().first.id
         let position = try await issues.fetchAll(projectID: projectID).count { $0.statusID == statusID }
 
@@ -163,20 +162,16 @@ nonisolated struct IssueUseCases: Sendable {
     ///
     /// `expectedUpdatedAt` を渡すと、保存されている更新日時とミリ秒の単位まで比べ、違えば変更しない。
     ///
-    /// - Throws: Issue がない、ラベルがない、タイトルが規則に違反している、
+    /// 付けるラベルのうち、存在しないものの id は外す。
+    ///
+    /// - Throws: Issue がない、タイトルが規則に違反している、完了のカテゴリでないのに完了理由を指定した、
     ///   ほかの操作で変更されていたときは `DomainError`。
     func update(_ issueID: Issue.ID, with changes: IssueChanges, expectedUpdatedAt: Date? = nil) async throws -> Issue {
-        if let labelIDs = changes.labelIDs {
-            let knownLabelIDs = Set(try await labels.fetchAll().map(\.id))
-            if let unknown = labelIDs.first(where: { !knownLabelIDs.contains($0) }) {
-                throw DomainError.labelNotFound(id: unknown)
-            }
-        }
+        let labelIDs = try await changes.labelIDs.asyncMap(existingLabelIDs)
         let statusList = try await statusList()
         return try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { issue in
             if let resolution = changes.resolution {
-                let category = statusList.status(id: issue.statusID)?.category ?? .todo
-                try issue.changeResolution(to: resolution, statusCategory: category)
+                try issue.changeResolution(to: resolution, statusCategory: statusList.category(of: issue))
             }
             if let title = changes.title {
                 try issue.retitle(to: title)
@@ -193,41 +188,10 @@ nonisolated struct IssueUseCases: Sendable {
             if let isFlagged = changes.isFlagged {
                 issue.setFlagged(isFlagged)
             }
-            if let labelIDs = changes.labelIDs {
+            if let labelIDs {
                 issue.changeLabels(to: labelIDs)
             }
         }
-    }
-
-    /// タイトルを変更する。
-    func retitle(_ issueID: Issue.ID, to title: String) async throws -> Issue {
-        try await modify(issueID) { try $0.retitle(to: title) }
-    }
-
-    /// 説明を変更する。
-    func updateBody(_ issueID: Issue.ID, to body: String) async throws -> Issue {
-        try await modify(issueID) { $0.updateBody(body) }
-    }
-
-    /// 期限を変更する。`nil` を渡すと期限を外す。
-    func changeDueDate(_ issueID: Issue.ID, to dueDate: Date?) async throws -> Issue {
-        try await modify(issueID) { $0.changeDueDate(to: dueDate) }
-    }
-
-    /// 優先度を変更する。`nil` を渡すと優先度なしにする。
-    func changePriority(_ issueID: Issue.ID, to priority: IssuePriority?) async throws -> Issue {
-        try await modify(issueID) { $0.changePriority(to: priority) }
-    }
-
-    /// 「すぐやる」の印を付ける、または外す。
-    func setFlagged(_ issueID: Issue.ID, to flagged: Bool) async throws -> Issue {
-        try await modify(issueID) { $0.setFlagged(flagged) }
-    }
-
-    /// 付けるラベルを変更する。存在しないラベルの id は無視する。
-    func changeLabels(_ issueID: Issue.ID, to labelIDs: Set<IssueLabel.ID>) async throws -> Issue {
-        let knownLabelIDs = Set(try await labels.fetchAll().map(\.id))
-        return try await modify(issueID) { $0.changeLabels(to: labelIDs.intersection(knownLabelIDs)) }
     }
 
     /// リンクを末尾に追加する。
@@ -264,28 +228,6 @@ nonisolated struct IssueUseCases: Sendable {
         return try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { $0.addChecklistItem(item) }
     }
 
-    /// チェックリストの項目の完了の印を付け外しする。
-    func toggleChecklistItem(_ itemID: ChecklistItem.ID, in issueID: Issue.ID) async throws -> Issue {
-        try await modify(issueID) { $0.toggleChecklistItem(id: itemID) }
-    }
-
-    /// チェックリストの項目の完了の印を、指定した状態にする。
-    ///
-    /// - Throws: 項目がなければ `DomainError.checklistItemNotFound`。
-    func setChecklistItem(
-        _ itemID: ChecklistItem.ID,
-        in issueID: Issue.ID,
-        isDone: Bool,
-        expectedUpdatedAt: Date? = nil
-    ) async throws -> Issue {
-        try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { issue in
-            guard issue.checklist.contains(where: { $0.id == itemID }) else {
-                throw DomainError.checklistItemNotFound(id: itemID)
-            }
-            issue.setChecklistItem(id: itemID, isDone: isDone)
-        }
-    }
-
     /// チェックリストの項目を変更する。`nil` を渡した値は変えない。
     /// 状態（`state`）は、完了の印（`isDone`）より優先する。
     ///
@@ -316,7 +258,7 @@ nonisolated struct IssueUseCases: Sendable {
             if let state {
                 issue.setChecklistItem(id: itemID, state: state)
             } else if let isDone {
-                issue.setChecklistItem(id: itemID, isDone: isDone)
+                issue.setChecklistItem(id: itemID, state: isDone ? .done : .open)
             }
         }
     }
@@ -380,17 +322,6 @@ nonisolated struct IssueUseCases: Sendable {
             return []
         }
         return try await move(issueID, toStatus: statusID, before: nil, resolution: resolution)
-    }
-
-    /// 完了理由を変更する。
-    ///
-    /// - Throws: Issue がない、完了のカテゴリのステータスでない、ほかの操作で変更されていたときは `DomainError`。
-    func changeResolution(_ issueID: Issue.ID, to resolution: IssueResolution, expectedUpdatedAt: Date? = nil) async throws -> Issue {
-        let statusList = try await statusList()
-        return try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { issue in
-            let category = statusList.status(id: issue.statusID)?.category ?? .todo
-            try issue.changeResolution(to: resolution, statusCategory: category)
-        }
     }
 
     /// Issue を指定されたステータスの列へ移す。`targetID` の Issue の直前に入れ、`nil` なら末尾に入れる。
@@ -495,11 +426,26 @@ nonisolated struct IssueUseCases: Sendable {
         }
     }
 
+    /// 渡したラベルの id のうち、存在するものだけを返す。途中で消されたラベルは、黙って外す。
+    private func existingLabelIDs(_ labelIDs: Set<IssueLabel.ID>) async throws -> Set<IssueLabel.ID> {
+        guard !labelIDs.isEmpty else {
+            return []
+        }
+        return labelIDs.intersection(try await labels.fetchAll().map(\.id))
+    }
+
     private func statusList() async throws -> StatusList {
         guard let statusList = try await statuses.fetch() else {
             // 起動時にステータスの一覧を用意するため、通常は起きない。
             return StatusList.defaults()
         }
         return statusList
+    }
+}
+
+nonisolated private extension StatusList {
+    /// Issue のステータスのカテゴリ。ステータスが見つからなければ（通常は起きない）未着手として扱う。
+    func category(of issue: Issue) -> StatusCategory {
+        status(id: issue.statusID)?.category ?? .todo
     }
 }

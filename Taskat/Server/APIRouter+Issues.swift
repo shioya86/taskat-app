@@ -29,7 +29,8 @@ extension APIRouter {
         }
 
         let issues = try await useCases.issues.list(matching: query)
-        let context = try await issueContext()
+        let comments = try await useCases.comments.list()
+        let context = try await issueContext(commentCounts: Dictionary(comments.map { ($0.issueID, 1) }, uniquingKeysWith: +))
         return .json(200, ListDTO(issues.map(context.dto(for:))))
     }
 
@@ -61,7 +62,7 @@ extension APIRouter {
             labelIDs: try await labelIDs(try body.stringArray("labels") ?? []),
             links: try (body.links("links") ?? []).map { try ExternalLink(url: $0.url, title: $0.title) },
             checklist: try (body.stringArray("checklist") ?? []).map { try ChecklistItem(text: $0) },
-            createdBy: request.isFromMCP ? .mcp : .rest
+            createdBy: request.creator
         )
         return changed(try await issueResponse(issue, status: 201))
     }
@@ -214,7 +215,7 @@ extension APIRouter {
         let comment = try await useCases.comments.add(
             to: issue.id,
             body: try body.requiredString("body"),
-            createdBy: request.isFromMCP ? .mcp : .rest
+            createdBy: request.creator
         )
         return changed(.json(201, CommentDTO(comment)))
     }
@@ -242,26 +243,25 @@ extension APIRouter {
     }
 
     private func issueResponse(_ issue: Issue, status: Int = 200) async throws -> HTTPResponse {
-        .json(status, try await issueContext().dto(for: issue))
+        // 1 件だけ返すときは、すべてのコメントを読まず、その Issue のコメントの件数だけを数える。
+        let commentCount = try await useCases.comments.count(of: issue.id)
+        return .json(status, try await issueContext(commentCounts: [issue.id: commentCount]).dto(for: issue))
     }
 
-    private func issueContext() async throws -> IssueContext {
-        let comments = try await useCases.comments.list()
-        return IssueContext(
+    /// Issue を JSON にするときに使う、プロジェクト、ステータス、ラベルの一覧。コメントの件数は、呼び出す側が数えて渡す。
+    private func issueContext(commentCounts: [Issue.ID: Int]) async throws -> IssueContext {
+        IssueContext(
             projects: Dictionary(uniqueKeysWithValues: try await useCases.projects.list().map { ($0.id, $0) }),
             statusList: try await useCases.statuses.load(),
             labels: Dictionary(uniqueKeysWithValues: try await useCases.labels.list().map { ($0.id, $0) }),
-            commentCounts: Dictionary(comments.map { ($0.issueID, 1) }, uniquingKeysWith: +)
+            commentCounts: commentCounts
         )
     }
 }
 
-private extension Optional {
-    /// 値があれば、非同期の変換を施す。
-    func asyncMap<T>(_ transform: (Wrapped) async throws -> T) async rethrows -> T? {
-        guard let self else {
-            return nil
-        }
-        return try await transform(self)
+private extension HTTPRequest {
+    /// この要求で作ったものの作成元。MCP から呼ばれたら MCP、それ以外は REST にする。
+    var creator: Creator {
+        isFromMCP ? .mcp : .rest
     }
 }

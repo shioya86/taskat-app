@@ -41,13 +41,6 @@ nonisolated struct Status: Identifiable, Equatable, Sendable {
     }
 
     private static func validatedName(_ name: String) throws -> String {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            throw DomainError.emptyStatusName
-        }
-        guard trimmed.count <= nameLimit else {
-            throw DomainError.statusNameTooLong(length: trimmed.count, limit: nameLimit)
-        }
-        return trimmed
+        try name.validatedText(limit: nameLimit, ifEmpty: .emptyStatusName, ifTooLong: DomainError.statusNameTooLong)
     }
 }

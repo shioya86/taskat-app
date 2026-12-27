@@ -72,7 +72,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// どこから作ったか。記録を始める前に作った Issue は `nil`。
     let createdBy: Creator?
 
-    /// 最終更新日時。タイトル、説明、ステータス、期限、優先度、「すぐやる」の印、ラベル、リンク、チェックリストを変更すると更新される。
+    /// 最終更新日時。タイトル、説明、ステータス、完了理由、期限、優先度、「すぐやる」の印、ラベル、リンク、チェックリストを変更すると更新される。
     /// 変更用のメソッドに今と同じ値を渡したときは更新しない。
     private(set) var updatedAt: Date
 
@@ -110,14 +110,12 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.resolution = resolution
         self.position = position
         self.labelIDs = labelIDs
-        self.links = []
+        try ExternalLink.checkNoDuplicates(links)
+        self.links = links
         self.checklist = checklist
         self.createdAt = createdAt
         self.createdBy = createdBy
         self.updatedAt = updatedAt ?? createdAt
-        for link in links {
-            try appendLink(link)
-        }
     }
 
     /// タイトルを変更する。
@@ -177,6 +175,13 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         updatedAt = .now
     }
 
+    /// 完了理由を外す。ステータスのカテゴリが完了から変わったときに使う。
+    ///
+    /// 利用者がこの Issue を編集したわけではないため、更新日時は変えない。
+    mutating func clearResolution() {
+        resolution = nil
+    }
+
     /// 表示や API で使う完了理由。完了のカテゴリで完了理由が記録されていなければ「完了」として扱う。
     func resolution(in statusCategory: StatusCategory) -> IssueResolution? {
         statusCategory == .done ? (resolution ?? .done) : nil
@@ -230,7 +235,8 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     ///
     /// - Throws: 同じ URL のリンクがすでにあれば `DomainError.duplicateLink`。
     mutating func addLink(_ link: ExternalLink) throws {
-        try appendLink(link)
+        try ExternalLink.checkNoDuplicates(links + [link])
+        links.append(link)
         updatedAt = .now
     }
 
@@ -249,17 +255,6 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         updatedAt = .now
     }
 
-    /// チェックリストの項目の完了の印を付け外しする。見つからなければ何もしない。
-    ///
-    /// 完了なら未完了に、未完了か取りやめなら完了にする。
-    mutating func toggleChecklistItem(id: ChecklistItem.ID) {
-        guard let index = checklist.firstIndex(where: { $0.id == id }) else {
-            return
-        }
-        checklist[index].isDone.toggle()
-        updatedAt = .now
-    }
-
     /// チェックリストを並べ替える。渡した id の順に並べ、渡さなかった項目は、その後ろに今の順で並べる。
     /// 順番が変わらなければ何もしない。
     ///
@@ -268,20 +263,12 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         if let unknown = orderedIDs.first(where: { id in !checklist.contains { $0.id == id } }) {
             throw DomainError.checklistItemNotFound(id: unknown)
         }
-        var seen = Set<ChecklistItem.ID>()
-        let listed = orderedIDs.filter { seen.insert($0).inserted }
-        let reordered = listed.compactMap { id in checklist.first { $0.id == id } }
-            + checklist.filter { !seen.contains($0.id) }
+        let reordered = checklist.reordered(by: orderedIDs, id: \.id)
         guard reordered.map(\.id) != checklist.map(\.id) else {
             return
         }
         checklist = reordered
         updatedAt = .now
-    }
-
-    /// チェックリストの項目の完了の印を、指定した状態にする。すでにその状態なら何もしない。
-    mutating func setChecklistItem(id: ChecklistItem.ID, isDone: Bool) {
-        setChecklistItem(id: id, state: isDone ? .done : .open)
     }
 
     /// チェックリストの項目を、指定した状態（未完了、完了、取りやめ）にする。すでにその状態なら何もしない。
@@ -294,7 +281,6 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     }
 
     /// チェックリストの項目を削除する。見つからなければ何もしない。
-
     mutating func removeChecklistItem(id: ChecklistItem.ID) {
         guard let index = checklist.firstIndex(where: { $0.id == id }) else {
             return
@@ -303,7 +289,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         updatedAt = .now
     }
 
-    /// チェックリストの項目の文、やることの詳細、先に終わらせることを変更する。完了の印は変えない。
+    /// チェックリストの項目の文、やることの詳細、先に終わらせることを変更する。状態は変えない。
     /// 内容が変わらなければ何もしない。
     ///
     /// - Throws: 項目がなければ `DomainError.checklistItemNotFound`。
@@ -342,14 +328,6 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         return dueDate < Self.startOfDay(now)
     }
 
-    /// 重複を確かめてからリンクを末尾に加える。更新日時は変えない。
-    private mutating func appendLink(_ link: ExternalLink) throws {
-        guard !links.contains(where: { $0.url == link.url }) else {
-            throw DomainError.duplicateLink(link.url)
-        }
-        links.append(link)
-    }
-
     private static func startOfDay(_ date: Date) -> Date {
         Calendar.current.startOfDay(for: date)
     }
@@ -358,17 +336,11 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     ///
     /// タイトルは 1 行の文にするため、改行は空白に置き換える（貼り付けや AI エージェントの入力で混ざることがある）。
     private static func validatedTitle(_ title: String) throws -> String {
-        let trimmed = title
+        try title
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
             .joined(separator: " ")
-        guard !trimmed.isEmpty else {
-            throw DomainError.emptyIssueTitle
-        }
-        guard trimmed.count <= titleLimit else {
-            throw DomainError.issueTitleTooLong(length: trimmed.count, limit: titleLimit)
-        }
-        return trimmed
+            .validatedText(limit: titleLimit, ifEmpty: .emptyIssueTitle, ifTooLong: DomainError.issueTitleTooLong)
     }
 }

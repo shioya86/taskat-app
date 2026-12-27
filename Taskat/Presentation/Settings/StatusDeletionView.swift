@@ -82,10 +82,8 @@ struct StatusDeletionView: View {
             do {
                 try await viewModel.deleteStatus(status.id, movingIssuesTo: destinationID)
                 dismiss()
-            } catch let error as DomainError {
-                errorMessage = error.message
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = error.displayMessage
             }
         }
     }

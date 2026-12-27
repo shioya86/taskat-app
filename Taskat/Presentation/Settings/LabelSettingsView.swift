@@ -106,14 +106,7 @@ struct LabelSettingsView: View {
 
     /// 削除の確認を表示しているか。閉じたら、削除の対象を外す。
     private var isConfirmingDeletion: Binding<Bool> {
-        Binding(
-            get: { viewModel.labelPendingDeletion != nil },
-            set: { isPresented in
-                if !isPresented {
-                    viewModel.labelPendingDeletion = nil
-                }
-            }
-        )
+        Binding(isPresented: { viewModel.labelPendingDeletion != nil }, onDismiss: { viewModel.labelPendingDeletion = nil })
     }
 
     private var deletionTitle: String {

@@ -55,12 +55,8 @@ nonisolated struct ExternalLink: Identifiable, Equatable, Sendable {
     }
 
     private static func validatedTitle(_ title: String?) throws -> String? {
-        guard let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
-            return nil
-        }
-        guard trimmed.count <= titleLimit else {
-            throw DomainError.linkTitleTooLong(length: trimmed.count, limit: titleLimit)
-        }
-        return trimmed
+        // 表示名は省略できる。空なら持たない。
+        let validated = try title?.validatedText(limit: titleLimit, ifEmpty: nil, ifTooLong: DomainError.linkTitleTooLong)
+        return validated?.isEmpty == false ? validated : nil
     }
 }

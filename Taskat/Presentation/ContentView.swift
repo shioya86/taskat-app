@@ -148,50 +148,22 @@ struct ContentView: View {
 extension ContentView {
     /// 失敗を知らせるダイアログを表示しているか。閉じたら、メッセージを消す。
     private var isShowingError: Binding<Bool> {
-        Binding(
-            get: { viewModel.errorMessage != nil },
-            set: { isPresented in
-                if !isPresented {
-                    viewModel.errorMessage = nil
-                }
-            }
-        )
+        Binding(isPresented: { viewModel.errorMessage != nil }, onDismiss: { viewModel.errorMessage = nil })
     }
 
     /// プロジェクトの削除の確認を表示しているか。閉じたら、削除の対象を外す。
     private var isConfirmingDeletion: Binding<Bool> {
-        Binding(
-            get: { viewModel.projectPendingDeletion != nil },
-            set: { isPresented in
-                if !isPresented {
-                    viewModel.projectPendingDeletion = nil
-                }
-            }
-        )
+        Binding(isPresented: { viewModel.projectPendingDeletion != nil }, onDismiss: { viewModel.projectPendingDeletion = nil })
     }
 
     /// Issue の削除の確認を表示しているか。閉じたら、削除の対象を外す。
     private var isConfirmingIssueDeletion: Binding<Bool> {
-        Binding(
-            get: { viewModel.issuePendingDeletion != nil },
-            set: { isPresented in
-                if !isPresented {
-                    viewModel.issuePendingDeletion = nil
-                }
-            }
-        )
+        Binding(isPresented: { viewModel.issuePendingDeletion != nil }, onDismiss: { viewModel.issuePendingDeletion = nil })
     }
 
     /// 完了理由を選ぶ画面を表示しているか。閉じたら、移動をやめる。
     private var isChoosingResolution: Binding<Bool> {
-        Binding(
-            get: { viewModel.pendingResolutionMove != nil },
-            set: { isPresented in
-                if !isPresented {
-                    viewModel.cancelPendingResolutionMove()
-                }
-            }
-        )
+        Binding(isPresented: { viewModel.pendingResolutionMove != nil }, onDismiss: { viewModel.cancelPendingResolutionMove() })
     }
 
     private func resolutionMessage(for move: PendingResolutionMove) -> String {

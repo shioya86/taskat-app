@@ -275,11 +275,10 @@ struct IssueDetailView: View {
             }
             ChecklistTimelineView(
                 items: issue.checklist,
-                onToggle: { viewModel.toggleChecklistItem($0, in: issue.id) },
+                onSetState: { viewModel.setChecklistItemState($0, in: issue.id, to: $1) },
                 onAdd: { text in try await viewModel.addChecklistItem(to: issue.id, text: text) },
                 onRemove: { viewModel.removeChecklistItem($0, from: issue.id) },
-                onEdit: { id in editingChecklistItem = issue.checklist.first { $0.id == id } },
-                onSetCancelled: { viewModel.setChecklistItemCancelled($0, in: issue.id, $1) }
+                onEdit: { id in editingChecklistItem = issue.checklist.first { $0.id == id } }
             )
         } header: {
             HStack {
@@ -354,10 +353,8 @@ struct IssueDetailView: View {
                 try await viewModel.retitleIssue(issue.id, to: titleDraft)
                 titleError = nil
                 isEditingTitle = false
-            } catch let error as DomainError {
-                titleError = error.message
             } catch {
-                titleError = error.localizedDescription
+                titleError = error.displayMessage
             }
         }
     }

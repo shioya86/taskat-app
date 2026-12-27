@@ -23,7 +23,7 @@ nonisolated struct StatusList: Equatable, Sendable {
         }
         for (index, status) in statuses.enumerated() {
             let others = statuses[..<index]
-            if others.contains(where: { Self.isSameName($0.name, status.name) }) {
+            if others.contains(where: { $0.name.isSameName(as: status.name) }) {
                 throw DomainError.duplicateStatusName(status.name)
             }
         }
@@ -55,7 +55,7 @@ nonisolated struct StatusList: Equatable, Sendable {
     /// 指定された名前のステータスを返す。大文字と小文字は区別しない。見つからなければ `nil`。
     func status(named name: String) -> Status? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return statuses.first { Self.isSameName($0.name, trimmed) }
+        return statuses.first { $0.name.isSameName(as: trimmed) }
     }
 
     /// ステータスを一番右に追加し、追加したステータスを返す。
@@ -130,14 +130,10 @@ nonisolated struct StatusList: Equatable, Sendable {
 
     private func ensureNameIsUnique(_ name: String, excluding excludedID: UUID?) throws {
         let isDuplicate = statuses.contains { status in
-            status.id != excludedID && Self.isSameName(status.name, name)
+            status.id != excludedID && status.name.isSameName(as: name)
         }
         if isDuplicate {
             throw DomainError.duplicateStatusName(name)
         }
-    }
-
-    private static func isSameName(_ lhs: String, _ rhs: String) -> Bool {
-        lhs.compare(rhs, options: .caseInsensitive) == .orderedSame
     }
 }

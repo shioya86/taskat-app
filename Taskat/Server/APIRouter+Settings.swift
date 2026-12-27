@@ -114,7 +114,7 @@ extension APIRouter {
     func updateStatus(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
         let current = try await useCases.statuses.find(parameters["status"] ?? "")
         let body = try RequestBody(request.body)
-        let list = try await useCases.statuses.update(
+        let (list, _) = try await useCases.statuses.update(
             current.id,
             name: try body.string("name") ?? current.name,
             category: try body.enumValue("category", as: StatusCategory.self) ?? current.category

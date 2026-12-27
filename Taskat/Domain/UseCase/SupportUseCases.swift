@@ -48,11 +48,31 @@ nonisolated struct StatusUseCases: Sendable {
     /// ステータスの名前とカテゴリをまとめて変更する。名前が規則に違反していれば、カテゴリも変更しない。
     ///
     /// - Throws: ステータスがない、名前が空、長すぎる、ほかのステータスと同じ名前のときは `DomainError`。
-    func update(_ statusID: Status.ID, name: String, category: StatusCategory) async throws -> StatusList {
-        try await modify { list in
+    ///
+    /// 完了のカテゴリから別のカテゴリに変えたときは、そのステータスにある Issue の完了理由を外す。
+    /// 変更後のステータスの一覧と、完了理由を外した Issue を返す。
+    func update(
+        _ statusID: Status.ID,
+        name: String,
+        category: StatusCategory
+    ) async throws -> (statusList: StatusList, changedIssues: [Issue]) {
+        let wasDone = try await load().status(id: statusID)?.category == .done
+        let list = try await modify { list in
             try list.rename(id: statusID, to: name)
             try list.changeCategory(id: statusID, to: category)
         }
+        guard wasDone && category != .done else {
+            return (list, [])
+        }
+        let changed = try await issues.fetchAll()
+            .filter { $0.statusID == statusID && $0.resolution != nil }
+            .map { issue in
+                var issue = issue
+                issue.clearResolution()
+                return issue
+            }
+        try await issues.save(changed)
+        return (list, changed)
     }
 
     /// ステータスの並び順を、渡した id の順にする。渡さなかったステータスは、その後ろに今の順で並ぶ。
@@ -63,11 +83,8 @@ nonisolated struct StatusUseCases: Sendable {
             for id in statusIDs where list.status(id: id) == nil {
                 throw DomainError.statusNotFound(id: id)
             }
-            var seen = Set<Status.ID>()
-            let listed = statusIDs.filter { seen.insert($0).inserted }
-            let rest = list.statuses.map(\.id).filter { !seen.contains($0) }
-            for (index, id) in (listed + rest).enumerated() {
-                try list.move(id: id, to: index)
+            for (index, status) in list.statuses.reordered(by: statusIDs, id: \.id).enumerated() {
+                try list.move(id: status.id, to: index)
             }
         }
     }
@@ -151,7 +168,7 @@ nonisolated struct LabelUseCases: Sendable {
             return label
         }
         let trimmed = reference.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let label = all.first(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
+        guard let label = all.first(where: { $0.name.isSameName(as: trimmed) }) else {
             throw DomainError.labelNameNotFound(trimmed)
         }
         return label
@@ -187,8 +204,7 @@ nonisolated struct LabelUseCases: Sendable {
     ///
     /// ラベルを外した Issue を返す。
     func delete(_ labelID: IssueLabel.ID) async throws -> [Issue] {
-        let changed = try await issues.fetchAll()
-            .filter { $0.labelIDs.contains(labelID) }
+        let changed = try await issues.fetchAll(labelID: labelID)
             .map { issue in
                 var issue = issue
                 issue.detachLabel(id: labelID)
@@ -202,7 +218,7 @@ nonisolated struct LabelUseCases: Sendable {
     /// ほかのラベルに同じ名前（大文字と小文字は区別しない）がないことを確かめる。自分自身とは比べない。
     private func checkNoDuplicateName(of label: IssueLabel) async throws {
         let isDuplicate = try await labels.fetchAll().contains {
-            $0.id != label.id && $0.name.caseInsensitiveCompare(label.name) == .orderedSame
+            $0.id != label.id && $0.name.isSameName(as: label.name)
         }
         guard !isDuplicate else {
             throw DomainError.duplicateLabelName(label.name)
@@ -222,9 +238,13 @@ nonisolated struct CommentUseCases: Sendable {
 
     /// Issue のコメントを、古い順に返す。
     func list(of issueID: Issue.ID) async throws -> [IssueComment] {
-        try await comments.fetchAll()
-            .filter { $0.issueID == issueID }
+        try await comments.fetchAll(issueID: issueID)
             .sorted { $0.createdAt < $1.createdAt }
+    }
+
+    /// Issue のコメントの件数を返す。
+    func count(of issueID: Issue.ID) async throws -> Int {
+        try await comments.count(issueID: issueID)
     }
 
     /// Issue にコメントを付ける。`createdBy` には、コメントを書いた入口（画面、REST、MCP）を渡す。

@@ -39,16 +39,19 @@ nonisolated protocol IssueRepository: Sendable {
     /// 指定されたプロジェクトの Issue を返す。並び順は決めない。
     func fetchAll(projectID: Project.ID) async throws -> [Issue]
 
+    /// 指定されたラベルが付いた Issue を返す。並び順は決めない。
+    func fetchAll(labelID: IssueLabel.ID) async throws -> [Issue]
+
     /// 指定された id の Issue を返す。見つからなければ `nil`。
     func fetch(id: Issue.ID) async throws -> Issue?
 
     /// Issue をまとめて保存する。同じ id のものがあれば置き換え、なければ加える。
     func save(_ issues: [Issue]) async throws
 
-    /// 指定されたプロジェクトの Issue をすべて削除する。
     /// Issue を 1 件削除する。コメントは削除しない。
     func delete(id: Issue.ID) async throws
 
+    /// 指定されたプロジェクトの Issue をすべて削除する。
     func deleteAll(projectID: Project.ID) async throws
 }
 
@@ -56,6 +59,12 @@ nonisolated protocol IssueRepository: Sendable {
 nonisolated protocol CommentRepository: Sendable {
     /// すべてのコメントを返す。並び順は決めない。
     func fetchAll() async throws -> [IssueComment]
+
+    /// 指定された Issue のコメントを返す。並び順は決めない。
+    func fetchAll(issueID: Issue.ID) async throws -> [IssueComment]
+
+    /// 指定された Issue のコメントの件数を返す。
+    func count(issueID: Issue.ID) async throws -> Int
 
     /// コメントを保存する。同じ id のものがあれば置き換え、なければ加える。
     func save(_ comment: IssueComment) async throws
