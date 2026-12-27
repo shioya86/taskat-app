@@ -212,19 +212,13 @@ actor SwiftDataStore {
         try modelContext.fetch(FetchDescriptor<InitiativeRecord>()).map { try $0.toDomain() }
     }
 
-    func fetchInitiatives(projectID: UUID) throws -> [Initiative] {
-        let descriptor = FetchDescriptor<InitiativeRecord>(predicate: #Predicate { $0.projectID == projectID })
-        return try modelContext.fetch(descriptor).map { try $0.toDomain() }
-    }
-
     func saveInitiative(_ initiative: Initiative) throws {
         if let record = try initiativeRecord(id: initiative.id) {
             record.name = initiative.name
             record.body = initiative.body
         } else {
             modelContext.insert(InitiativeRecord(
-                id: initiative.id, projectID: initiative.projectID, name: initiative.name,
-                body: initiative.body, createdAt: initiative.createdAt
+                id: initiative.id, name: initiative.name, body: initiative.body, createdAt: initiative.createdAt
             ))
         }
         try modelContext.save()
@@ -233,14 +227,6 @@ actor SwiftDataStore {
     func deleteInitiative(id: UUID) throws {
         // Issue との結び付きも外れるよう、1 件ずつ消す。
         try initiativeRecord(id: id).map(modelContext.delete)
-        try modelContext.save()
-    }
-
-    func deleteInitiatives(projectID: UUID) throws {
-        let descriptor = FetchDescriptor<InitiativeRecord>(predicate: #Predicate { $0.projectID == projectID })
-        for record in try modelContext.fetch(descriptor) {
-            modelContext.delete(record)
-        }
         try modelContext.save()
     }
 

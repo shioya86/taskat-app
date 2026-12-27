@@ -23,7 +23,7 @@ nonisolated struct IssueQuery: Sendable {
     /// ラベルの名前。大文字と小文字は区別しない。
     var labelName: String?
 
-    /// 取り組みの id か名前。名前で指定するときは、プロジェクトのキーも指定する。名前の大文字と小文字は区別しない。
+    /// 取り組みの id か名前。名前の大文字と小文字は区別しない。
     var initiative: String?
 
     /// 「すぐやる」の印。`true` なら印のある Issue だけ、`false` なら印のない Issue だけに絞る。

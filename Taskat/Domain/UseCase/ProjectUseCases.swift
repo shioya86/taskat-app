@@ -14,7 +14,6 @@ nonisolated struct ProjectUseCases: Sendable {
     let projects: any ProjectRepository
     let issues: any IssueRepository
     let comments: any CommentRepository
-    let initiatives: any InitiativeRepository
 
     /// すべてのプロジェクトを、サイドバーの並び順で返す。アーカイブしたものも含む。
     func list() async throws -> [Project] {
@@ -104,7 +103,6 @@ nonisolated struct ProjectUseCases: Sendable {
         let issueIDs = Set(try await issues.fetchAll(projectID: projectID).map(\.id))
         try await comments.deleteAll(issueIDs: issueIDs)
         try await issues.deleteAll(projectID: projectID)
-        try await initiatives.deleteAll(projectID: projectID)
         try await projects.delete(id: projectID)
     }
 

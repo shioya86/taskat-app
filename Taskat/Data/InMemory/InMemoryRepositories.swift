@@ -169,20 +169,12 @@ actor InMemoryInitiativeRepository: InitiativeRepository {
         Array(initiatives.values)
     }
 
-    func fetchAll(projectID: Project.ID) -> [Initiative] {
-        initiatives.values.filter { $0.projectID == projectID }
-    }
-
     func save(_ initiative: Initiative) {
         initiatives[initiative.id] = initiative
     }
 
     func delete(id: Initiative.ID) {
         initiatives[id] = nil
-    }
-
-    func deleteAll(projectID: Project.ID) {
-        initiatives = initiatives.filter { $0.value.projectID != projectID }
     }
 }
 

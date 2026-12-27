@@ -203,7 +203,7 @@ nonisolated extension StatusRecord {
 
 nonisolated extension InitiativeRecord {
     func toDomain() throws -> Initiative {
-        try Initiative(id: id, projectID: projectID, name: name, body: body, createdAt: createdAt)
+        try Initiative(id: id, name: name, body: body, createdAt: createdAt)
     }
 }
 

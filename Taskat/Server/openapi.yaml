@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.11.0
+  version: 0.12.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -226,83 +226,6 @@ paths:
       responses:
         "200": { description: 解除した後のプロジェクト, content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
-  /api/projects/{key}/initiatives:
-    get:
-      tags: [取り組み]
-      summary: 取り組みの一覧
-      description: プロジェクトの取り組みを、作った順で返す。
-      operationId: listInitiatives
-      parameters:
-        - $ref: "#/components/parameters/ProjectKey"
-      responses:
-        "200":
-          description: 取り組みの一覧
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/InitiativeList"
-        "404": { $ref: "#/components/responses/NotFound" }
-    post:
-      tags: [取り組み]
-      summary: 取り組みを作る
-      description: |
-        取り組みは、Issue がどの成果につながるかを表す入れ物で、プロジェクトの中に作る。
-        Issue は、同じプロジェクトの取り組みに 1 つだけ属せる。名前は、同じプロジェクトの中で重複できない（大文字と小文字は区別しない）。
-      operationId: createInitiative
-      parameters:
-        - $ref: "#/components/parameters/ProjectKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string, description: 50 文字以内 }
-                body: { type: string, description: 説明 }
-            example: { name: ログイン画面の改善, body: 問い合わせの多いログインまわりを直す }
-      responses:
-        "201": { description: 作った取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "422": { $ref: "#/components/responses/Unprocessable" }
-  /api/projects/{key}/initiatives/{initiative}:
-    patch:
-      tags: [取り組み]
-      summary: 取り組みを変える
-      description: 送った項目だけを変える。
-      operationId: updateInitiative
-      parameters:
-        - $ref: "#/components/parameters/ProjectKey"
-        - $ref: "#/components/parameters/InitiativeRef"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                name: { type: string, description: 50 文字以内 }
-                body: { type: string, description: 説明 }
-      responses:
-        "200": { description: 変えた後の取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "422": { $ref: "#/components/responses/Unprocessable" }
-    delete:
-      tags: [取り組み]
-      summary: 取り組みを削除する
-      description: 属していた Issue は、取り組みなしになる（その Issue の `updated_at` は変わらない）。Issue は削除しない。
-      operationId: deleteInitiative
-      parameters:
-        - $ref: "#/components/parameters/ProjectKey"
-        - $ref: "#/components/parameters/InitiativeRef"
-      responses:
-        "204": { description: 削除した }
-        "404": { $ref: "#/components/responses/NotFound" }
   /api/issues:
     get:
       tags: [Issue]
@@ -334,7 +257,7 @@ paths:
           schema: { type: string }
         - name: initiative
           in: query
-          description: 取り組みの名前か id。この取り組みに属する Issue に絞る。名前で指定するときは `project` も指定する。
+          description: 取り組みの名前か id。この取り組みに属する Issue に絞る。
           schema: { type: string }
         - name: flagged
           in: query
@@ -379,7 +302,7 @@ paths:
                 priority: { $ref: "#/components/schemas/PriorityInput" }
                 is_flagged: { type: boolean, description: 「すぐやる」の印。省くと付けない }
                 labels: { type: array, items: { type: string }, description: ラベルの名前か id }
-                initiative: { type: string, description: 属する取り組みの名前か id。同じプロジェクトの取り組みに限る }
+                initiative: { type: string, description: 属する取り組みの名前か id }
                 links: { type: array, items: { $ref: "#/components/schemas/LinkInput" } }
                 checklist: { type: array, items: { type: string }, description: チェックリストの項目の文（100 文字以内） }
             example:
@@ -475,7 +398,7 @@ paths:
                 is_flagged: { type: boolean, description: 「すぐやる」の印 }
                 resolution: { $ref: "#/components/schemas/ResolutionInput" }
                 labels: { type: array, items: { type: string }, description: ラベルの名前か id }
-                initiative: { type: [string, "null"], description: 属する取り組みの名前か id。同じプロジェクトの取り組みに限る。`null` で取り組みから外す }
+                initiative: { type: [string, "null"], description: 属する取り組みの名前か id。`null` で取り組みから外す }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
             example: { title: 見積書を送る（再送）, due_date: null, expected_updated_at: "2026-12-27T12:00:00.000Z" }
       responses:
@@ -892,6 +815,77 @@ paths:
       responses:
         "204": { description: 削除した }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/initiatives:
+    get:
+      tags: [取り組み]
+      summary: 取り組みの一覧
+      description: 取り組みを、作った順で返す。
+      operationId: listInitiatives
+      responses:
+        "200":
+          description: 取り組みの一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InitiativeList"
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [取り組み]
+      summary: 取り組みを作る
+      description: |
+        取り組みは、Issue がどの成果につながるかを表す入れ物で、アプリ全体で 1 組だけ持つ（プロジェクトには属さない）。
+        Issue は、どのプロジェクトのものでも、取り組みに 1 つだけ属せる。名前は重複できない（大文字と小文字は区別しない）。
+      operationId: createInitiative
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, description: 50 文字以内 }
+                body: { type: string, description: 説明 }
+            example: { name: ログイン画面の改善, body: 問い合わせの多いログインまわりを直す }
+      responses:
+        "201": { description: 作った取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/initiatives/{initiative}:
+    patch:
+      tags: [取り組み]
+      summary: 取り組みを変える
+      description: 送った項目だけを変える。
+      operationId: updateInitiative
+      parameters:
+        - $ref: "#/components/parameters/InitiativeRef"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, description: 50 文字以内 }
+                body: { type: string, description: 説明 }
+      responses:
+        "200": { description: 変えた後の取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    delete:
+      tags: [取り組み]
+      summary: 取り組みを削除する
+      description: 属していた Issue は、取り組みなしになる（その Issue の `updated_at` は変わらない）。Issue は削除しない。
+      operationId: deleteInitiative
+      parameters:
+        - $ref: "#/components/parameters/InitiativeRef"
+      responses:
+        "204": { description: 削除した }
+        "404": { $ref: "#/components/responses/NotFound" }
 components:
   parameters:
     IncludeArchived:
@@ -1041,10 +1035,9 @@ components:
         color: { $ref: "#/components/schemas/PaletteColor" }
     Initiative:
       type: object
-      required: [id, project, name, body, created_at]
+      required: [id, name, body, created_at]
       properties:
         id: { type: string, format: uuid }
-        project: { type: string, description: 属するプロジェクトのキー }
         name: { type: string }
         body: { type: string, description: 説明 }
         created_at: { type: string, format: date-time }

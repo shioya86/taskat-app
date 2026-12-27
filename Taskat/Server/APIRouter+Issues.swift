@@ -67,7 +67,7 @@ extension APIRouter {
             priority: priority,
             isFlagged: try body.bool("is_flagged") ?? false,
             labelIDs: try await labelIDs(try body.stringArray("labels") ?? []),
-            initiativeID: try await body.string("initiative").asyncMap { try await useCases.initiatives.find($0, in: project.id).id },
+            initiativeID: try await body.string("initiative").asyncMap { try await useCases.initiatives.find($0).id },
             links: try (body.links("links") ?? []).map { try ExternalLink(url: $0.url, title: $0.title) },
             checklist: try (body.stringArray("checklist") ?? []).map { try ChecklistItem(text: $0) },
             createdBy: request.creator
@@ -128,7 +128,7 @@ extension APIRouter {
         // null なら取り組みから外す。
         if body.contains("initiative") {
             changes.initiativeID = .some(
-                try await body.string("initiative").asyncMap { try await useCases.initiatives.find($0, in: issue.projectID).id }
+                try await body.string("initiative").asyncMap { try await useCases.initiatives.find($0).id }
             )
         }
         let updated = try await useCases.issues.update(
