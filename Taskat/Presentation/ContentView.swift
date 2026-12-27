@@ -125,6 +125,23 @@ struct ContentView: View {
         } message: { _ in
             Text("コメントも削除されます。この操作は取り消せません。")
         }
+        .alert(
+            "完了理由を選んでください",
+            isPresented: isChoosingResolution,
+            presenting: viewModel.pendingResolutionMove
+        ) { _ in
+            Button("完了") {
+                viewModel.confirmPendingResolutionMove(.done)
+            }
+            Button("修正しない") {
+                viewModel.confirmPendingResolutionMove(.wontDo)
+            }
+            Button("キャンセル", role: .cancel) {
+                viewModel.cancelPendingResolutionMove()
+            }
+        } message: { move in
+            Text(resolutionMessage(for: move))
+        }
     }
 }
 
@@ -163,6 +180,24 @@ extension ContentView {
                 }
             }
         )
+    }
+
+    /// 完了理由を選ぶ画面を表示しているか。閉じたら、移動をやめる。
+    private var isChoosingResolution: Binding<Bool> {
+        Binding(
+            get: { viewModel.pendingResolutionMove != nil },
+            set: { isPresented in
+                if !isPresented {
+                    viewModel.cancelPendingResolutionMove()
+                }
+            }
+        )
+    }
+
+    private func resolutionMessage(for move: PendingResolutionMove) -> String {
+        let issue = viewModel.issues.first { $0.id == move.issueID }
+        let status = viewModel.statuses.first { $0.id == move.statusID }
+        return "「\(issue?.title ?? "")」を「\(status?.name ?? "")」へ移します。やり遂げたときは「完了」、やらないことにしたときは「修正しない」を選びます。"
     }
 
     private var issueDeletionTitle: String {

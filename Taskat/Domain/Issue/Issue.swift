@@ -44,6 +44,12 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 完了のカテゴリのステータスへ移すと、自動で外れる。
     private(set) var isFlagged: Bool
 
+    /// 完了理由。完了のカテゴリのステータスにある間だけ値を持ち、それ以外では `nil`。
+    ///
+    /// 完了理由を記録する前に完了のカテゴリへ移した Issue は `nil` のままなので、
+    /// 表示や API では `resolution(in:)` を使い、「完了」として扱う。
+    private(set) var resolution: IssueResolution?
+
     /// 列内の順序。同じプロジェクトかつ同じステータスの Issue の中での位置（0 始まり）。
     ///
     /// 連番の振り直しは、移動を行う側（ユースケース）が組み合わせ全体に対して行う。
@@ -83,6 +89,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         dueDate: Date? = nil,
         priority: IssuePriority? = .default,
         isFlagged: Bool = false,
+        resolution: IssueResolution? = nil,
         position: Int = 0,
         labelIDs: Set<UUID> = [],
         links: [ExternalLink] = [],
@@ -100,6 +107,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.dueDate = dueDate.map(Self.startOfDay)
         self.priority = priority
         self.isFlagged = isFlagged
+        self.resolution = resolution
         self.position = position
         self.labelIDs = labelIDs
         self.links = []
@@ -137,15 +145,41 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// ステータスを変更する。移動先のステータスが存在するかは、呼び出す側が確認する。
     ///
     /// 完了のカテゴリのステータスへ移したときは、「すぐやる」の印を外す。片付いた Issue に印が残らないようにするため。
-    mutating func changeStatus(to newStatus: Status) {
+    ///
+    /// 完了理由は、完了のカテゴリへ移すときに `resolution` を付ける。`nil` なら今の完了理由を保ち、なければ「完了」にする。
+    /// 完了のカテゴリ以外へ移すときは外す。`resolution` を渡すかどうかの規則は、呼び出す側が確かめる。
+    mutating func changeStatus(to newStatus: Status, resolution newResolution: IssueResolution? = nil) {
         guard newStatus.id != statusID else {
             return
         }
         statusID = newStatus.id
         if newStatus.category == .done {
             isFlagged = false
+            resolution = newResolution ?? resolution ?? .done
+        } else {
+            resolution = nil
         }
         updatedAt = .now
+    }
+
+    /// 完了理由を変更する。
+    ///
+    /// - Parameter statusCategory: 今のステータスのカテゴリ。Issue はステータスのカテゴリを持たないため、呼び出す側が渡す。
+    /// - Throws: 完了のカテゴリのステータスでなければ `DomainError.resolutionRequiresDoneStatus`。
+    mutating func changeResolution(to newResolution: IssueResolution, statusCategory: StatusCategory) throws {
+        guard statusCategory == .done else {
+            throw DomainError.resolutionRequiresDoneStatus
+        }
+        guard newResolution != resolution else {
+            return
+        }
+        resolution = newResolution
+        updatedAt = .now
+    }
+
+    /// 表示や API で使う完了理由。完了のカテゴリで完了理由が記録されていなければ「完了」として扱う。
+    func resolution(in statusCategory: StatusCategory) -> IssueResolution? {
+        statusCategory == .done ? (resolution ?? .done) : nil
     }
 
     /// 期限を変更する。時刻は切り捨てて日付だけを保持する。`nil` を渡すと期限を外す。過去の日付も設定できる。

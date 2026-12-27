@@ -496,7 +496,7 @@
     {
       "name": "update_issue",
       "title": "Issue の変更",
-      "description": "Issue の、渡した項目だけを変える。due_date と priority は null を渡すと外れる。labels は、付けるラベルを丸ごと置き換える。どれか 1 つでも規則に違反していれば、どの項目も変えない。ステータスを変えるときは move_issue を使う。",
+      "description": "Issue の、渡した項目だけを変える。due_date と priority は null を渡すと外れる。labels は、付けるラベルを丸ごと置き換える。どれか 1 つでも規則に違反していれば、どの項目も変えない。resolution（完了理由）は、完了のカテゴリのステータスにある Issue にだけ指定できる。ステータスを変えるときは move_issue を使う。",
       "rest": {
         "method": "PATCH",
         "path": "/api/issues/{key}"
@@ -544,6 +544,14 @@
             "type": "boolean",
             "description": "「すぐやる」の印。"
           },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "done",
+              "wont_do"
+            ],
+            "description": "完了理由。done はやり遂げた、wont_do はやらないことにした。完了のカテゴリのステータスにある（移す）Issue にだけ指定できる。"
+          },
           "labels": {
             "type": "array",
             "items": {
@@ -565,7 +573,7 @@
     {
       "name": "move_issue",
       "title": "Issue の移動",
-      "description": "Issue を別のステータスの列へ移す、または列の中で並べ替える。status の列の、before の Issue の直前に入れる。before を省くと列の末尾に入れる。別のプロジェクトへは移せない。完了のカテゴリのステータスへ移すと、「すぐやる」の印（is_flagged）が外れる。",
+      "description": "Issue を別のステータスの列へ移す、または列の中で並べ替える。status の列の、before の Issue の直前に入れる。before を省くと列の末尾に入れる。別のプロジェクトへは移せない。完了のカテゴリのステータスへ移すと、「すぐやる」の印（is_flagged）が外れ、完了理由（resolution）が付く。やらないことにしたときは resolution に wont_do を渡す。完了のカテゴリ以外へ移すと、完了理由は外れる。",
       "rest": {
         "method": "POST",
         "path": "/api/issues/{key}/move"
@@ -591,6 +599,14 @@
               "null"
             ],
             "description": "この課題キーの Issue の直前に入れる。"
+          },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "done",
+              "wont_do"
+            ],
+            "description": "完了理由。done はやり遂げた、wont_do はやらないことにした。完了のカテゴリのステータスにある（移す）Issue にだけ指定できる。完了のカテゴリへ移すときに省くと、今の完了理由を保ち、なければ done になる。"
           },
           "expected_updated_at": {
             "type": "string",

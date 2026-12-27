@@ -101,6 +101,7 @@ nonisolated extension IssueRecord {
             dueDate: dueDate,
             priority: priority.flatMap(IssuePriority.init(rawValue:)),
             isFlagged: isFlagged,
+            resolution: resolution.flatMap(IssueResolution.init(rawValue:)),
             position: position,
             labelIDs: Set(RecordCoding.decode([UUID].self, from: labelIDsJSON)),
             links: RecordCoding.decodeLinks(linksJSON),
@@ -122,6 +123,7 @@ nonisolated extension IssueRecord {
         dueDate = issue.dueDate
         priority = issue.priority?.rawValue
         isFlagged = issue.isFlagged
+        resolution = issue.resolution?.rawValue
         position = issue.position
         // 並び順が毎回変わらないよう、ラベルの id は並べてから保存する。
         labelIDsJSON = try RecordCoding.encode(issue.labelIDs.sorted { $0.uuidString < $1.uuidString })

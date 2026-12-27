@@ -82,7 +82,7 @@ actor SwiftDataStore {
             } else {
                 let record = IssueRecord(
                     id: issue.id, projectID: issue.projectID, projectKey: "", number: 0, title: "", body: "",
-                    statusID: issue.statusID, dueDate: nil, priority: nil, isFlagged: false, position: 0, labelIDsJSON: Data(),
+                    statusID: issue.statusID, dueDate: nil, priority: nil, isFlagged: false, resolution: nil, position: 0, labelIDsJSON: Data(),
                     linksJSON: Data(), checklistJSON: Data(), createdAt: issue.createdAt, createdBy: nil,
                     updatedAt: issue.updatedAt
                 )

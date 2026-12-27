@@ -229,6 +229,17 @@ struct IssueDetailView: View {
                     Text(status.name).tag(status.id)
                 }
             }
+            // 完了のカテゴリのステータスのときだけ、終わり方を選べるようにする。
+            if let resolution = viewModel.resolution(of: issue) {
+                Picker("完了理由", selection: Binding(
+                    get: { resolution },
+                    set: { viewModel.changeIssueResolution(issue.id, to: $0) }
+                )) {
+                    ForEach(IssueResolution.allCases, id: \.self) { resolution in
+                        Text(resolution.displayName).tag(resolution)
+                    }
+                }
+            }
             LabeledContent("優先度") {
                 PriorityPicker(selection: priorityBinding)
                     .labelsHidden()
@@ -402,4 +413,14 @@ struct IssueDetailView: View {
         onClose: {}
     )
         .frame(width: 420, height: 700)
+}
+
+extension IssueResolution {
+    /// 画面に表示する名前。
+    var displayName: String {
+        switch self {
+        case .done: "完了"
+        case .wontDo: "修正しない"
+        }
+    }
 }
