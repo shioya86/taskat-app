@@ -25,6 +25,9 @@ struct IssueDetailView: View {
     /// チェックリストの並べ替えの画面を開いているか。
     @State private var isReorderingChecklist = false
 
+    /// 編集の画面で編集しているチェックリストの項目。`nil` なら編集の画面を閉じている。
+    @State private var editingChecklistItem: ChecklistItem?
+
     /// 入力中の説明。反映するまでは Issue の説明とは別に持つ。
     @State private var bodyDraft: String
 
@@ -263,7 +266,8 @@ struct IssueDetailView: View {
                 items: issue.checklist,
                 onToggle: { viewModel.toggleChecklistItem($0, in: issue.id) },
                 onAdd: { text in try await viewModel.addChecklistItem(to: issue.id, text: text) },
-                onRemove: { viewModel.removeChecklistItem($0, from: issue.id) }
+                onRemove: { viewModel.removeChecklistItem($0, from: issue.id) },
+                onEdit: { id in editingChecklistItem = issue.checklist.first { $0.id == id } }
             )
         } header: {
             HStack {
@@ -280,6 +284,17 @@ struct IssueDetailView: View {
         }
         .sheet(isPresented: $isReorderingChecklist) {
             ChecklistReorderView(viewModel: viewModel, issueID: issue.id)
+        }
+        .sheet(item: $editingChecklistItem) { item in
+            ChecklistItemEditView(item: item) { text, note, prerequisite in
+                try await viewModel.editChecklistItem(
+                    item.id,
+                    in: issue.id,
+                    text: text,
+                    note: note,
+                    prerequisite: prerequisite
+                )
+            }
         }
     }
 

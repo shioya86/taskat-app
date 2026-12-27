@@ -248,8 +248,14 @@ nonisolated struct IssueUseCases: Sendable {
     /// チェックリストの末尾に項目を加える。
     ///
     /// - Throws: 文が空、または長すぎるときは `DomainError`。
-    func addChecklistItem(to issueID: Issue.ID, text: String, expectedUpdatedAt: Date? = nil) async throws -> Issue {
-        let item = try ChecklistItem(text: text)
+    func addChecklistItem(
+        to issueID: Issue.ID,
+        text: String,
+        note: String = "",
+        prerequisite: String = "",
+        expectedUpdatedAt: Date? = nil
+    ) async throws -> Issue {
+        let item = try ChecklistItem(text: text, note: note, prerequisite: prerequisite)
         return try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { $0.addChecklistItem(item) }
     }
 
@@ -272,6 +278,37 @@ nonisolated struct IssueUseCases: Sendable {
                 throw DomainError.checklistItemNotFound(id: itemID)
             }
             issue.setChecklistItem(id: itemID, isDone: isDone)
+        }
+    }
+
+    /// チェックリストの項目を変更する。`nil` を渡した値は変えない。
+    ///
+    /// - Throws: Issue や項目がない、文などが規則に違反している、ほかの操作で変更されていたときは `DomainError`。
+    ///   どれか 1 つでも規則に違反していれば、どの値も変えない。
+    func updateChecklistItem(
+        _ itemID: ChecklistItem.ID,
+        in issueID: Issue.ID,
+        text: String? = nil,
+        note: String? = nil,
+        prerequisite: String? = nil,
+        isDone: Bool? = nil,
+        expectedUpdatedAt: Date? = nil
+    ) async throws -> Issue {
+        try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { issue in
+            guard let item = issue.checklist.first(where: { $0.id == itemID }) else {
+                throw DomainError.checklistItemNotFound(id: itemID)
+            }
+            if text != nil || note != nil || prerequisite != nil {
+                try issue.editChecklistItem(
+                    id: itemID,
+                    text: text ?? item.text,
+                    note: note ?? item.note,
+                    prerequisite: prerequisite ?? item.prerequisite
+                )
+            }
+            if let isDone {
+                issue.setChecklistItem(id: itemID, isDone: isDone)
+            }
         }
     }
 

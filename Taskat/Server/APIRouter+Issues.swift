@@ -140,6 +140,8 @@ extension APIRouter {
         let updated = try await useCases.issues.addChecklistItem(
             to: issue.id,
             text: try body.requiredString("text"),
+            note: try body.string("note") ?? "",
+            prerequisite: try body.string("prerequisite") ?? "",
             expectedUpdatedAt: try body.dateTime("expected_updated_at")
         )
         return changed(try await issueResponse(updated, status: 201))
@@ -168,10 +170,20 @@ extension APIRouter {
     func updateChecklistItem(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
         let issue = try await issue(parameters)
         let body = try RequestBody(request.body)
-        let updated = try await useCases.issues.setChecklistItem(
+        let text = try body.string("text")
+        let note = try body.string("note")
+        let prerequisite = try body.string("prerequisite")
+        let isDone = try body.bool("is_done")
+        guard text != nil || note != nil || prerequisite != nil || isDone != nil else {
+            throw RequestError("text、note、prerequisite、is_done のどれかを指定してください。")
+        }
+        let updated = try await useCases.issues.updateChecklistItem(
             try uuid(parameters, "id"),
             in: issue.id,
-            isDone: try body.requiredBool("is_done"),
+            text: text,
+            note: note,
+            prerequisite: prerequisite,
+            isDone: isDone,
             expectedUpdatedAt: try body.dateTime("expected_updated_at")
         )
         return changed(try await issueResponse(updated))

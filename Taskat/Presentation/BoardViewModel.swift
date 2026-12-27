@@ -648,6 +648,26 @@ final class BoardViewModel {
         performOnIssue { try await $0.reorderChecklist(ids, in: issueID) }
     }
 
+    /// チェックリストの項目の文、やることの詳細、先に終わらせることを変更する。規則に違反していれば `DomainError` を投げる。
+    func editChecklistItem(
+        _ itemID: ChecklistItem.ID,
+        in issueID: Issue.ID,
+        text: String,
+        note: String,
+        prerequisite: String
+    ) async throws {
+        let issue = try await serialized {
+            try await self.useCases.issues.updateChecklistItem(
+                itemID,
+                in: issueID,
+                text: text,
+                note: note,
+                prerequisite: prerequisite
+            )
+        }
+        apply([issue])
+    }
+
     /// チェックリストの項目を削除する。
     func removeChecklistItem(_ itemID: ChecklistItem.ID, from issueID: Issue.ID) {
         performOnIssue { try await $0.removeChecklistItem(itemID, from: issueID) }

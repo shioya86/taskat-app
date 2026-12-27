@@ -706,7 +706,7 @@
     {
       "name": "add_checklist_item",
       "title": "チェックリストの項目の追加",
-      "description": "Issue のチェックリストの末尾に項目を加える。",
+      "description": "Issue のチェックリストの末尾に項目を加える。項目の文（text）は短い見出しにし、詳細は note、先に終わらせることは prerequisite に書く。",
       "rest": {
         "method": "POST",
         "path": "/api/issues/{key}/checklist"
@@ -724,6 +724,14 @@
           "text": {
             "type": "string",
             "description": "項目の文（100 文字以内）。"
+          },
+          "note": {
+            "type": "string",
+            "description": "やることの詳細。2000 文字以内。省くと空。"
+          },
+          "prerequisite": {
+            "type": "string",
+            "description": "先に終わらせること（例：「#23 の後」）。文章で書く。500 文字以内。省くと空。"
           },
           "expected_updated_at": {
             "type": "string",
@@ -777,8 +785,8 @@
     },
     {
       "name": "update_checklist_item",
-      "title": "チェックリストの項目の完了",
-      "description": "チェックリストの項目に完了の印を付ける、または外す。項目の id は get_issue の checklist で確かめる。",
+      "title": "チェックリストの項目の変更",
+      "description": "チェックリストの項目を変更する。指定した値だけを変え、text、note、prerequisite、is_done のどれか 1 つ以上を指定する。項目の id は get_issue の checklist で確かめる。",
       "rest": {
         "method": "PATCH",
         "path": "/api/issues/{key}/checklist/{id}"
@@ -798,6 +806,18 @@
             "type": "string",
             "description": "項目の id（UUID）。"
           },
+          "text": {
+            "type": "string",
+            "description": "項目の文。100 文字以内。"
+          },
+          "note": {
+            "type": "string",
+            "description": "やることの詳細。2000 文字以内。空にすると詳細なし。"
+          },
+          "prerequisite": {
+            "type": "string",
+            "description": "先に終わらせること（例：「#23 の後」）。文章で書く。500 文字以内。空にすると指定なし。"
+          },
           "is_done": {
             "type": "boolean",
             "description": "完了なら true、未完了に戻すなら false。"
@@ -809,8 +829,7 @@
         },
         "required": [
           "key",
-          "id",
-          "is_done"
+          "id"
         ],
         "additionalProperties": false
       }
