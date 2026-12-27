@@ -40,12 +40,8 @@ nonisolated struct IssueUseCases: Sendable {
 
         var projectIDs = Set(allProjects.filter { query.includeArchived || !$0.isArchived }.map(\.id))
         if let projectKey = query.projectKey {
-            let key = try ProjectKey(projectKey.trimmingCharacters(in: .whitespaces).uppercased())
-            guard let project = allProjects.first(where: { $0.key == key }) else {
-                throw DomainError.projectKeyNotFound(key.rawValue)
-            }
             // キーを指定したときは、アーカイブしたプロジェクトでも返す。
-            projectIDs = [project.id]
+            projectIDs = [try await projects.find(key: projectKey).id]
         }
 
         var statusIDs = Set(statusList.statuses.map(\.id))
@@ -78,6 +74,11 @@ nonisolated struct IssueUseCases: Sendable {
                     && statusIDs.contains(issue.statusID)
                     && requiredLabelID.map { issue.labelIDs.contains($0) } ?? true
                     && query.isFlagged.map { issue.isFlagged == $0 } ?? true
+                    && query.isSynced.map { issue.isSynced == $0 } ?? true
+                    && query.needsReview.map { needsReview in
+                        let mismatches = issue.remoteMismatches(statusCategory: statusList.category(of: issue))
+                        return mismatches.isEmpty != needsReview
+                    } ?? true
             }
             .sorted {
                 (projectOrder[$0.projectID] ?? .max, statusOrder[$0.statusID] ?? .max, $0.position)
@@ -114,7 +115,8 @@ nonisolated struct IssueUseCases: Sendable {
         labelIDs: Set<IssueLabel.ID> = [],
         links: [ExternalLink] = [],
         checklist: [ChecklistItem] = [],
-        createdBy: Creator
+        createdBy: Creator,
+        remote: RemoteSource? = nil
     ) async throws -> Issue {
         guard let project = try await projects.fetchAll().first(where: { $0.id == projectID }) else {
             throw DomainError.projectNotFound(id: projectID)
@@ -146,12 +148,82 @@ nonisolated struct IssueUseCases: Sendable {
             dueDate: dueDate,
             priority: priority,
             isFlagged: isFlagged,
+            remote: remote,
             position: position,
             labelIDs: labelIDs,
             links: links,
             checklist: checklist,
             createdBy: createdBy
         )
+        try await issues.save([issue])
+        return issue
+    }
+
+    // MARK: - 同期
+
+    /// リモートの Issue を取り込む。取り込みの結果の Issue と、新しく作ったかを返す。
+    ///
+    /// サービスの名前と外部の ID が同じ同期の Issue があれば、取り込み元のリモートの状態だけを更新する。
+    /// Taskat の値（タイトル、ステータス、チェックリストなど）は変えず、プロジェクトの指定も使わない。
+    /// なければ、指定されたプロジェクトに同期の Issue を作る。
+    /// - タイトルは `title` を使い、省けばリモートのタイトルを使う
+    /// - ステータスは、リモートのカテゴリと同じカテゴリの、一番左のステータスにする（なければ一番左のステータス）
+    ///
+    /// - Parameter projectKey: 新しく作るときのプロジェクトのキー。更新するときは使わない（調べもしない）。
+    /// - Throws: 新しく作るときに、プロジェクトがない、アーカイブ済み、タイトルが規則に違反しているときは `DomainError`。
+    ///   リモートのタイトルが Taskat のタイトルの上限より長いときは、`title` に短いタイトルを指定するよう促す。
+    func importRemote(
+        _ remote: RemoteSource,
+        intoProjectWithKey projectKey: String,
+        title: String? = nil,
+        createdBy: Creator
+    ) async throws -> (issue: Issue, isNew: Bool) {
+        if var existing = try await issues.fetchAll().first(where: { issue in
+            issue.remote.map { $0.refersToSameIssue(as: remote) } ?? false
+        }) {
+            existing.updateRemote(remote)
+            try await issues.save([existing])
+            return (existing, false)
+        }
+        let projectID = try await projects.find(key: projectKey).id
+        let statusList = try await statusList()
+        let status = statusList.statuses.first { $0.category == remote.category } ?? statusList.first
+        var issue: Issue
+        do {
+            issue = try await create(projectID: projectID, title: title ?? remote.title, createdBy: createdBy, remote: remote)
+        } catch DomainError.issueTitleTooLong(let length, let limit) where title == nil {
+            throw DomainError.remoteTitleTooLongForIssue(length: length, limit: limit)
+        }
+        if status.id != issue.statusID {
+            issue = try await move(issue.id, toStatus: status.id, before: nil).first { $0.id == issue.id } ?? issue
+        }
+        return (issue, true)
+    }
+
+    /// 同期の Issue の取り込み元を、リモートの今の状態で更新する。最後に同期した日時は今にする。
+    ///
+    /// サービスの名前と外部の ID は変えない。`url` を省くと今の URL のままにする。Taskat の値（タイトル、ステータスなど）は変えない。
+    ///
+    /// - Throws: Issue がない、同期の Issue でない、値が規則に違反しているときは `DomainError`。
+    func updateRemote(
+        _ issueID: Issue.ID,
+        status: String,
+        category: StatusCategory,
+        title: String,
+        url: String? = nil
+    ) async throws -> Issue {
+        var issue = try await find(issueID)
+        guard let current = issue.remote else {
+            throw DomainError.issueNotSynced(key: issue.key.description)
+        }
+        issue.updateRemote(try RemoteSource(
+            service: current.service,
+            externalID: current.externalID,
+            url: url ?? current.url.absoluteString,
+            status: status,
+            category: category,
+            title: title
+        ))
         try await issues.save([issue])
         return issue
     }

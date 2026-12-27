@@ -50,6 +50,16 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 表示や API では `resolution(in:)` を使い、「完了」として扱う。
     private(set) var resolution: IssueResolution?
 
+    /// 取り込み元。リモートの Issue を起票した「同期」の Issue だけが持ち、通常の Issue は `nil`。
+    ///
+    /// 取り込みで更新しても、利用者がこの Issue を編集したわけではないため、更新日時は変えない。
+    private(set) var remote: RemoteSource?
+
+    /// 同期の Issue か。
+    var isSynced: Bool {
+        remote != nil
+    }
+
     /// 列内の順序。同じプロジェクトかつ同じステータスの Issue の中での位置（0 始まり）。
     ///
     /// 連番の振り直しは、移動を行う側（ユースケース）が組み合わせ全体に対して行う。
@@ -90,6 +100,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         priority: IssuePriority? = .default,
         isFlagged: Bool = false,
         resolution: IssueResolution? = nil,
+        remote: RemoteSource? = nil,
         position: Int = 0,
         labelIDs: Set<UUID> = [],
         links: [ExternalLink] = [],
@@ -108,6 +119,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.priority = priority
         self.isFlagged = isFlagged
         self.resolution = resolution
+        self.remote = remote
         self.position = position
         self.labelIDs = labelIDs
         try ExternalLink.checkNoDuplicates(links)
@@ -185,6 +197,27 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// 表示や API で使う完了理由。完了のカテゴリで完了理由が記録されていなければ「完了」として扱う。
     func resolution(in statusCategory: StatusCategory) -> IssueResolution? {
         statusCategory == .done ? (resolution ?? .done) : nil
+    }
+
+    /// 取り込み元のリモートの状態を、新しく同期した内容で置き換える。Taskat の値（タイトル、ステータスなど）は変えない。
+    mutating func updateRemote(_ newRemote: RemoteSource) {
+        remote = newRemote
+    }
+
+    /// Taskat の値とリモートの値が食い違っている項目。通常の Issue と、食い違いがない同期の Issue では空。
+    ///
+    /// - Parameter statusCategory: 今のステータスのカテゴリ。Issue はステータスのカテゴリを持たないため、呼び出す側が渡す。
+    func remoteMismatches(statusCategory: StatusCategory) -> Set<RemoteMismatch> {
+        guard let remote else {
+            return []
+        }
+        var mismatches: Set<RemoteMismatch> = []
+        // 完了かどうかだけを比べる。未着手と進行中を区別しないサービス（例：open と closed だけのもの）があるため。
+        // タイトルは、Taskat で短く書き直すことがあるため比べない。
+        if (remote.category == .done) != (statusCategory == .done) {
+            mismatches.insert(.status)
+        }
+        return mismatches
     }
 
     /// 期限を変更する。時刻は切り捨てて日付だけを保持する。`nil` を渡すと期限を外す。過去の日付も設定できる。

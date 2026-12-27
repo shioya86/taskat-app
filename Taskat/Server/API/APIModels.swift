@@ -109,6 +109,30 @@ nonisolated struct ChecklistItemDTO: Encodable, Sendable {
     }
 }
 
+/// 同期の Issue の取り込み元と、最後に同期したときのリモートの状態。
+nonisolated struct RemoteDTO: Encodable, Sendable {
+    let service: String
+    let externalID: String
+    let url: String
+    let status: String
+    let category: String
+    let title: String
+    let syncedAt: Date
+    /// Taskat の値とリモートの値が食い違っている項目（今は status だけ）。
+    let mismatches: [String]
+
+    init(_ remote: RemoteSource, mismatches: Set<RemoteMismatch>) {
+        service = remote.service
+        externalID = remote.externalID
+        url = remote.url.absoluteString
+        status = remote.status
+        category = remote.category.rawValue
+        title = remote.title
+        syncedAt = remote.syncedAt
+        self.mismatches = RemoteMismatch.allCases.filter(mismatches.contains).map(\.rawValue)
+    }
+}
+
 nonisolated struct IssueDTO: Encodable, Sendable {
     let id: UUID
     let key: String
@@ -120,6 +144,10 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     let isFlagged: Bool
     /// 完了理由（done、wont_do）。完了のカテゴリのステータスでなければ null。
     let resolution: String?
+    /// 同期の Issue の取り込み元。通常の Issue は null。
+    let remote: RemoteDTO?
+    /// 要確認（完了かどうかが Taskat とリモートで食い違っている）か。
+    let needsReview: Bool
     /// 期限。日付だけを `YYYY-MM-DD` の形で返す。
     let dueDate: String?
     let isOverdue: Bool
@@ -145,6 +173,8 @@ nonisolated struct IssueDTO: Encodable, Sendable {
         try container.encode(priority, forKey: .priority)
         try container.encode(isFlagged, forKey: .isFlagged)
         try container.encode(resolution, forKey: .resolution)
+        try container.encode(remote, forKey: .remote)
+        try container.encode(needsReview, forKey: .needsReview)
         try container.encode(dueDate, forKey: .dueDate)
         try container.encode(isOverdue, forKey: .isOverdue)
         try container.encode(position, forKey: .position)
@@ -158,7 +188,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, key, title, body, project, status, priority, isFlagged, resolution, dueDate, isOverdue, position
+        case id, key, title, body, project, status, priority, isFlagged, resolution, remote, needsReview, dueDate, isOverdue, position
         case labels, links, checklist, commentCount, createdAt, createdBy, updatedAt
     }
 }
@@ -218,6 +248,7 @@ nonisolated struct IssueContext: Sendable {
     func dto(for issue: Issue) -> IssueDTO {
         let project = projects[issue.projectID]
         let status = statusList.status(id: issue.statusID) ?? statusList.first
+        let mismatches = issue.remoteMismatches(statusCategory: status.category)
         return IssueDTO(
             id: issue.id,
             key: issue.key.description,
@@ -228,6 +259,8 @@ nonisolated struct IssueContext: Sendable {
             priority: issue.priority?.rawValue,
             isFlagged: issue.isFlagged,
             resolution: issue.resolution(in: status.category)?.rawValue,
+            remote: issue.remote.map { RemoteDTO($0, mismatches: mismatches) },
+            needsReview: !mismatches.isEmpty,
             dueDate: issue.dueDate.map(Self.format),
             isOverdue: issue.isOverdue(statusCategory: status.category),
             position: issue.position,

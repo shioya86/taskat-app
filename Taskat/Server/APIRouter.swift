@@ -48,9 +48,11 @@ nonisolated struct APIRouter: Sendable {
 
         Route(method: "GET", pattern: "/api/issues") { router, request, _ in try await router.listIssues(request) },
         Route(method: "POST", pattern: "/api/issues") { router, request, _ in try await router.createIssue(request) },
+        Route(method: "POST", pattern: "/api/issues/import") { router, request, _ in try await router.importIssue(request) },
         Route(method: "GET", pattern: "/api/issues/{key}") { router, _, parameters in try await router.getIssue(parameters) },
         Route(method: "PATCH", pattern: "/api/issues/{key}") { router, request, parameters in try await router.updateIssue(request, parameters) },
         Route(method: "DELETE", pattern: "/api/issues/{key}") { router, _, parameters in try await router.deleteIssue(parameters) },
+        Route(method: "PUT", pattern: "/api/issues/{key}/remote") { router, request, parameters in try await router.updateRemote(request, parameters) },
         Route(method: "POST", pattern: "/api/issues/{key}/move") { router, request, parameters in try await router.moveIssue(request, parameters) },
         Route(method: "POST", pattern: "/api/issues/{key}/links") { router, request, parameters in try await router.addLink(request, parameters) },
         Route(method: "DELETE", pattern: "/api/issues/{key}/links/{id}") { router, request, parameters in try await router.removeLink(request, parameters) },

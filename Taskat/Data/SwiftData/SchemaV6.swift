@@ -176,30 +176,6 @@ nonisolated enum SchemaV6: VersionedSchema {
     }
 }
 
-/// 版の移し替えの手順。
-nonisolated enum TaskatMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self]
-    }
-
-    /// 版 5 までは項目を足しただけなので、SwiftData が自動で移す。
-    /// 版 5 から版 6 は、JSON の中身を別のデータへ移すため、手順を書く（`JSONToRecordsMigration`）。
-    static var stages: [MigrationStage] {
-        [
-            .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
-            .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
-            .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
-            .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
-            .custom(
-                fromVersion: SchemaV5.self,
-                toVersion: SchemaV6.self,
-                willMigrate: JSONToRecordsMigration.readJSON,
-                didMigrate: JSONToRecordsMigration.writeRecords
-            ),
-        ]
-    }
-}
-
 /// 版 5 から版 6 への移し替え。
 ///
 /// 版 6 には JSON の項目がないため、移し替えの前（版 5 の形で開いている間）に JSON を読んで手元に取っておき、
@@ -295,12 +271,3 @@ nonisolated enum JSONToRecordsMigration {
         return record
     }
 }
-
-// 今の版の型を、版を書かずに使えるようにする。
-typealias ProjectRecord = SchemaV6.ProjectRecord
-typealias IssueRecord = SchemaV6.IssueRecord
-typealias CommentRecord = SchemaV4.CommentRecord
-typealias StatusRecord = SchemaV1.StatusRecord
-typealias LabelRecord = SchemaV6.LabelRecord
-typealias LinkRecord = SchemaV6.LinkRecord
-typealias ChecklistItemRecord = SchemaV6.ChecklistItemRecord

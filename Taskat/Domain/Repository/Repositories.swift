@@ -94,3 +94,16 @@ nonisolated protocol LabelRepository: Sendable {
     func save(_ label: IssueLabel) async throws
     func delete(id: IssueLabel.ID) async throws
 }
+
+nonisolated extension ProjectRepository {
+    /// キー（例：`WORK`）でプロジェクトを探す。大文字と小文字は区別しない。
+    ///
+    /// - Throws: キーの形式が正しくない、プロジェクトがないときは `DomainError`。
+    func find(key: String) async throws -> Project {
+        let projectKey = try ProjectKey(key.trimmingCharacters(in: .whitespaces).uppercased())
+        guard let project = try await fetchAll().first(where: { $0.key == projectKey }) else {
+            throw DomainError.projectKeyNotFound(projectKey.rawValue)
+        }
+        return project
+    }
+}

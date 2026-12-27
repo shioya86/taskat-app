@@ -98,6 +98,14 @@ nonisolated extension DomainError {
             "チェックリストの項目の先に終わらせることが長すぎます（\(length) / \(limit) 文字）。"
         case .resolutionRequiresDoneStatus:
             "完了理由は、完了のカテゴリのステータスにある Issue にだけ付けられます。完了のカテゴリのステータスへ移すときに指定してください。"
+        case .emptyRemoteValue(let field):
+            "\(field) を指定してください。空にはできません。"
+        case .remoteValueTooLong(let field, let length, let limit):
+            "\(field) が長すぎます（\(length) / \(limit) 文字）。"
+        case .remoteTitleTooLongForIssue(let length, let limit):
+            "リモートのタイトルが、Taskat のタイトルの上限より長いです（\(length) / \(limit) 文字）。title に \(limit) 文字以内の短いタイトルを指定してください。"
+        case .issueNotSynced(let key):
+            "\(key) は同期の Issue ではないため、取り込み元を更新できません。リモートの Issue は、取り込んで起票してください。"
         case .emptyCommentBody:
             "コメントを入力してください。"
         case .commentBodyTooLong(let length, let limit):

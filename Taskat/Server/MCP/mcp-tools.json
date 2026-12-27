@@ -367,6 +367,14 @@
             "type": "boolean",
             "description": "「すぐやる」の印。true なら印のある Issue だけ、false なら印のない Issue だけに絞る。"
           },
+          "synced": {
+            "type": "boolean",
+            "description": "同期の Issue か。true なら同期の Issue だけ、false なら通常の Issue だけに絞る。"
+          },
+          "needs_review": {
+            "type": "boolean",
+            "description": "要確認か。true なら、完了かどうかが Taskat とリモートで食い違っている同期の Issue だけに絞る。"
+          },
           "include_archived": {
             "type": "boolean",
             "description": "アーカイブしたプロジェクトの Issue も含めるか。"
@@ -491,6 +499,119 @@
           "title"
         ],
         "additionalProperties": false
+      }
+    },
+    {
+      "name": "import_issue",
+      "title": "リモートの Issue の取り込み",
+      "description": "リモート（Jira、GitHub Issues など）の Issue を、同期の Issue として取り込む。まだ Taskat にないリモートの Issue を起票するときや、まとめて取り込み直すときに使う。すでにある同期の Issue の記録を課題キーで更新するときは update_remote を使う。service と external_id が同じ同期の Issue があれば、取り込み元のリモートの状態と同期した日時だけを更新し、Taskat の値（タイトル、ステータスなど）は変えない。なければ project に作る。タイトルは title、省けば remote_title を使い、ステータスは remote_category と同じカテゴリの一番左のステータスにする。完了かどうか（ステータスのカテゴリが done か）が Taskat とリモートで食い違うと needs_review が true になる。未着手と進行中の違いは食い違いとしない。食い違いは、利用者がリモートか Taskat のどちらかを直して揃える。揃えたあとでリモートの状態を記録し直すと、食い違いが消える。タイトルは比べない。",
+      "rest": {
+        "method": "POST",
+        "path": "/api/issues/import"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "project",
+          "service",
+          "external_id",
+          "url",
+          "remote_status",
+          "remote_category",
+          "remote_title"
+        ],
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "新しく作るときのプロジェクトのキー（例：WORK）。"
+          },
+          "service": {
+            "type": "string",
+            "description": "サービスの名前（例：jira、github）。50 文字以内。"
+          },
+          "external_id": {
+            "type": "string",
+            "description": "サービスの中での Issue の ID（例：PROJ-123）。200 文字以内。"
+          },
+          "url": {
+            "type": "string",
+            "description": "リモートの Issue の URL（http か https）。"
+          },
+          "remote_status": {
+            "type": "string",
+            "description": "リモートのステータスの名前（例：In Review）。100 文字以内。"
+          },
+          "remote_category": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "inProgress",
+              "done"
+            ],
+            "description": "リモートのステータスを Taskat のカテゴリに当てはめたもの。"
+          },
+          "remote_title": {
+            "type": "string",
+            "description": "リモートのタイトル。500 文字以内。"
+          },
+          "title": {
+            "type": "string",
+            "description": "新しく作るときの Taskat のタイトル（50 文字以内）。省くと remote_title を使う。remote_title が 50 文字を超えるときは指定する。"
+          }
+        }
+      }
+    },
+    {
+      "name": "update_remote",
+      "title": "同期の Issue の取り込み元の更新",
+      "description": "同期の Issue の取り込み元を、リモートの今の状態で更新する。最後に同期した日時は今になる。リモートの今の状態を読んだあとに使う。同期の Issue は list_issues に synced: true を渡すと得られ、各 Issue の remote に、どのサービスのどの Issue と同期するか（service、external_id、url）と、前回の状態が入っている。Taskat の値（タイトル、ステータスなど）は変えない。完了かどうかが Taskat と食い違っていれば、更新後の needs_review が true になる。",
+      "rest": {
+        "method": "PUT",
+        "path": "/api/issues/{key}/remote"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "key",
+          "remote_status",
+          "remote_category",
+          "remote_title"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          },
+          "remote_status": {
+            "type": "string",
+            "description": "リモートの今のステータスの名前（例：Done）。100 文字以内。"
+          },
+          "remote_category": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "inProgress",
+              "done"
+            ],
+            "description": "リモートのステータスを Taskat のカテゴリに当てはめたもの。"
+          },
+          "remote_title": {
+            "type": "string",
+            "description": "リモートの今のタイトル。500 文字以内。"
+          },
+          "url": {
+            "type": "string",
+            "description": "リモートの Issue の URL。変わったときだけ指定する。"
+          }
+        }
       }
     },
     {

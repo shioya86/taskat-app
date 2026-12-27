@@ -72,7 +72,8 @@ nonisolated extension ProjectRecord {
 // MARK: - Issue
 
 nonisolated extension IssueRecord {
-    func toDomain() throws -> Issue {
+    /// - Parameter remote: この Issue の取り込み元。通常の Issue は `nil`。
+    func toDomain(remote: RemoteSourceRecord?) throws -> Issue {
         try Issue(
             id: id,
             projectID: projectID,
@@ -84,6 +85,7 @@ nonisolated extension IssueRecord {
             priority: StoredDataError.decode(priority, as: IssuePriority.self, field: "Issue の優先度"),
             isFlagged: isFlagged,
             resolution: StoredDataError.decode(resolution, as: IssueResolution.self, field: "Issue の完了理由"),
+            remote: remote?.toDomain(),
             position: position,
             labelIDs: Set(labels.map(\.id)),
             links: links.sorted { $0.sortOrder < $1.sortOrder }.map { try $0.toDomain() },
@@ -110,6 +112,33 @@ nonisolated extension IssueRecord {
         createdAt = issue.createdAt
         createdBy = issue.createdBy?.rawValue
         updatedAt = issue.updatedAt
+    }
+}
+
+// MARK: - RemoteSource
+
+nonisolated extension RemoteSourceRecord {
+    func toDomain() throws -> RemoteSource {
+        try RemoteSource(
+            service: service,
+            externalID: externalID,
+            url: url,
+            status: status,
+            category: StoredDataError.decode(category, as: StatusCategory.self, field: "取り込み元のカテゴリ"),
+            title: title,
+            syncedAt: syncedAt
+        )
+    }
+
+    /// Domain の取り込み元の項目を書き写す。
+    func update(from remote: RemoteSource) {
+        service = remote.service
+        externalID = remote.externalID
+        url = remote.url.absoluteString
+        status = remote.status
+        category = remote.category.rawValue
+        title = remote.title
+        syncedAt = remote.syncedAt
     }
 }
 
