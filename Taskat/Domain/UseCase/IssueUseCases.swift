@@ -111,11 +111,12 @@ nonisolated struct IssueUseCases: Sendable {
     /// 存在しないラベルの id は外す。
     ///
     /// - Throws: プロジェクトがない、アーカイブ済み、タイトルが規則に違反している、
-    ///   同じ URL のリンクがある、取り組みがないときは `DomainError`。
+    ///   同じ URL のリンクがある、取り組みがない、開始日が期限より後のときは `DomainError`。
     func create(
         projectID: Project.ID,
         title: String,
         body: String = "",
+        startDate: Date? = nil,
         dueDate: Date? = nil,
         priority: IssuePriority? = .default,
         isFlagged: Bool = false,
@@ -147,6 +148,8 @@ nonisolated struct IssueUseCases: Sendable {
             title: title,
             body: body,
             statusID: statusID,
+            startDate: startDate,
+            dueDate: dueDate,
             links: links
         )
         let number = try await projects.nextIssueNumber(for: projectID)
@@ -157,6 +160,7 @@ nonisolated struct IssueUseCases: Sendable {
             title: title,
             body: body,
             statusID: statusID,
+            startDate: startDate,
             dueDate: dueDate,
             priority: priority,
             isFlagged: isFlagged,
@@ -251,7 +255,7 @@ nonisolated struct IssueUseCases: Sendable {
     /// 付けるラベルのうち、存在しないものの id は外す。
     ///
     /// - Throws: Issue がない、タイトルが規則に違反している、完了のカテゴリでないのに完了理由を指定した、
-    ///   取り組みがない、ほかの操作で変更されていたときは `DomainError`。
+    ///   取り組みがない、開始日が期限より後になる、ほかの操作で変更されていたときは `DomainError`。
     func update(_ issueID: Issue.ID, with changes: IssueChanges, expectedUpdatedAt: Date? = nil) async throws -> Issue {
         let labelIDs = try await changes.labelIDs.asyncMap(existingLabelIDs)
         if case let .some(.some(initiativeID)) = changes.initiativeID {
@@ -268,9 +272,13 @@ nonisolated struct IssueUseCases: Sendable {
             if let body = changes.body {
                 issue.updateBody(body)
             }
+            if let startDate = changes.startDate {
+                issue.changeStartDate(to: startDate)
+            }
             if let dueDate = changes.dueDate {
                 issue.changeDueDate(to: dueDate)
             }
+            try issue.checkDateOrder()
             if let priority = changes.priority {
                 issue.changePriority(to: priority)
             }

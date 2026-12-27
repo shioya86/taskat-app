@@ -88,7 +88,7 @@ actor SwiftDataStore {
             } else {
                 record = IssueRecord(
                     id: issue.id, projectID: issue.projectID, projectKey: "", number: 0, title: "", body: "",
-                    statusID: issue.statusID, dueDate: nil, priority: nil, isFlagged: false, resolution: nil, completedAt: nil, position: 0,
+                    statusID: issue.statusID, startDate: nil, dueDate: nil, priority: nil, isFlagged: false, resolution: nil, completedAt: nil, position: 0,
                     createdAt: issue.createdAt, createdBy: nil, updatedAt: issue.updatedAt
                 )
                 modelContext.insert(record)
@@ -216,9 +216,14 @@ actor SwiftDataStore {
         if let record = try initiativeRecord(id: initiative.id) {
             record.name = initiative.name
             record.body = initiative.body
+            record.targetDate = initiative.targetDate
         } else {
             modelContext.insert(InitiativeRecord(
-                id: initiative.id, name: initiative.name, body: initiative.body, createdAt: initiative.createdAt
+                id: initiative.id,
+                name: initiative.name,
+                body: initiative.body,
+                createdAt: initiative.createdAt,
+                targetDate: initiative.targetDate
             ))
         }
         try modelContext.save()

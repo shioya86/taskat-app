@@ -17,6 +17,13 @@ nonisolated struct InitiativeUseCases: Sendable {
         try await initiatives.fetchAll().sorted { $0.createdAt < $1.createdAt }
     }
 
+    /// すべての取り組みの進み具合を、取り組みの id ごとに返す。Issue のない取り組みも含める。
+    func progress() async throws -> [Initiative.ID: InitiativeProgress] {
+        let allIssues = try await issues.fetchAll()
+        let all = try await initiatives.fetchAll()
+        return Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0.progress(of: allIssues)) })
+    }
+
     /// id か名前で取り組みを探す。名前の大文字と小文字は区別しない。
     ///
     /// - Throws: 取り組みがなければ `DomainError.initiativeNameNotFound`。
@@ -27,17 +34,24 @@ nonisolated struct InitiativeUseCases: Sendable {
     /// 取り組みを作る。
     ///
     /// - Throws: 名前が空、長すぎる、同じ名前の取り組みがある（大文字と小文字は区別しない）ときは `DomainError`。
-    func create(name: String, body: String = "") async throws -> Initiative {
-        let initiative = try Initiative(name: name, body: body)
+    func create(name: String, body: String = "", targetDate: Date? = nil) async throws -> Initiative {
+        let initiative = try Initiative(name: name, body: body, targetDate: targetDate)
         try await checkNoDuplicateName(of: initiative)
         try await initiatives.save(initiative)
         return initiative
     }
 
-    /// 取り組みの名前と説明を変更する。`nil` を渡した値は変えない。名前が規則に違反していれば、説明も変更しない。
+    /// 取り組みの名前、説明、目標の日付を変更する。`nil` を渡した値は変えない。名前が規則に違反していれば、ほかの値も変更しない。
+    ///
+    /// 目標の日付は、`.some(nil)` を渡すと外す。
     ///
     /// - Throws: 取り組みがない、名前が空、長すぎる、ほかの取り組みと同じ名前のときは `DomainError`。
-    func update(_ initiativeID: Initiative.ID, name: String? = nil, body: String? = nil) async throws -> Initiative {
+    func update(
+        _ initiativeID: Initiative.ID,
+        name: String? = nil,
+        body: String? = nil,
+        targetDate: Date?? = nil
+    ) async throws -> Initiative {
         guard var initiative = try await initiatives.fetchAll().first(where: { $0.id == initiativeID }) else {
             throw DomainError.initiativeNotFound(id: initiativeID)
         }
@@ -46,6 +60,9 @@ nonisolated struct InitiativeUseCases: Sendable {
         }
         if let body {
             initiative.body = body
+        }
+        if let targetDate {
+            initiative.changeTargetDate(targetDate)
         }
         try await checkNoDuplicateName(of: initiative)
         try await initiatives.save(initiative)

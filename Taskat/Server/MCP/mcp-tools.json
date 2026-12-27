@@ -438,6 +438,13 @@
             "type": "string",
             "description": "説明（Markdown 可）。"
           },
+          "start_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "開始日（例：2026-12-20）。期限より後にはできない。"
+          },
           "due_date": {
             "type": [
               "string",
@@ -625,7 +632,7 @@
     {
       "name": "update_issue",
       "title": "Issue の変更",
-      "description": "Issue の、渡した項目だけを変える。due_date と priority は null を渡すと外れる。labels は、付けるラベルを丸ごと置き換える。どれか 1 つでも規則に違反していれば、どの項目も変えない。resolution（完了理由）は、完了のカテゴリのステータスにある Issue にだけ指定できる。ステータスを変えるときは move_issue を使う。",
+      "description": "Issue の、渡した項目だけを変える。start_date、due_date、priority は null を渡すと外れる。labels は、付けるラベルを丸ごと置き換える。どれか 1 つでも規則に違反していれば、どの項目も変えない。resolution（完了理由）は、完了のカテゴリのステータスにある Issue にだけ指定できる。ステータスを変えるときは move_issue を使う。",
       "rest": {
         "method": "PATCH",
         "path": "/api/issues/{key}"
@@ -648,6 +655,13 @@
           "body": {
             "type": "string",
             "description": "説明（Markdown 可）。"
+          },
+          "start_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "開始日（例：2026-12-20）。期限より後にはできない。null で外す。"
           },
           "due_date": {
             "type": [
@@ -1394,7 +1408,7 @@
     {
       "name": "list_initiatives",
       "title": "取り組みの一覧",
-      "description": "取り組みを、作った順に返す。取り組みは、Issue がどの成果につながるかを表す入れ物で、アプリ全体で 1 組だけ持つ（プロジェクトには属さない）。Issue は、どのプロジェクトのものでも、取り組みに 1 つだけ属せる。",
+      "description": "取り組みを、作った順に返す。各取り組みには、目標の日付、属する Issue の数（issue_count）、そのうち完了のカテゴリのステータスにある数（completed_issue_count）を付ける。取り組みは、Issue がどの成果につながるかを表す入れ物で、アプリ全体で 1 組だけ持つ（プロジェクトには属さない）。Issue は、どのプロジェクトのものでも、取り組みに 1 つだけ属せる。",
       "rest": {
         "method": "GET",
         "path": "/api/initiatives"
@@ -1429,6 +1443,13 @@
           "body": {
             "type": "string",
             "description": "説明。"
+          },
+          "target_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "目標の日付（例：2027-03-31）。"
           }
         },
         "required": [
@@ -1463,6 +1484,13 @@
           "body": {
             "type": "string",
             "description": "説明。"
+          },
+          "target_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "目標の日付（例：2027-03-31）。null で外す。"
           }
         },
         "required": [

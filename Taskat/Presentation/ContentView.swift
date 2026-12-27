@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// 画面全体。左にサイドバー、中央に選択中の項目のカンバン、右に選択中の Issue の詳細を表示する。
+/// 画面全体。左にサイドバー、中央に選択中の項目のカンバン（取り組みを選んでいるときは取り組みの一覧）、右に選択中の Issue の詳細を表示する。
 struct ContentView: View {
     @Bindable var viewModel: BoardViewModel
 
@@ -27,7 +27,8 @@ struct ContentView: View {
                 onDeleteProject: { viewModel.projectPendingDeletion = $0 },
                 onMoveProjects: { viewModel.moveProjects(fromOffsets: $0, toOffset: $1) },
                 onArchiveProject: { viewModel.archiveProject($0.id) },
-                onUnarchiveProject: { viewModel.unarchiveProject($0.id) }
+                onUnarchiveProject: { viewModel.unarchiveProject($0.id) },
+                initiativeCount: viewModel.initiatives.count
             )
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
@@ -35,7 +36,11 @@ struct ContentView: View {
                 // 詳細パネルは標準のインスペクター（.inspector）を使わず、カンバンの横に並べる。
                 // インスペクターはツールバーを含むウィンドウ全体の高さで開き、ツールバーの配置を変えてしまうため。
                 HStack(spacing: 0) {
-                    BoardView(viewModel: viewModel)
+                    if viewModel.isShowingInitiatives {
+                        InitiativeTimelineView(viewModel: viewModel)
+                    } else {
+                        BoardView(viewModel: viewModel)
+                    }
                     if let issue = viewModel.selectedIssue {
                         Divider()
                         IssueDetailView(
@@ -63,14 +68,24 @@ struct ContentView: View {
                         appearanceMenu
                     }
                     ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            viewModel.isAddingIssue = true
-                        } label: {
-                            Label("新規 Issue", systemImage: "plus")
-                                .labelStyle(.titleAndIcon)
+                        if viewModel.isShowingInitiatives {
+                            Button {
+                                viewModel.isAddingInitiative = true
+                            } label: {
+                                Label("新しい取り組み", systemImage: "plus")
+                                    .labelStyle(.titleAndIcon)
+                            }
+                            .help("新しい取り組み")
+                        } else {
+                            Button {
+                                viewModel.isAddingIssue = true
+                            } label: {
+                                Label("新規 Issue", systemImage: "plus")
+                                    .labelStyle(.titleAndIcon)
+                            }
+                            .disabled(!viewModel.canAddIssue)
+                            .help("新規 Issue（⌘N）")
                         }
-                        .disabled(!viewModel.canAddIssue)
-                        .help("新規 Issue（⌘N）")
                     }
                 }
             } else {
@@ -112,6 +127,24 @@ struct ContentView: View {
             Button("キャンセル", role: .cancel) {}
         } message: { project in
             Text(deletionMessage(for: project))
+        }
+        .sheet(isPresented: $viewModel.isAddingInitiative) {
+            InitiativeFormView(viewModel: viewModel)
+        }
+        .sheet(item: $viewModel.editingInitiative) { initiative in
+            InitiativeFormView(viewModel: viewModel, initiative: initiative)
+        }
+        .alert(
+            initiativeDeletionTitle,
+            isPresented: isConfirmingInitiativeDeletion,
+            presenting: viewModel.initiativePendingDeletion
+        ) { initiative in
+            Button("削除", role: .destructive) {
+                viewModel.deleteInitiative(initiative.id)
+            }
+            Button("キャンセル", role: .cancel) {}
+        } message: { initiative in
+            Text(initiativeDeletionMessage(for: initiative))
         }
         .alert(
             issueDeletionTitle,
@@ -159,6 +192,27 @@ extension ContentView {
     /// Issue の削除の確認を表示しているか。閉じたら、削除の対象を外す。
     private var isConfirmingIssueDeletion: Binding<Bool> {
         Binding(isPresented: { viewModel.issuePendingDeletion != nil }, onDismiss: { viewModel.issuePendingDeletion = nil })
+    }
+
+    /// 取り組みの削除の確認を表示しているか。閉じたら、削除の対象を外す。
+    private var isConfirmingInitiativeDeletion: Binding<Bool> {
+        Binding(isPresented: { viewModel.initiativePendingDeletion != nil }, onDismiss: { viewModel.initiativePendingDeletion = nil })
+    }
+
+    private var initiativeDeletionTitle: String {
+        guard let initiative = viewModel.initiativePendingDeletion else {
+            return ""
+        }
+        return "取り組み「\(initiative.name)」を削除しますか？"
+    }
+
+    /// 取り組みの削除の確認の本文。取り組みなしになる Issue の件数を示す。Issue そのものは消えない。
+    private func initiativeDeletionMessage(for initiative: Initiative) -> String {
+        let count = viewModel.issueCount(inInitiative: initiative.id)
+        if count == 0 {
+            return "この取り組みには Issue がありません。この操作は取り消せません。"
+        }
+        return "属している \(count) 件の Issue は、取り組みなしになります。Issue は削除されません。この操作は取り消せません。"
     }
 
     /// 完了理由を選ぶ画面を表示しているか。閉じたら、移動をやめる。

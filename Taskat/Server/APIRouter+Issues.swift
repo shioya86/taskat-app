@@ -63,6 +63,7 @@ extension APIRouter {
             projectID: project.id,
             title: try body.requiredString("title"),
             body: try body.string("body") ?? "",
+            startDate: try body.date("start_date"),
             dueDate: try body.date("due_date"),
             priority: priority,
             isFlagged: try body.bool("is_flagged") ?? false,
@@ -114,6 +115,9 @@ extension APIRouter {
         var changes = IssueChanges()
         changes.title = try body.string("title")
         changes.body = try body.string("body")
+        if body.contains("start_date") {
+            changes.startDate = .some(try body.date("start_date"))
+        }
         if body.contains("due_date") {
             changes.dueDate = .some(try body.date("due_date"))
         }

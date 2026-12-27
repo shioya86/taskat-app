@@ -10,16 +10,18 @@ import Foundation
 // 取り組みの API。
 extension APIRouter {
     func listInitiatives() async throws -> HTTPResponse {
-        .json(200, ListDTO(try await useCases.initiatives.list().map(InitiativeDTO.init)))
+        let progress = try await useCases.initiatives.progress()
+        return .json(200, ListDTO(try await useCases.initiatives.list().map { InitiativeDTO($0, progress: progress[$0.id]) }))
     }
 
     func createInitiative(_ request: HTTPRequest) async throws -> HTTPResponse {
         let body = try RequestBody(request.body)
         let initiative = try await useCases.initiatives.create(
             name: try body.requiredString("name"),
-            body: try body.string("body") ?? ""
+            body: try body.string("body") ?? "",
+            targetDate: try body.date("target_date")
         )
-        return changed(.json(201, InitiativeDTO(initiative)))
+        return changed(.json(201, InitiativeDTO(initiative, progress: try await progress(of: initiative))))
     }
 
     func updateInitiative(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
@@ -28,9 +30,15 @@ extension APIRouter {
         let initiative = try await useCases.initiatives.update(
             current.id,
             name: try body.string("name"),
-            body: try body.string("body")
+            body: try body.string("body"),
+            // 項目を省いたときは変えず、null を渡したときは外す。
+            targetDate: body.contains("target_date") ? .some(try body.date("target_date")) : nil
         )
-        return changed(.json(200, InitiativeDTO(initiative)))
+        return changed(.json(200, InitiativeDTO(initiative, progress: try await progress(of: initiative))))
+    }
+
+    private func progress(of initiative: Initiative) async throws -> InitiativeProgress? {
+        try await useCases.initiatives.progress()[initiative.id]
     }
 
     func deleteInitiative(_ parameters: Parameters) async throws -> HTTPResponse {

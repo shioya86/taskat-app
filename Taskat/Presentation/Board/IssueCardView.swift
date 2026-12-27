@@ -7,12 +7,15 @@
 
 import SwiftUI
 
-/// カンバン上の 1 枚のカード。課題キー、優先度、タイトル、ラベル、説明の冒頭、期限を表示する。
+/// カンバン上の 1 枚のカード。課題キー、優先度、タイトル、取り組み、ラベル、説明の冒頭、期限を表示する。
 struct IssueCardView: View {
     let issue: Issue
 
     /// 付いているラベル。名前順に並べたものを渡す。
     var labels: [IssueLabel] = []
+
+    /// 属する取り組みの名前。`nil` なら表示しない。
+    var initiativeName: String?
 
     /// コメントの件数。0 なら表示しない。
     var commentCount = 0
@@ -50,6 +53,13 @@ struct IssueCardView: View {
                 .font(.body)
                 .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if let initiativeName {
+                Label(initiativeName, systemImage: "target")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .help("取り組み：\(initiativeName)")
+            }
             if resolution == .wontDo {
                 Label("修正しない", systemImage: "nosign")
                     .font(.caption)

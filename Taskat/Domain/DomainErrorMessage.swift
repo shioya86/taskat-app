@@ -72,6 +72,8 @@ nonisolated extension DomainError {
             "タイトルを入力してください。"
         case .issueTitleTooLong(let length, let limit):
             "タイトルが長すぎます（\(length) / \(limit) 文字）。要点だけの短い文にしてください。"
+        case .startDateAfterDueDate:
+            "開始日は、期限と同じ日か、それより前にしてください。"
         case .emptyLabelName:
             "ラベルの名前を入力してください。"
         case .labelNameTooLong(let length, let limit):

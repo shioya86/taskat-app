@@ -28,6 +28,9 @@ final class BoardViewModel {
     /// すべての Issue のコメント。
     private(set) var comments: [IssueComment] = []
 
+    /// 取り組みの一覧。作った順に並べて持つ。
+    private(set) var initiatives: [Initiative] = []
+
     /// 保存や読み込みに失敗したときのメッセージ。画面に知らせたら `nil` に戻す。
     var errorMessage: String?
 
@@ -57,6 +60,15 @@ final class BoardViewModel {
 
     /// 削除の確認を表示している Issue。`nil` なら確認を表示しない。
     var issuePendingDeletion: Issue?
+
+    /// 取り組みの追加画面を表示しているか。
+    var isAddingInitiative = false
+
+    /// 編集画面で編集中の取り組み。`nil` なら編集画面を表示しない。
+    var editingInitiative: Initiative?
+
+    /// 削除の確認を表示している取り組み。`nil` なら確認を表示しない。
+    var initiativePendingDeletion: Initiative?
 
     /// 完了理由を選ぶ画面を表示している移動。`nil` なら表示しない。
     var pendingResolutionMove: PendingResolutionMove?
@@ -91,6 +103,7 @@ final class BoardViewModel {
             issues = snapshot.issues
             labels = snapshot.labels
             comments = snapshot.comments
+            initiatives = snapshot.initiatives
         }
     }
 
@@ -101,6 +114,7 @@ final class BoardViewModel {
         var issues: [Issue]
         var labels: [IssueLabel]
         var comments: [IssueComment]
+        var initiatives: [Initiative] = []
     }
 
     /// すべてのデータを読み込む。アプリの起動時に呼ぶ。
@@ -111,6 +125,7 @@ final class BoardViewModel {
             issues = try await useCases.issues.list()
             labels = try await useCases.labels.list()
             comments = try await useCases.comments.list()
+            initiatives = try await useCases.initiatives.list()
         } catch {
             report(error)
         }
@@ -127,6 +142,8 @@ final class BoardViewModel {
             "すぐやる"
         case .project(let id):
             projects.first { $0.id == id }?.name
+        case .initiatives:
+            "取り組み"
         case nil:
             nil
         }
@@ -187,6 +204,11 @@ final class BoardViewModel {
         selectedItem == .allIssues || selectedItem == .flagged
     }
 
+    /// カンバンの代わりに、取り組みの一覧を表示しているか。
+    var isShowingInitiatives: Bool {
+        selectedItem == .initiatives
+    }
+
     /// 指定されたステータスの列に表示する Issue を、プロジェクトごとにまとめたもの。
     ///
     /// サイドバーの選択に合うプロジェクトを、サイドバーの並び順で返す。
@@ -217,7 +239,7 @@ final class BoardViewModel {
         case .project(let id):
             // アーカイブしたプロジェクトも、サイドバーの「アーカイブ済み」から選べば表示する。
             projects.filter { $0.id == id }
-        case nil:
+        case .initiatives, nil:
             []
         }
     }
@@ -386,6 +408,112 @@ final class BoardViewModel {
     /// プロジェクトに所属する Issue の件数。
     func issueCount(in projectID: Project.ID) -> Int {
         issues.count { $0.projectID == projectID }
+    }
+
+    // MARK: - 取り組み
+
+    /// 取り組みを追加する。
+    ///
+    /// - Throws: 名前が空、長すぎる、ほかの取り組みと同じ名前のときは `DomainError`。
+    func addInitiative(name: String, body: String, targetDate: Date?) async throws {
+        _ = try await serialized {
+            try await self.useCases.initiatives.create(name: name, body: body, targetDate: targetDate)
+        }
+        initiatives = try await useCases.initiatives.list()
+    }
+
+    /// 取り組みの名前、説明、目標の日付をまとめて変更する。`targetDate` に `nil` を渡すと、目標の日付を外す。
+    ///
+    /// - Throws: 名前が空、長すぎる、ほかの取り組みと同じ名前のときは `DomainError`。
+    func updateInitiative(_ initiativeID: Initiative.ID, name: String, body: String, targetDate: Date?) async throws {
+        let initiative = try await serialized {
+            try await self.useCases.initiatives.update(initiativeID, name: name, body: body, targetDate: .some(targetDate))
+        }
+        if let index = initiatives.firstIndex(where: { $0.id == initiativeID }) {
+            initiatives[index] = initiative
+        }
+    }
+
+    /// 取り組みを削除する。属していた Issue は、取り組みなしになる。
+    func deleteInitiative(_ initiativeID: Initiative.ID) {
+        perform {
+            let changed = try await self.useCases.initiatives.delete(initiativeID)
+            self.apply(changed)
+            self.initiatives.removeAll { $0.id == initiativeID }
+        }
+    }
+
+    /// 取り組みの一覧に並べる順の取り組み。目標の日付の近い順に並べ、日付のないものは最後に作った順で並べる。
+    var sortedInitiatives: [Initiative] {
+        initiatives.sorted { lhs, rhs in
+            switch (lhs.targetDate, rhs.targetDate) {
+            case let (l?, r?) where l != r: l < r
+            case (_?, nil): true
+            case (nil, _?): false
+            default: lhs.createdAt < rhs.createdAt
+            }
+        }
+    }
+
+    /// 取り組みの進み具合。アーカイブしたプロジェクトの Issue も数える。
+    func progress(of initiative: Initiative) -> InitiativeProgress {
+        initiative.progress(of: issues)
+    }
+
+    /// ガントチャートに描く、取り組みの帯。
+    ///
+    /// 属する Issue のいちばん早い開始日（開始日がなければ作成日）から、いちばん遅い期限まで。
+    /// 期限のある Issue が 1 つもなければ、今日までの終わりの決まっていない帯にする。Issue がなければ、取り組みを作った日から描く。
+    func timelineSpan(of initiative: Initiative) -> TimelineSpan {
+        let own = issues.filter { $0.initiativeID == initiative.id }
+        let start = own.map { $0.startDate ?? $0.createdAt }.min() ?? initiative.createdAt
+        if let end = own.compactMap(\.dueDate).max() {
+            return TimelineSpan(start: start, end: end, isOpenEnded: false)
+        }
+        return TimelineSpan(start: start, end: .now, isOpenEnded: true)
+    }
+
+    /// ガントチャートに描く、Issue の帯。
+    ///
+    /// 開始日（なければ作成日）から期限まで。期限がなければ、終わった Issue は完了日まで、終わっていない Issue は今日までの終わりの決まっていない帯にする。
+    func timelineSpan(of issue: Issue) -> TimelineSpan {
+        let start = issue.startDate ?? issue.createdAt
+        if let dueDate = issue.dueDate {
+            return TimelineSpan(start: start, end: dueDate, isOpenEnded: false)
+        }
+        if let completedAt = issue.completedAt {
+            return TimelineSpan(start: start, end: completedAt, isOpenEnded: false)
+        }
+        return TimelineSpan(start: start, end: .now, isOpenEnded: true)
+    }
+
+    /// 取り組みに属する、終わっていない Issue。カンバンの列の順（左から右）、列の中の順に並べる。
+    func remainingIssues(in initiative: Initiative) -> [Issue] {
+        let order = Dictionary(uniqueKeysWithValues: statuses.enumerated().map { ($1.id, $0) })
+        return issues
+            .filter { $0.initiativeID == initiative.id && $0.completedAt == nil }
+            .sorted { lhs, rhs in
+                let l = order[lhs.statusID] ?? .max
+                let r = order[rhs.statusID] ?? .max
+                return l != r ? l < r : lhs.position < rhs.position
+            }
+    }
+
+    /// 取り組みに属する、終わった Issue。新しく終わった順に並べる。
+    func completedIssues(in initiative: Initiative) -> [Issue] {
+        issues
+            .filter { $0.initiativeID == initiative.id && $0.completedAt != nil }
+            .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+    }
+
+    /// 取り組みに属する Issue の件数。アーカイブしたプロジェクトの Issue も数える。
+    func issueCount(inInitiative initiativeID: Initiative.ID) -> Int {
+        issues.count { $0.initiativeID == initiativeID }
+    }
+
+    /// Issue が属する取り組み。属していなければ `nil`。
+    func initiative(of issue: Issue) -> Initiative? {
+        issue.initiativeID.flatMap { id in initiatives.first { $0.id == id } }
     }
 
     // MARK: - ラベル
@@ -625,6 +753,11 @@ final class BoardViewModel {
         return destination.category == .done && status(of: issue)?.category != .done
     }
 
+    /// Issue の開始日を変更する。`nil` を渡すと開始日を外す。期限より後にすると、エラーを知らせて変えない。
+    func changeIssueStartDate(_ issueID: Issue.ID, to startDate: Date?) {
+        updateIssue(issueID) { $0.startDate = .some(startDate) }
+    }
+
     /// Issue の期限を変更する。`nil` を渡すと期限を外す。
     func changeIssueDueDate(_ issueID: Issue.ID, to dueDate: Date?) {
         updateIssue(issueID) { $0.dueDate = .some(dueDate) }
@@ -638,6 +771,11 @@ final class BoardViewModel {
     /// Issue の「すぐやる」の印を付ける、または外す。
     func setIssueFlagged(_ issueID: Issue.ID, _ flagged: Bool) {
         updateIssue(issueID) { $0.isFlagged = flagged }
+    }
+
+    /// Issue が属する取り組みを変更する。`nil` を渡すと取り組みなしにする。
+    func changeIssueInitiative(_ issueID: Issue.ID, to initiativeID: Initiative.ID?) {
+        updateIssue(issueID) { $0.initiativeID = .some(initiativeID) }
     }
 
     /// Issue に付けるラベルを変更する。存在しないラベルの id は外す。
@@ -864,6 +1002,24 @@ enum DropIndicator: Equatable {
 
     /// 指定されたまとまり（プロジェクトとステータスの組み合わせ）の末尾。
     case end(projectID: Project.ID, statusID: Status.ID)
+}
+
+/// ガントチャートの 1 本の帯の期間。日付は、その日の始まりにそろえて持つ。終わりの日も帯に含める。
+struct TimelineSpan: Equatable {
+    let start: Date
+    let end: Date
+
+    /// 終わりが決まっておらず、今日までを仮に描いているか。
+    let isOpenEnded: Bool
+
+    /// 始まりが終わりより後になる（期限より後に作った Issue など）ときは、終わりの日の 1 日だけの帯にする。
+    init(start: Date, end: Date, isOpenEnded: Bool) {
+        let calendar = Calendar.current
+        let end = calendar.startOfDay(for: end)
+        self.start = min(calendar.startOfDay(for: start), end)
+        self.end = end
+        self.isOpenEnded = isOpenEnded
+    }
 }
 
 /// 完了理由を選んでから行う、Issue の移動。
