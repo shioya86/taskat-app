@@ -109,20 +109,14 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// 取り組みの名前が長すぎる。
     case initiativeNameTooLong(length: Int, limit: Int)
 
-    /// 同じプロジェクトに、同じ名前の取り組みがすでにある。名前の比較では大文字と小文字を区別しない。
+    /// 同じ名前の取り組みがすでにある。名前の比較では大文字と小文字を区別しない。
     case duplicateInitiativeName(String)
 
     /// 指定された id の取り組みが見つからない。
     case initiativeNotFound(id: UUID)
 
-    /// 指定された名前の取り組みが、そのプロジェクトに見つからない。
+    /// 指定された名前の取り組みが見つからない。
     case initiativeNameNotFound(String)
-
-    /// Issue に、別のプロジェクトの取り組みを指定しようとした。
-    case initiativeInOtherProject(name: String)
-
-    /// プロジェクトを指定せずに、取り組みを名前で指定した。取り組みの名前はプロジェクトの中でだけ重複しない。
-    case initiativeNameRequiresProject(String)
 
     /// 指定された id の Issue が見つからない。
     case issueNotFound(id: UUID)

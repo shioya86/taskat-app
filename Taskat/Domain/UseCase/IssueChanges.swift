@@ -18,7 +18,7 @@ nonisolated struct IssueChanges: Sendable {
     var priority: IssuePriority??
     var isFlagged: Bool?
     var labelIDs: Set<IssueLabel.ID>?
-    /// 属する取り組み。`.some(nil)` で取り組みから外す。取り組みは Issue と同じプロジェクトのものに限る。
+    /// 属する取り組み。`.some(nil)` で取り組みから外す。
     var initiativeID: Initiative.ID??
     /// 完了理由。完了のカテゴリのステータスにある Issue にだけ指定できる。
     var resolution: IssueResolution?

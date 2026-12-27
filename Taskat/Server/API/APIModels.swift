@@ -68,14 +68,12 @@ nonisolated struct LabelDTO: Encodable, Sendable {
 
 nonisolated struct InitiativeDTO: Encodable, Sendable {
     let id: UUID
-    let project: String
     let name: String
     let body: String
     let createdAt: Date
 
-    init(_ initiative: Initiative, projectKey: String) {
+    init(_ initiative: Initiative) {
         id = initiative.id
-        project = projectKey
         name = initiative.name
         body = initiative.body
         createdAt = initiative.createdAt

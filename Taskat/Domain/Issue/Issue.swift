@@ -75,7 +75,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// ラベルが存在するかは、ラベルを付ける側（ユースケース）が確認する。
     private(set) var labelIDs: Set<UUID>
 
-    /// 属する取り組みの id。取り組みに属さなければ `nil`。取り組みは同じプロジェクトのものに限る（呼び出す側が確かめる）。
+    /// 属する取り組みの id。取り組みに属さなければ `nil`。
     private(set) var initiativeID: UUID?
 
     /// 関連リンク。追加した順に並べる。同じ URL は 1 回だけ持てる。
@@ -276,7 +276,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         updatedAt = .now
     }
 
-    /// 属する取り組みを変更する。`nil` を渡すと取り組みから外す。取り組みが存在し、同じプロジェクトのものかは、呼び出す側が確認する。
+    /// 属する取り組みを変更する。`nil` を渡すと取り組みから外す。取り組みが存在するかは、呼び出す側が確認する。
     mutating func changeInitiative(to newInitiativeID: UUID?) {
         guard newInitiativeID != initiativeID else {
             return

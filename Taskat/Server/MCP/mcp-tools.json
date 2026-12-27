@@ -329,135 +329,6 @@
       }
     },
     {
-      "name": "list_initiatives",
-      "title": "取り組みの一覧",
-      "description": "プロジェクトの取り組みを、作った順に返す。取り組みは、Issue がどの成果につながるかを表す入れ物で、Issue は同じプロジェクトの取り組みに 1 つだけ属せる。",
-      "rest": {
-        "method": "GET",
-        "path": "/api/projects/{key}/initiatives"
-      },
-      "annotations": {
-        "readOnlyHint": true
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "description": "プロジェクトのキー（例：WORK）。"
-          }
-        },
-        "required": [
-          "key"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "create_initiative",
-      "title": "取り組みの作成",
-      "description": "プロジェクトに取り組みを作る。名前は、同じプロジェクトの中で重複できない（大文字と小文字は区別しない）。Issue を取り組みに入れるには、create_issue か update_issue の initiative に名前か id を渡す。",
-      "rest": {
-        "method": "POST",
-        "path": "/api/projects/{key}/initiatives"
-      },
-      "annotations": {
-        "destructiveHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "description": "プロジェクトのキー（例：WORK）。"
-          },
-          "name": {
-            "type": "string",
-            "description": "名前（50 文字以内）。"
-          },
-          "body": {
-            "type": "string",
-            "description": "説明。"
-          }
-        },
-        "required": [
-          "key",
-          "name"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "update_initiative",
-      "title": "取り組みの変更",
-      "description": "取り組みの、渡した項目だけを変える。",
-      "rest": {
-        "method": "PATCH",
-        "path": "/api/projects/{key}/initiatives/{initiative}"
-      },
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "description": "プロジェクトのキー（例：WORK）。"
-          },
-          "initiative": {
-            "type": "string",
-            "description": "取り組みの名前か id。名前に / を含むときは id を指定する。"
-          },
-          "name": {
-            "type": "string",
-            "description": "新しい名前（50 文字以内）。"
-          },
-          "body": {
-            "type": "string",
-            "description": "説明。"
-          }
-        },
-        "required": [
-          "key",
-          "initiative"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "delete_initiative",
-      "title": "取り組みの削除",
-      "description": "取り組みを削除する。属していた Issue は取り組みなしになる。Issue は削除しない。",
-      "rest": {
-        "method": "DELETE",
-        "path": "/api/projects/{key}/initiatives/{initiative}"
-      },
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "description": "プロジェクトのキー（例：WORK）。"
-          },
-          "initiative": {
-            "type": "string",
-            "description": "取り組みの名前か id。名前に / を含むときは id を指定する。"
-          }
-        },
-        "required": [
-          "key",
-          "initiative"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
       "name": "list_issues",
       "title": "Issue の一覧",
       "description": "Issue の一覧を返す。条件を指定すると絞り込む。並びは、プロジェクトの並び順、ステータスの並び順（カンバンの左から右）、列内の順。アーカイブしたプロジェクトの Issue は、include_archived か project を指定したときだけ含める。説明、リンク、チェックリストも含む。コメントは件数だけを含み、本文は list_comments で読む。",
@@ -510,7 +381,7 @@
           },
           "initiative": {
             "type": "string",
-            "description": "取り組みの名前か id。この取り組みに属する Issue に絞る。名前で指定するときは project も指定する。"
+            "description": "取り組みの名前か id。この取り組みに属する Issue に絞る。"
           }
         },
         "additionalProperties": false
@@ -628,7 +499,7 @@
           },
           "initiative": {
             "type": "string",
-            "description": "属する取り組みの名前か id。同じプロジェクトの取り組みに限る。"
+            "description": "属する取り組みの名前か id。"
           }
         },
         "required": [
@@ -826,7 +697,7 @@
               "string",
               "null"
             ],
-            "description": "属する取り組みの名前か id。同じプロジェクトの取り組みに限る。null で取り組みから外す。"
+            "description": "属する取り組みの名前か id。null で取り組みから外す。"
           }
         },
         "required": [
@@ -1516,6 +1387,112 @@
         },
         "required": [
           "label"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_initiatives",
+      "title": "取り組みの一覧",
+      "description": "取り組みを、作った順に返す。取り組みは、Issue がどの成果につながるかを表す入れ物で、アプリ全体で 1 組だけ持つ（プロジェクトには属さない）。Issue は、どのプロジェクトのものでも、取り組みに 1 つだけ属せる。",
+      "rest": {
+        "method": "GET",
+        "path": "/api/initiatives"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_initiative",
+      "title": "取り組みの作成",
+      "description": "取り組みを作る。名前は重複できない（大文字と小文字は区別しない）。Issue を取り組みに入れるには、create_issue か update_issue の initiative に名前か id を渡す。",
+      "rest": {
+        "method": "POST",
+        "path": "/api/initiatives"
+      },
+      "annotations": {
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "名前（50 文字以内）。"
+          },
+          "body": {
+            "type": "string",
+            "description": "説明。"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "update_initiative",
+      "title": "取り組みの変更",
+      "description": "取り組みの、渡した項目だけを変える。",
+      "rest": {
+        "method": "PATCH",
+        "path": "/api/initiatives/{initiative}"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "initiative": {
+            "type": "string",
+            "description": "取り組みの名前か id。名前に / を含むときは id を指定する。"
+          },
+          "name": {
+            "type": "string",
+            "description": "新しい名前（50 文字以内）。"
+          },
+          "body": {
+            "type": "string",
+            "description": "説明。"
+          }
+        },
+        "required": [
+          "initiative"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "delete_initiative",
+      "title": "取り組みの削除",
+      "description": "取り組みを削除する。属していた Issue は取り組みなしになる。Issue は削除しない。",
+      "rest": {
+        "method": "DELETE",
+        "path": "/api/initiatives/{initiative}"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "initiative": {
+            "type": "string",
+            "description": "取り組みの名前か id。名前に / を含むときは id を指定する。"
+          }
+        },
+        "required": [
+          "initiative"
         ],
         "additionalProperties": false
       }

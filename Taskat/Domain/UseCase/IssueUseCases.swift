@@ -58,7 +58,7 @@ nonisolated struct IssueUseCases: Sendable {
 
         var requiredInitiativeID: Initiative.ID?
         if let reference = query.initiative {
-            requiredInitiativeID = try await initiativeID(for: reference, projectKey: query.projectKey)
+            requiredInitiativeID = try await initiatives.find(reference).id
         }
 
         var requiredLabelID: IssueLabel.ID?
@@ -111,7 +111,7 @@ nonisolated struct IssueUseCases: Sendable {
     /// 存在しないラベルの id は外す。
     ///
     /// - Throws: プロジェクトがない、アーカイブ済み、タイトルが規則に違反している、
-    ///   同じ URL のリンクがある、取り組みがない、別のプロジェクトの取り組みを指定したときは `DomainError`。
+    ///   同じ URL のリンクがある、取り組みがないときは `DomainError`。
     func create(
         projectID: Project.ID,
         title: String,
@@ -134,7 +134,7 @@ nonisolated struct IssueUseCases: Sendable {
         }
         let labelIDs = try await existingLabelIDs(labelIDs)
         if let initiativeID {
-            try await checkInitiative(initiativeID, belongsTo: projectID)
+            try await checkInitiativeExists(initiativeID)
         }
         let status = try await statusList().first
         let statusID = status.id
@@ -251,11 +251,11 @@ nonisolated struct IssueUseCases: Sendable {
     /// 付けるラベルのうち、存在しないものの id は外す。
     ///
     /// - Throws: Issue がない、タイトルが規則に違反している、完了のカテゴリでないのに完了理由を指定した、
-    ///   取り組みがない、別のプロジェクトの取り組みを指定した、ほかの操作で変更されていたときは `DomainError`。
+    ///   取り組みがない、ほかの操作で変更されていたときは `DomainError`。
     func update(_ issueID: Issue.ID, with changes: IssueChanges, expectedUpdatedAt: Date? = nil) async throws -> Issue {
         let labelIDs = try await changes.labelIDs.asyncMap(existingLabelIDs)
         if case let .some(.some(initiativeID)) = changes.initiativeID {
-            try await checkInitiative(initiativeID, belongsTo: try await find(issueID).projectID)
+            try await checkInitiativeExists(initiativeID)
         }
         let statusList = try await statusList()
         return try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { issue in
@@ -519,25 +519,11 @@ nonisolated struct IssueUseCases: Sendable {
     }
 
     /// 渡したラベルの id のうち、存在するものだけを返す。途中で消されたラベルは、黙って外す。
-    /// 取り組みが存在し、指定されたプロジェクトのものであることを確かめる。
-    private func checkInitiative(_ initiativeID: Initiative.ID, belongsTo projectID: Project.ID) async throws {
-        guard let initiative = try await initiatives.fetchAll().first(where: { $0.id == initiativeID }) else {
+    /// 取り組みが存在することを確かめる。
+    private func checkInitiativeExists(_ initiativeID: Initiative.ID) async throws {
+        guard try await initiatives.fetchAll().contains(where: { $0.id == initiativeID }) else {
             throw DomainError.initiativeNotFound(id: initiativeID)
         }
-        guard initiative.projectID == projectID else {
-            throw DomainError.initiativeInOtherProject(name: initiative.name)
-        }
-    }
-
-    /// 絞り込みに使う取り組みの id。id ならそのまま探し、名前ならプロジェクトの中で探す。
-    private func initiativeID(for reference: String, projectKey: String?) async throws -> Initiative.ID {
-        if let id = UUID(uuidString: reference), try await initiatives.fetchAll().contains(where: { $0.id == id }) {
-            return id
-        }
-        guard let projectKey else {
-            throw DomainError.initiativeNameRequiresProject(reference.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        return try await initiatives.find(reference, in: try await projects.find(key: projectKey).id).id
     }
 
     private func existingLabelIDs(_ labelIDs: Set<IssueLabel.ID>) async throws -> Set<IssueLabel.ID> {
