@@ -53,10 +53,15 @@ struct TaskatApp: App {
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(container.startupError != nil)
             }
-            // データの書き出しは、「ファイル」のメニューの、保存の項目の並びに置く。
+            // データの書き出しと読み込みは、「ファイル」のメニューの、保存の項目の並びに置く。
             CommandGroup(replacing: .saveItem) {
                 Button("書き出す…") {
                     DataExporter.export(viewModel: viewModel)
+                }
+                .disabled(container.startupError != nil)
+
+                Button("読み込む…") {
+                    DataImporter.importData(viewModel: viewModel)
                 }
                 .disabled(container.startupError != nil)
             }

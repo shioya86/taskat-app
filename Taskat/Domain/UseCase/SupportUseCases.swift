@@ -294,7 +294,8 @@ nonisolated struct UseCases: Sendable {
         comments: any CommentRepository,
         statuses: any StatusRepository,
         labels: any LabelRepository,
-        initiatives: any InitiativeRepository
+        initiatives: any InitiativeRepository,
+        dataStore: any DataReplacementRepository
     ) {
         self.projects = ProjectUseCases(projects: projects, issues: issues, comments: comments)
         self.issues = IssueUseCases(
@@ -306,7 +307,8 @@ nonisolated struct UseCases: Sendable {
         self.initiatives = InitiativeUseCases(initiatives: initiatives, issues: issues)
         self.reports = ReportUseCases(issues: issues, initiatives: initiatives)
         self.backup = BackupUseCases(
-            projects: projects, issues: issues, comments: comments, statuses: statuses, labels: labels, initiatives: initiatives
+            projects: projects, issues: issues, comments: comments, statuses: statuses, labels: labels, initiatives: initiatives,
+            dataStore: dataStore
         )
     }
 }
