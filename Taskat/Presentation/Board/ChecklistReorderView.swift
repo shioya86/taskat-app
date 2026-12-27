@@ -42,7 +42,7 @@ struct ChecklistReorderView: View {
                             .font(.callout.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .frame(width: 32, alignment: .trailing)
-                        Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
+                        Image(systemName: item.isDone ? "checkmark.circle.fill" : (item.isCancelled ? "xmark.circle" : "circle"))
                             .foregroundStyle(item.isDone ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                         Text(item.text)
                             .foregroundStyle(item.isDone ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))

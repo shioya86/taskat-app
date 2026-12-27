@@ -60,7 +60,7 @@ struct IssueCardView: View {
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let next = issue.checklist.first(where: { !$0.isDone }) {
+            if let next = issue.checklist.first(where: \.isOpen) {
                 // チェックリストの今の項目（上から見て最初の未完了の項目）。どこまで進んでいるかを示す。
                 Label(next.text, systemImage: "arrow.turn.down.right")
                     .font(.caption)
@@ -77,10 +77,12 @@ struct IssueCardView: View {
                             .help(isOverdue ? "期限切れ" : "期限")
                     }
                     if !issue.checklist.isEmpty {
+                        // 取りやめた項目は、進み具合に数えない。
                         let doneCount = issue.checklist.filter(\.isDone).count
-                        Label("\(doneCount)/\(issue.checklist.count)", systemImage: "checklist")
+                        let total = issue.checklist.count { !$0.isCancelled }
+                        Label("\(doneCount)/\(total)", systemImage: "checklist")
                             .foregroundStyle(.secondary)
-                            .help("チェックリスト（\(doneCount) / \(issue.checklist.count) 完了）")
+                            .help("チェックリスト（\(doneCount) / \(total) 完了）")
                     }
                     if commentCount > 0 {
                         Label("\(commentCount)", systemImage: "text.bubble")

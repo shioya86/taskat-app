@@ -278,7 +278,8 @@ struct IssueDetailView: View {
                 onToggle: { viewModel.toggleChecklistItem($0, in: issue.id) },
                 onAdd: { text in try await viewModel.addChecklistItem(to: issue.id, text: text) },
                 onRemove: { viewModel.removeChecklistItem($0, from: issue.id) },
-                onEdit: { id in editingChecklistItem = issue.checklist.first { $0.id == id } }
+                onEdit: { id in editingChecklistItem = issue.checklist.first { $0.id == id } },
+                onSetCancelled: { viewModel.setChecklistItemCancelled($0, in: issue.id, $1) }
             )
         } header: {
             HStack {

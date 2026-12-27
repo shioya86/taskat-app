@@ -250,6 +250,8 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     }
 
     /// チェックリストの項目の完了の印を付け外しする。見つからなければ何もしない。
+    ///
+    /// 完了なら未完了に、未完了か取りやめなら完了にする。
     mutating func toggleChecklistItem(id: ChecklistItem.ID) {
         guard let index = checklist.firstIndex(where: { $0.id == id }) else {
             return
@@ -258,7 +260,6 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         updatedAt = .now
     }
 
-    /// チェックリストの項目を削除する。見つからなければ何もしない。
     /// チェックリストを並べ替える。渡した id の順に並べ、渡さなかった項目は、その後ろに今の順で並べる。
     /// 順番が変わらなければ何もしない。
     ///
@@ -280,12 +281,19 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
 
     /// チェックリストの項目の完了の印を、指定した状態にする。すでにその状態なら何もしない。
     mutating func setChecklistItem(id: ChecklistItem.ID, isDone: Bool) {
-        guard let index = checklist.firstIndex(where: { $0.id == id }), checklist[index].isDone != isDone else {
+        setChecklistItem(id: id, state: isDone ? .done : .open)
+    }
+
+    /// チェックリストの項目を、指定した状態（未完了、完了、取りやめ）にする。すでにその状態なら何もしない。
+    mutating func setChecklistItem(id: ChecklistItem.ID, state: ChecklistItemState) {
+        guard let index = checklist.firstIndex(where: { $0.id == id }), checklist[index].state != state else {
             return
         }
-        checklist[index].isDone = isDone
+        checklist[index].state = state
         updatedAt = .now
     }
+
+    /// チェックリストの項目を削除する。見つからなければ何もしない。
 
     mutating func removeChecklistItem(id: ChecklistItem.ID) {
         guard let index = checklist.firstIndex(where: { $0.id == id }) else {
@@ -307,7 +315,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         let edited = try ChecklistItem(
             id: id,
             text: text,
-            isDone: checklist[index].isDone,
+            state: checklist[index].state,
             note: note,
             prerequisite: prerequisite
         )

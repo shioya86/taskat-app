@@ -94,6 +94,8 @@ nonisolated struct ChecklistItemDTO: Encodable, Sendable {
     let id: UUID
     let text: String
     let isDone: Bool
+    /// 状態（open、done、cancelled）。
+    let state: String
     let note: String
     let prerequisite: String
 
@@ -101,6 +103,7 @@ nonisolated struct ChecklistItemDTO: Encodable, Sendable {
         id = item.id
         text = item.text
         isDone = item.isDone
+        state = item.state.rawValue
         note = item.note
         prerequisite = item.prerequisite
     }

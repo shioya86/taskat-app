@@ -802,7 +802,7 @@
     {
       "name": "update_checklist_item",
       "title": "チェックリストの項目の変更",
-      "description": "チェックリストの項目を変更する。指定した値だけを変え、text、note、prerequisite、is_done のどれか 1 つ以上を指定する。項目の id は get_issue の checklist で確かめる。",
+      "description": "チェックリストの項目を変更する。指定した値だけを変え、text、note、prerequisite、is_done、state のどれか 1 つ以上を指定する。やらないことにした項目は、削除せずに state を cancelled にする。項目の id は get_issue の checklist で確かめる。",
       "rest": {
         "method": "PATCH",
         "path": "/api/issues/{key}/checklist/{id}"
@@ -837,6 +837,15 @@
           "is_done": {
             "type": "boolean",
             "description": "完了なら true、未完了に戻すなら false。"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "done",
+              "cancelled"
+            ],
+            "description": "状態。open は未完了、done は完了、cancelled は取りやめ。is_done と同時には指定できない。"
           },
           "expected_updated_at": {
             "type": "string",

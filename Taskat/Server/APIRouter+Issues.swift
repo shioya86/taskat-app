@@ -176,8 +176,12 @@ extension APIRouter {
         let note = try body.string("note")
         let prerequisite = try body.string("prerequisite")
         let isDone = try body.bool("is_done")
-        guard text != nil || note != nil || prerequisite != nil || isDone != nil else {
-            throw RequestError("text、note、prerequisite、is_done のどれかを指定してください。")
+        let state = try body.enumValue("state", as: ChecklistItemState.self)
+        guard text != nil || note != nil || prerequisite != nil || isDone != nil || state != nil else {
+            throw RequestError("text、note、prerequisite、is_done、state のどれかを指定してください。")
+        }
+        guard isDone == nil || state == nil else {
+            throw RequestError("is_done と state は同時に指定できません。取りやめるときは state に cancelled を指定してください。")
         }
         let updated = try await useCases.issues.updateChecklistItem(
             try uuid(parameters, "id"),
@@ -186,6 +190,7 @@ extension APIRouter {
             note: note,
             prerequisite: prerequisite,
             isDone: isDone,
+            state: state,
             expectedUpdatedAt: try body.dateTime("expected_updated_at")
         )
         return changed(try await issueResponse(updated))

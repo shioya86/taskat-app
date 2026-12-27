@@ -287,6 +287,7 @@ nonisolated struct IssueUseCases: Sendable {
     }
 
     /// チェックリストの項目を変更する。`nil` を渡した値は変えない。
+    /// 状態（`state`）は、完了の印（`isDone`）より優先する。
     ///
     /// - Throws: Issue や項目がない、文などが規則に違反している、ほかの操作で変更されていたときは `DomainError`。
     ///   どれか 1 つでも規則に違反していれば、どの値も変えない。
@@ -297,6 +298,7 @@ nonisolated struct IssueUseCases: Sendable {
         note: String? = nil,
         prerequisite: String? = nil,
         isDone: Bool? = nil,
+        state: ChecklistItemState? = nil,
         expectedUpdatedAt: Date? = nil
     ) async throws -> Issue {
         try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { issue in
@@ -311,7 +313,9 @@ nonisolated struct IssueUseCases: Sendable {
                     prerequisite: prerequisite ?? item.prerequisite
                 )
             }
-            if let isDone {
+            if let state {
+                issue.setChecklistItem(id: itemID, state: state)
+            } else if let isDone {
                 issue.setChecklistItem(id: itemID, isDone: isDone)
             }
         }
