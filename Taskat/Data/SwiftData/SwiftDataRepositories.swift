@@ -67,6 +67,12 @@ nonisolated struct SwiftDataInitiativeRepository: InitiativeRepository {
     func delete(id: Initiative.ID) async throws { try await store.deleteInitiative(id: id) }
 }
 
+nonisolated struct SwiftDataReplacementRepository: DataReplacementRepository {
+    let store: SwiftDataStore
+
+    func replaceAll(with data: BackupData) async throws { try await store.replaceAll(with: data) }
+}
+
 extension UseCases {
     /// SwiftData に保存するユースケースを組み立てる。保存先は、アプリのサンドボックスの中の Application Support。
     ///
@@ -85,7 +91,8 @@ extension UseCases {
             comments: SwiftDataCommentRepository(store: store),
             statuses: SwiftDataStatusRepository(store: store),
             labels: SwiftDataLabelRepository(store: store),
-            initiatives: SwiftDataInitiativeRepository(store: store)
+            initiatives: SwiftDataInitiativeRepository(store: store),
+            dataStore: SwiftDataReplacementRepository(store: store)
         )
     }
 }

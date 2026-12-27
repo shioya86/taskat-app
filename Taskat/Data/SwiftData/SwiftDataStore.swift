@@ -86,29 +86,34 @@ actor SwiftDataStore {
 
     func saveIssues(_ issues: [Issue]) throws {
         for issue in issues {
-            let record: IssueRecord
-            if let existing = try issueRecord(id: issue.id) {
-                record = existing
-            } else {
-                record = IssueRecord(
-                    id: issue.id, projectID: issue.projectID, projectKey: "", number: 0, title: "", body: "",
-                    statusID: issue.statusID, startDate: nil, dueDate: nil, priority: nil, isFlagged: false, resolution: nil, completedAt: nil, position: 0,
-                    createdAt: issue.createdAt, createdBy: nil, updatedAt: issue.updatedAt
-                )
-                modelContext.insert(record)
-            }
-            record.update(from: issue)
-            if Set(record.labels.map(\.id)) != issue.labelIDs {
-                record.labels = try labelRecords(ids: issue.labelIDs)
-            }
-            if record.initiative?.id != issue.initiativeID {
-                record.initiative = try issue.initiativeID.flatMap(initiativeRecord(id:))
-            }
-            record.links = linkRecords(for: issue.links, replacing: record.links)
-            record.checklistItems = checklistItemRecords(for: issue.checklist, replacing: record.checklistItems)
-            try saveRemoteSource(issue.remote, issueID: issue.id)
+            try upsertIssue(issue)
         }
         try modelContext.save()
+    }
+
+    /// Issue を、保存せずに書き換える（なければ加える）。
+    private func upsertIssue(_ issue: Issue) throws {
+        let record: IssueRecord
+        if let existing = try issueRecord(id: issue.id) {
+            record = existing
+        } else {
+            record = IssueRecord(
+                id: issue.id, projectID: issue.projectID, projectKey: "", number: 0, title: "", body: "",
+                statusID: issue.statusID, startDate: nil, dueDate: nil, priority: nil, isFlagged: false, resolution: nil, completedAt: nil, position: 0,
+                createdAt: issue.createdAt, createdBy: nil, updatedAt: issue.updatedAt
+            )
+            modelContext.insert(record)
+        }
+        record.update(from: issue)
+        if Set(record.labels.map(\.id)) != issue.labelIDs {
+            record.labels = try labelRecords(ids: issue.labelIDs)
+        }
+        if record.initiative?.id != issue.initiativeID {
+            record.initiative = try issue.initiativeID.flatMap(initiativeRecord(id:))
+        }
+        record.links = linkRecords(for: issue.links, replacing: record.links)
+        record.checklistItems = checklistItemRecords(for: issue.checklist, replacing: record.checklistItems)
+        try saveRemoteSource(issue.remote, issueID: issue.id)
     }
 
     // 結び付いたリンクとチェックリストの項目も消えるよう、1 件ずつ消す。取り込み元は Issue の id で指しているため、合わせて消す。
@@ -237,6 +242,119 @@ actor SwiftDataStore {
         // Issue との結び付きも外れるよう、1 件ずつ消す。
         try initiativeRecord(id: id).map(modelContext.delete)
         try modelContext.save()
+    }
+
+    // MARK: - データ全体の置き換え
+
+    /// 保存しているデータを、すべて `data` で置き換える。最後に 1 回だけ保存し、途中で失敗したら変更を取り消す。
+    ///
+    /// id が重ならないよう決まっているデータ（プロジェクト、Issue、ラベル、取り組み）は、すべて消してから入れ直すのではなく、
+    /// 同じ id のものを書き換え、新しいものを加え、なくなったものを消す。消すのと同じ id で入れるのを、1 回の保存の中で行わないため。
+    func replaceAll(with data: BackupData) throws {
+        do {
+            try saveStatusListWithoutSaving(data.statusList)
+            try replaceLabels(data.labels)
+            try replaceInitiatives(data.initiatives)
+            try replaceProjects(data.projects, lastIssueNumbers: data.lastIssueNumbers)
+            try replaceIssues(data.issues)
+            try replaceComments(data.comments)
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+    }
+
+    private func saveStatusListWithoutSaving(_ statusList: StatusList) throws {
+        for record in try modelContext.fetch(FetchDescriptor<StatusRecord>()) {
+            modelContext.delete(record)
+        }
+        for (order, status) in statusList.statuses.enumerated() {
+            modelContext.insert(StatusRecord(id: status.id, name: status.name, category: status.category.rawValue, sortOrder: order))
+        }
+    }
+
+    private func replaceLabels(_ labels: [IssueLabel]) throws {
+        let keep = Set(labels.map(\.id))
+        for record in try modelContext.fetch(FetchDescriptor<LabelRecord>()) where !keep.contains(record.id) {
+            modelContext.delete(record)
+        }
+        for label in labels {
+            if let record = try labelRecord(id: label.id) {
+                record.name = label.name
+                record.color = label.color.rawValue
+            } else {
+                modelContext.insert(LabelRecord(id: label.id, name: label.name, color: label.color.rawValue))
+            }
+        }
+    }
+
+    private func replaceInitiatives(_ initiatives: [Initiative]) throws {
+        let keep = Set(initiatives.map(\.id))
+        for record in try modelContext.fetch(FetchDescriptor<InitiativeRecord>()) where !keep.contains(record.id) {
+            modelContext.delete(record)
+        }
+        for initiative in initiatives {
+            if let record = try initiativeRecord(id: initiative.id) {
+                record.name = initiative.name
+                record.body = initiative.body
+                record.targetDate = initiative.targetDate
+                record.createdAt = initiative.createdAt
+            } else {
+                modelContext.insert(InitiativeRecord(
+                    id: initiative.id, name: initiative.name, body: initiative.body,
+                    createdAt: initiative.createdAt, targetDate: initiative.targetDate
+                ))
+            }
+        }
+    }
+
+    private func replaceProjects(_ projects: [Project], lastIssueNumbers: [UUID: Int]) throws {
+        let keep = Set(projects.map(\.id))
+        for record in try projectRecords() where !keep.contains(record.id) {
+            modelContext.delete(record)
+        }
+        for (order, project) in projects.enumerated() {
+            let record: ProjectRecord
+            if let existing = try projectRecord(id: project.id) {
+                record = existing
+            } else {
+                record = ProjectRecord(
+                    id: project.id, key: "", name: "", body: "", color: "", icon: "",
+                    archivedAt: nil, createdAt: project.createdAt, sortOrder: order, lastIssueNumber: 0
+                )
+                modelContext.insert(record)
+            }
+            record.update(from: project)
+            record.links = linkRecords(for: project.links, replacing: record.links)
+            record.sortOrder = order
+            record.lastIssueNumber = lastIssueNumbers[project.id] ?? 0
+        }
+    }
+
+    private func replaceIssues(_ issues: [Issue]) throws {
+        let keep = Set(issues.map(\.id))
+        for record in try modelContext.fetch(FetchDescriptor<IssueRecord>()) where !keep.contains(record.id) {
+            modelContext.delete(record)
+        }
+        for record in try modelContext.fetch(FetchDescriptor<RemoteSourceRecord>()) where !keep.contains(record.issueID) {
+            modelContext.delete(record)
+        }
+        for issue in issues {
+            try upsertIssue(issue)
+        }
+    }
+
+    private func replaceComments(_ comments: [IssueComment]) throws {
+        for record in try modelContext.fetch(FetchDescriptor<CommentRecord>()) {
+            modelContext.delete(record)
+        }
+        for comment in comments {
+            modelContext.insert(CommentRecord(
+                id: comment.id, issueID: comment.issueID, body: comment.body,
+                createdAt: comment.createdAt, createdBy: comment.createdBy?.rawValue
+            ))
+        }
     }
 
     // MARK: - Private

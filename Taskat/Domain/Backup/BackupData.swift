@@ -24,7 +24,7 @@ nonisolated struct BackupData: Sendable {
     let comments: [IssueComment]
 }
 
-/// データの書き出し。
+/// データの書き出しと取り込み。
 nonisolated struct BackupUseCases: Sendable {
     let projects: any ProjectRepository
     let issues: any IssueRepository
@@ -32,6 +32,7 @@ nonisolated struct BackupUseCases: Sendable {
     let statuses: any StatusRepository
     let labels: any LabelRepository
     let initiatives: any InitiativeRepository
+    let dataStore: any DataReplacementRepository
 
     /// 保存しているデータをすべて読む。アーカイブしたプロジェクトとその Issue も含める。
     func export() async throws -> BackupData {
@@ -44,5 +45,19 @@ nonisolated struct BackupUseCases: Sendable {
             issues: try await issues.fetchAll(),
             comments: try await comments.fetchAll()
         )
+    }
+
+    /// 書き出しのファイル（JSON）を読み、全件を Domain の規則で確かめる。保存しているデータは変えない。
+    ///
+    /// 置き換える前に、ファイルの中身（件数）を利用者に示すために使う。
+    ///
+    /// - Throws: ファイルが読めない、値が規則に合わない、参照先がないときは `DomainError`。
+    func read(_ fileData: Data) throws -> BackupData {
+        try BackupFile.decoded(from: fileData).backupData()
+    }
+
+    /// 保存しているデータを、すべて `data`（`read(_:)` で読んだもの）で置き換える。途中で失敗したら、何も変えない。
+    func restore(_ data: BackupData) async throws {
+        try await dataStore.replaceAll(with: data)
     }
 }

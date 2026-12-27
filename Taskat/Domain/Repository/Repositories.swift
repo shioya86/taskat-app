@@ -34,6 +34,12 @@ nonisolated protocol ProjectRepository: Sendable {
     func lastIssueNumbers() async throws -> [Project.ID: Int]
 }
 
+/// データ全体の保存先。データの取り込みで、保存しているものをまとめて置き換えるために使う。
+nonisolated protocol DataReplacementRepository: Sendable {
+    /// 保存しているデータを、すべて `data` で置き換える。途中で失敗したら、何も変えない。
+    func replaceAll(with data: BackupData) async throws
+}
+
 /// Issue の保存先。
 nonisolated protocol IssueRepository: Sendable {
     /// すべての Issue を返す。並び順は決めない。

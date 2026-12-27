@@ -174,4 +174,10 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
 
     /// コメントの本文が長すぎる。
     case commentBodyTooLong(length: Int, limit: Int)
+
+    /// 取り込もうとしたファイルが、Taskat の書き出しのファイルとして読めない。`reason` に読めない理由を入れる。
+    case invalidBackupFile(reason: String)
+
+    /// 取り込もうとしたファイルが、今のアプリより新しい形式の版で書き出されていた。
+    case unsupportedBackupFormatVersion(version: Int, supported: Int)
 }
