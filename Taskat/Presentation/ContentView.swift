@@ -36,16 +36,20 @@ struct ContentView: View {
                 // 詳細パネルは標準のインスペクター（.inspector）を使わず、カンバンの横に並べる。
                 // インスペクターはツールバーを含むウィンドウ全体の高さで開き、ツールバーの配置を変えてしまうため。
                 HStack(spacing: 0) {
-                    if viewModel.isShowingReport {
-                        ReportView(viewModel: viewModel)
-                    } else if viewModel.selectedItem == .statuses {
-                        sharedSettings(StatusListView(viewModel: viewModel))
-                    } else if viewModel.selectedItem == .labels {
-                        sharedSettings(LabelListView(viewModel: viewModel))
-                    } else if viewModel.isShowingInitiatives {
-                        InitiativeTimelineView(viewModel: viewModel)
-                    } else {
-                        BoardView(viewModel: viewModel)
+                    // ページの名前と情報は、ツールバーではなくページの一番上の見出しに出す。
+                    VStack(spacing: 0) {
+                        pageHeader
+                        if viewModel.isShowingReport {
+                            ReportView(viewModel: viewModel)
+                        } else if viewModel.selectedItem == .statuses {
+                            sharedSettings(StatusListView(viewModel: viewModel))
+                        } else if viewModel.selectedItem == .labels {
+                            sharedSettings(LabelListView(viewModel: viewModel))
+                        } else if viewModel.isShowingInitiatives {
+                            InitiativeTimelineView(viewModel: viewModel)
+                        } else {
+                            BoardView(viewModel: viewModel)
+                        }
                     }
                     if let issue = viewModel.selectedIssue {
                         Divider()
@@ -74,10 +78,21 @@ struct ContentView: View {
                     }
                 }
                 .animation(.default, value: viewModel.toastMessage)
+                // ウィンドウの名前（メニューバーの「ウィンドウ」などに出る）には使うが、ツールバーには出さない。
                 .navigationTitle(title)
-                // アーカイブしたプロジェクトを表示しているときは、タイトルの下に添える。
-                .navigationSubtitle(viewModel.isSelectedProjectArchived ? "アーカイブ済み" : "")
+                .toolbar(removing: .title)
                 .toolbar {
+                    // ページの名前はページの見出しに出すため、ツールバーの中央にはアプリの名前と版番号を置く。
+                    ToolbarItem(placement: .principal) {
+                        AppTitleView()
+                    }
+                    // 押せる部品ではないので、ツールバーの項目に付くガラスの背景を付けない。
+                    .sharedBackgroundVisibility(.hidden)
+                    // 今どこを見ているかを示すパンくずを、ツールバーの左側に置く。
+                    ToolbarItem(placement: .navigation) {
+                        breadcrumb
+                    }
+                    .sharedBackgroundVisibility(.hidden)
                     ToolbarItem(placement: .primaryAction) {
                         appearanceMenu
                     }
@@ -238,6 +253,85 @@ extension ContentView {
             return ""
         }
         return "プロジェクト「\(project.name)」を削除しますか？"
+    }
+
+    /// ツールバーの左側に置くパンくず。
+    @ViewBuilder
+    private var breadcrumb: some View {
+        switch viewModel.selectedItem {
+        case .project:
+            if let project = viewModel.selectedProject {
+                Breadcrumb(section: project.isArchived ? "プロジェクト › アーカイブ済み" : "プロジェクト", title: project.name) {
+                    project.iconImage
+                }
+            }
+        case .allIssues:
+            Breadcrumb(section: "Issue", title: "すべて") { Image(systemName: "tray.full") }
+        case .flagged:
+            Breadcrumb(section: "Issue", title: "すぐやる") { Image(systemName: "flag") }
+        case .initiatives:
+            Breadcrumb(section: "取り組み", title: "すべての取り組み") { Image(systemName: "target") }
+        case .report:
+            Breadcrumb(section: "取り組み", title: "レポート") { Image(systemName: "doc.text.magnifyingglass") }
+        case .statuses:
+            Breadcrumb(section: "共通", title: "ステータス") { Image(systemName: "rectangle.split.3x1") }
+        case .labels:
+            Breadcrumb(section: "共通", title: "ラベル") { Image(systemName: "tag") }
+        case nil:
+            EmptyView()
+        }
+    }
+
+    /// 開いているページの見出し。
+    @ViewBuilder
+    private var pageHeader: some View {
+        switch viewModel.selectedItem {
+        case .project:
+            if let project = viewModel.selectedProject {
+                ProjectHeaderView(project: project, viewModel: viewModel)
+            }
+        case .allIssues:
+            PageHeader(title: "すべて", description: "すべてのプロジェクトの Issue を、プロジェクトごとに分けて並べます。アーカイブしたプロジェクトの Issue は含みません。") {
+                Image(systemName: "tray.full")
+                    .foregroundStyle(.secondary)
+            } details: {
+                CountList(items: viewModel.countItems(of: viewModel.boardIssues))
+            }
+        case .flagged:
+            PageHeader(title: "すぐやる", description: "「すぐやる」の印を付けた Issue です。今取りかかるものに印を付けます。完了の列へ移すと、印は外れます。") {
+                Image(systemName: "flag")
+                    .foregroundStyle(.secondary)
+            } details: {
+                CountList(items: viewModel.countItems(of: viewModel.boardIssues))
+            }
+        case .initiatives:
+            PageHeader(title: "すべての取り組み", description: "Issue がつながる成果をまとめる入れ物です。帯は、属する Issue の開始日から期限までを表します。") {
+                Image(systemName: "target")
+                    .foregroundStyle(.secondary)
+            } details: {
+                CountList(items: [
+                    .init(title: "取り組み", count: viewModel.sortedInitiatives.count, systemImage: "target"),
+                    .init(title: "アーカイブ済み", count: viewModel.archivedInitiatives.count, systemImage: "archivebox"),
+                ])
+            }
+        case .report:
+            PageHeader(title: "レポート", description: "期間内に完了した Issue を、取り組みごとにまとめます。") {
+                Image(systemName: "doc.text.magnifyingglass")
+                    .foregroundStyle(.secondary)
+            }
+        case .statuses:
+            PageHeader(title: "ステータス", description: "すべてのプロジェクトのカンバンに共通の列です。上から順に、左から右へ並びます。行をドラッグすると並べ替えられます。") {
+                Image(systemName: "rectangle.split.3x1")
+                    .foregroundStyle(.secondary)
+            }
+        case .labels:
+            PageHeader(title: "ラベル", description: "Issue を分類するためのラベルです。すべてのプロジェクトで共通です。") {
+                Image(systemName: "tag")
+                    .foregroundStyle(.secondary)
+            }
+        case nil:
+            EmptyView()
+        }
     }
 
     /// ステータスとラベルの一覧を、読みやすい幅に収めて上寄せで置く。

@@ -180,6 +180,12 @@ final class BoardViewModel {
         return issues.count { $0.isFlagged && activeIDs.contains($0.projectID) }
     }
 
+    /// 開いているカンバンに並ぶ Issue。ページの見出しの件数に使う。
+    var boardIssues: [Issue] {
+        let projectIDs = Set(visibleProjects.map(\.id))
+        return issues.filter { projectIDs.contains($0.projectID) && (selectedItem != .flagged || $0.isFlagged) }
+    }
+
     /// アーカイブしていないプロジェクト。サイドバーの「プロジェクト」の一覧に、この順で並べる。
     var activeProjects: [Project] {
         projects.filter { !$0.isArchived }
@@ -197,13 +203,6 @@ final class BoardViewModel {
             return nil
         }
         return projects.first { $0.id == id }
-    }
-
-    var isSelectedProjectArchived: Bool {
-        guard case .project(let id) = selectedItem else {
-            return false
-        }
-        return projects.first { $0.id == id }?.isArchived ?? false
     }
 
     /// 選択中の Issue。選択されていなければ `nil`。
@@ -309,6 +308,33 @@ final class BoardViewModel {
             return id
         }
         return activeProjects.first?.id
+    }
+
+    /// Issue の件数を、カテゴリごとと期限切れに分けて、見出しに並べる形で返す。期限切れが 0 件なら、その項目は入れない。
+    func countItems(of issues: [Issue]) -> [CountList.Item] {
+        var todo = 0, inProgress = 0, done = 0, overdue = 0
+        for issue in issues {
+            guard let category = status(of: issue)?.category else {
+                continue
+            }
+            switch category {
+            case .todo: todo += 1
+            case .inProgress: inProgress += 1
+            case .done: done += 1
+            }
+            if issue.isOverdue(statusCategory: category) {
+                overdue += 1
+            }
+        }
+        var items: [CountList.Item] = [
+            .init(title: "未着手", count: todo, systemImage: "circle"),
+            .init(title: "進行中", count: inProgress, systemImage: "circle.lefthalf.filled"),
+            .init(title: "完了", count: done, systemImage: "checkmark.circle"),
+        ]
+        if overdue > 0 {
+            items.append(.init(title: "期限切れ", count: overdue, systemImage: "exclamationmark.triangle", isWarning: true))
+        }
+        return items
     }
 
     /// プロジェクトの削除の確認の本文。消える Issue の件数を示す。

@@ -73,8 +73,13 @@ struct ProjectSidebarView: View {
                 HStack {
                     Text("プロジェクト")
                     Spacer()
+                    // カンバンの列の見出しの「＋」とそろえ、押せることがわかるようアクセントカラーにする。
                     Button(action: onAddProject) {
                         Image(systemName: "plus")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.tint)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("新規プロジェクト")
@@ -102,23 +107,6 @@ struct ProjectSidebarView: View {
         }
         // macOS 26 の、スクロールする内容の端に置くバーとして配置する。
         // リストの内容がバーの下に隠れるとき、OS 標準のぼかしがかかる。
-        // 一番上に、アプリの印（マスカットの粒の絵とアプリの名前）と版番号を置く。
-        .safeAreaBar(edge: .top, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                MuscatBerryImage(size: 26)
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
-                Text(verbatim: "Taskat")
-                    .font(.title3.weight(.semibold))
-                Text(verbatim: appVersion)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .help("Taskat の版")
-                Spacer()
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
-            .accessibilityElement(children: .combine)
-        }
         .safeAreaBar(edge: .bottom, spacing: 0) {
             UserProfileView()
         }
@@ -126,11 +114,6 @@ struct ProjectSidebarView: View {
 }
 
 extension ProjectSidebarView {
-    /// アプリの版番号（例：1.0.0）。
-    private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-    }
-
     /// サイドバーの 1 行の名前。件数などの補足は、右端に離さず、名前のすぐ後ろに括弧で添える。
     /// 右端に離すと、何の数なのかが名前から読み取りにくいため。
     private func sidebarLabel(_ title: String, detail: String, systemImage: String) -> some View {

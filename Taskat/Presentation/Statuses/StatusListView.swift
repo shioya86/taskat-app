@@ -31,9 +31,6 @@ struct StatusListView: View {
             }
             .listStyle(.bordered(alternatesRowBackgrounds: true))
             HStack(alignment: .top) {
-                Text("すべてのプロジェクトのカンバンに共通の列です。上から順に、左から右へ並びます。行をドラッグすると並べ替えられます。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 Spacer()
                 Button("ステータスを追加") {
                     isAddingStatus = true
