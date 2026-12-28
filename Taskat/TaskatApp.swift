@@ -11,6 +11,12 @@ import SwiftUI
 struct TaskatApp: App {
     @State private var container = AppContainer()
 
+    init() {
+        // ツールチップを出すまでの待ち時間（ミリ秒）。標準の 1〜2 秒では、アイコンだけのボタンの意味を確かめにくいため短くする。
+        // AppKit が読む設定で、このアプリの中のツールチップにだけ効く。利用者が値を設定していれば、そちらを使う。
+        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 400])
+    }
+
     private var viewModel: BoardViewModel {
         container.viewModel
     }

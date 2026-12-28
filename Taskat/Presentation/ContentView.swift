@@ -66,6 +66,14 @@ struct ContentView: View {
                 }
                 // 開閉のときだけアニメーションする。別の Issue に切り替えたときは中身を入れ替えるだけにする。
                 .animation(.default, value: viewModel.isDetailPresented)
+                .overlay(alignment: .bottom) {
+                    if let message = viewModel.toastMessage {
+                        ToastView(message: message)
+                            .padding(.bottom, 24)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .animation(.default, value: viewModel.toastMessage)
                 .navigationTitle(title)
                 // アーカイブしたプロジェクトを表示しているときは、タイトルの下に添える。
                 .navigationSubtitle(viewModel.isSelectedProjectArchived ? "アーカイブ済み" : "")

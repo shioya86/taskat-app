@@ -64,6 +64,12 @@ final class BoardViewModel {
     /// 削除の確認を表示している Issue。`nil` なら確認を表示しない。
     var issuePendingDeletion: Issue?
 
+    /// 画面の下に短く出す知らせ。`nil` なら出さない。出してから少し経つと `nil` に戻す。
+    private(set) var toastMessage: String?
+
+    /// 最後に出した知らせの番号。続けて出したとき、前の知らせを消す処理が新しい知らせを消さないようにする。
+    @ObservationIgnored private var toastSerial = 0
+
     /// 取り組みの追加画面を表示しているか。
     var isAddingInitiative = false
 
@@ -385,6 +391,32 @@ final class BoardViewModel {
         }
         selectedIssueID = result.issue.id
         return result.isNew
+    }
+
+    // MARK: - AI に渡す
+
+    /// AI エージェントに作業を頼む文をクリップボードに入れ、コピーしたことを知らせる。
+    /// AI エージェントは Taskat の MCP サーバーにつながっている前提とし、課題キーから最新の内容を読ませる。
+    func copyInstructionForAI(_ issue: Issue) {
+        let text = "Taskat の \(issue.key.description)「\(issue.title)」を進めてください。"
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        showToast("\(issue.key.description) の指示をコピーしました")
+    }
+
+    /// 画面の下に知らせを出し、2 秒後に消す。
+    private func showToast(_ message: String) {
+        toastSerial += 1
+        let serial = toastSerial
+        toastMessage = message
+        // VoiceOver でも、知らせが出たことがわかるようにする。
+        AccessibilityNotification.Announcement(message).post()
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if toastSerial == serial {
+                toastMessage = nil
+            }
+        }
     }
 
     // MARK: - 書き出し

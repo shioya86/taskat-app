@@ -72,6 +72,13 @@ struct IssueDetailView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button {
+                    viewModel.copyInstructionForAI(issue)
+                } label: {
+                    Image(systemName: "doc.on.clipboard")
+                }
+                .buttonStyle(.borderless)
+                .help("AI に渡す指示をコピー")
+                Button {
                     viewModel.setIssueFlagged(issue.id, !issue.isFlagged)
                 } label: {
                     Image(systemName: issue.isFlagged ? "flag.fill" : "flag")

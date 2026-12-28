@@ -119,11 +119,15 @@ private struct DraggableIssueCard: View {
                 isOverdue: issue.isOverdue(statusCategory: group.status.category),
                 resolution: issue.resolution(in: group.status.category),
                 needsReview: !issue.remoteMismatches(statusCategory: group.status.category).isEmpty,
-                onToggleFlag: { viewModel.setIssueFlagged(issue.id, !issue.isFlagged) }
+                onToggleFlag: { viewModel.setIssueFlagged(issue.id, !issue.isFlagged) },
+                onCopyForAI: { viewModel.copyInstructionForAI(issue) }
             )
         }
         .buttonStyle(.plain)
         .contextMenu {
+            Button("AI に渡す指示をコピー", systemImage: "doc.on.clipboard") {
+                viewModel.copyInstructionForAI(issue)
+            }
             Button(issue.isFlagged ? "「すぐやる」を外す" : "すぐやる", systemImage: issue.isFlagged ? "flag.slash" : "flag") {
                 viewModel.setIssueFlagged(issue.id, !issue.isFlagged)
             }
