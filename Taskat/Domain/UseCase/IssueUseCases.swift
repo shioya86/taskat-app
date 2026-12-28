@@ -104,17 +104,20 @@ nonisolated struct IssueUseCases: Sendable {
         return issue
     }
 
-    /// Issue を作る。一番左のステータスの列の、同じプロジェクトの Issue の末尾に入る。
+    /// Issue を作る。`statusID` の列（省くと一番左の列）の、同じプロジェクトの Issue の末尾に入る。
+    ///
+    /// 完了のカテゴリの列に作ると、完了日時を記録し、完了理由を「やり遂げた」にして、「すぐやる」の印は付けない。
     ///
     /// `createdBy` には、Issue を作った入口（画面、REST、MCP）を渡す。
     ///
     /// 存在しないラベルの id は外す。
     ///
     /// - Throws: プロジェクトがない、アーカイブ済み、タイトルが規則に違反している、
-    ///   同じ URL のリンクがある、取り組みがない、開始日が期限より後のときは `DomainError`。
+    ///   同じ URL のリンクがある、取り組みがない、ステータスがない、開始日が期限より後のときは `DomainError`。
     func create(
         projectID: Project.ID,
         title: String,
+        statusID: Status.ID? = nil,
         body: String = "",
         startDate: Date? = nil,
         dueDate: Date? = nil,
@@ -137,8 +140,18 @@ nonisolated struct IssueUseCases: Sendable {
         if let initiativeID {
             try await checkInitiativeExists(initiativeID)
         }
-        let status = try await statusList().first
+        let statusList = try await statusList()
+        let status: Status
+        if let statusID {
+            guard let found = statusList.status(id: statusID) else {
+                throw DomainError.statusNotFound(id: statusID)
+            }
+            status = found
+        } else {
+            status = statusList.first
+        }
         let statusID = status.id
+        let isDone = status.category == .done
         let position = try await issues.fetchAll(projectID: projectID).count { $0.statusID == statusID }
 
         // タイトルなどの規則を先に確かめてから番号を振る。規則に違反した入力で番号を使い切らないようにするため。
@@ -163,8 +176,9 @@ nonisolated struct IssueUseCases: Sendable {
             startDate: startDate,
             dueDate: dueDate,
             priority: priority,
-            isFlagged: isFlagged,
-            completedAt: status.category == .done ? .now : nil,
+            isFlagged: isDone ? false : isFlagged,
+            resolution: isDone ? .done : nil,
+            completedAt: isDone ? .now : nil,
             remote: remote,
             position: position,
             labelIDs: labelIDs,

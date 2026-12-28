@@ -28,11 +28,8 @@ struct LabelListView: View {
                 }
             } footer: {
                 HStack(alignment: .top) {
-                    Text("Issue を分類するためのラベルです。すべてのプロジェクトで共通です。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     Spacer()
-                    Button("ラベルを追加…") {
+                    Button("ラベルを追加") {
                         isAddingLabel = true
                     }
                 }

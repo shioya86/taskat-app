@@ -52,6 +52,10 @@ final class BoardViewModel {
     /// 新規 Issue の画面で、新しく作るか、リモートから取り込むか。画面を閉じると、新しく作るに戻る。
     var newIssueMode: NewIssueMode = .create
 
+    /// 列の見出しの追加のボタンから開いたときの、作る先のステータス。
+    /// ⌘N やメニューから開いたときは `nil` で、一番左の列にする。画面を閉じると `nil` に戻す。
+    var newIssueStatusID: Status.ID?
+
     /// プロジェクトの追加画面を表示しているか。
     var isAddingProject = false
 
@@ -63,6 +67,12 @@ final class BoardViewModel {
 
     /// 削除の確認を表示している Issue。`nil` なら確認を表示しない。
     var issuePendingDeletion: Issue?
+
+    /// 画面の下に短く出す知らせ。`nil` なら出さない。出してから少し経つと `nil` に戻す。
+    private(set) var toastMessage: String?
+
+    /// 最後に出した知らせの番号。続けて出したとき、前の知らせを消す処理が新しい知らせを消さないようにする。
+    @ObservationIgnored private var toastSerial = 0
 
     /// 取り組みの追加画面を表示しているか。
     var isAddingInitiative = false
@@ -170,6 +180,12 @@ final class BoardViewModel {
         return issues.count { $0.isFlagged && activeIDs.contains($0.projectID) }
     }
 
+    /// 開いているカンバンに並ぶ Issue。ページの見出しの件数に使う。
+    var boardIssues: [Issue] {
+        let projectIDs = Set(visibleProjects.map(\.id))
+        return issues.filter { projectIDs.contains($0.projectID) && (selectedItem != .flagged || $0.isFlagged) }
+    }
+
     /// アーカイブしていないプロジェクト。サイドバーの「プロジェクト」の一覧に、この順で並べる。
     var activeProjects: [Project] {
         projects.filter { !$0.isArchived }
@@ -187,13 +203,6 @@ final class BoardViewModel {
             return nil
         }
         return projects.first { $0.id == id }
-    }
-
-    var isSelectedProjectArchived: Bool {
-        guard case .project(let id) = selectedItem else {
-            return false
-        }
-        return projects.first { $0.id == id }?.isArchived ?? false
     }
 
     /// 選択中の Issue。選択されていなければ `nil`。
@@ -301,6 +310,53 @@ final class BoardViewModel {
         return activeProjects.first?.id
     }
 
+    /// Issue の件数を、カテゴリごとと期限切れに分けて、見出しに並べる形で返す。期限切れが 0 件なら、その項目は入れない。
+    func countItems(of issues: [Issue]) -> [CountList.Item] {
+        var todo = 0, inProgress = 0, done = 0, overdue = 0
+        for issue in issues {
+            guard let category = status(of: issue)?.category else {
+                continue
+            }
+            switch category {
+            case .todo: todo += 1
+            case .inProgress: inProgress += 1
+            case .done: done += 1
+            }
+            if issue.isOverdue(statusCategory: category) {
+                overdue += 1
+            }
+        }
+        var items: [CountList.Item] = [
+            .init(title: "未着手", count: todo, systemImage: "circle"),
+            .init(title: "進行中", count: inProgress, systemImage: "circle.lefthalf.filled"),
+            .init(title: "完了", count: done, systemImage: "checkmark.circle"),
+        ]
+        if overdue > 0 {
+            items.append(.init(title: "期限切れ", count: overdue, systemImage: "exclamationmark.triangle", isWarning: true))
+        }
+        return items
+    }
+
+    /// プロジェクトの削除の確認の本文。消える Issue の件数を示す。
+    func projectDeletionMessage(for project: Project) -> String {
+        let count = issueCount(in: project.id)
+        if count == 0 {
+            return "このプロジェクトには Issue がありません。この操作は取り消せません。"
+        }
+        return "所属する \(count) 件の Issue と、そのコメントもすべて削除されます。この操作は取り消せません。"
+    }
+
+    /// Issue の追加画面で、初めに選んでおくステータス。列の見出しの追加のボタンから開いたときはその列、それ以外は一番左の列。
+    var defaultStatusIDForNewIssue: Status.ID {
+        newIssueStatusID ?? statusList.first.id
+    }
+
+    /// 列の見出しの追加のボタンから、その列のステータスを選んだ状態で、Issue の追加画面を開く。
+    func beginAddingIssue(statusID: Status.ID) {
+        newIssueStatusID = statusID
+        isAddingIssue = true
+    }
+
     /// Issue の追加画面で、初めから「すぐやる」の印を付けておくか。サイドバーで「すぐやる」を選んでいるときに付ける。
     var defaultFlagForNewIssue: Bool {
         selectedItem == .flagged
@@ -312,6 +368,7 @@ final class BoardViewModel {
     func addIssue(
         projectID: Project.ID,
         title: String,
+        statusID: Status.ID? = nil,
         body: String,
         dueDate: Date?,
         priority: IssuePriority? = .default,
@@ -324,6 +381,7 @@ final class BoardViewModel {
             try await self.useCases.issues.create(
                 projectID: projectID,
                 title: title,
+                statusID: statusID,
                 body: body,
                 dueDate: dueDate,
                 priority: priority,
@@ -385,6 +443,32 @@ final class BoardViewModel {
         }
         selectedIssueID = result.issue.id
         return result.isNew
+    }
+
+    // MARK: - AI に渡す
+
+    /// AI エージェントに作業を頼む文をクリップボードに入れ、コピーしたことを知らせる。
+    /// AI エージェントは Taskat の MCP サーバーにつながっている前提とし、課題キーから最新の内容を読ませる。
+    func copyInstructionForAI(_ issue: Issue) {
+        let text = "Taskat の \(issue.key.description)「\(issue.title)」を進めてください。"
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        showToast("\(issue.key.description) の指示をコピーしました")
+    }
+
+    /// 画面の下に知らせを出し、2 秒後に消す。
+    private func showToast(_ message: String) {
+        toastSerial += 1
+        let serial = toastSerial
+        toastMessage = message
+        // VoiceOver でも、知らせが出たことがわかるようにする。
+        AccessibilityNotification.Announcement(message).post()
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if toastSerial == serial {
+                toastMessage = nil
+            }
+        }
     }
 
     // MARK: - 書き出し

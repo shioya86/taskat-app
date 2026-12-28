@@ -81,6 +81,8 @@ curl -X POST http://127.0.0.1:47600/api/issues \
   -d '{"project": "WORK", "title": "見積書を送る", "due_date": "2026-12-30"}'
 ```
 
+`status` にステータスの名前か id を渡すと、その列に作る。省くと一番左の列に作る。
+
 未完了の Issue を読む（カテゴリが `todo` と `inProgress` のもの）。
 
 ```sh

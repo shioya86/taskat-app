@@ -62,6 +62,7 @@ extension APIRouter {
         let issue = try await useCases.issues.create(
             projectID: project.id,
             title: try body.requiredString("title"),
+            statusID: try await body.string("status").asyncMap { try await useCases.statuses.find($0).id },
             body: try body.string("body") ?? "",
             startDate: try body.date("start_date"),
             dueDate: try body.date("due_date"),

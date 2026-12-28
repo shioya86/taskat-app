@@ -19,6 +19,9 @@ struct ProjectFormView: View {
     let project: Project?
 
     @Environment(\.dismiss) private var dismiss
+
+    /// 削除の確認を出しているか。
+    @State private var isConfirmingDeletion = false
     @State private var name: String
     @State private var key: String
     @State private var bodyText: String
@@ -105,6 +108,10 @@ struct ProjectFormView: View {
                 )
             }
 
+            if let project {
+                manageSection(project)
+            }
+
             if let errorMessage {
                 Text(errorMessage)
                     .foregroundStyle(.red)
@@ -113,6 +120,22 @@ struct ProjectFormView: View {
         .formStyle(.grouped)
         // 欄が多く縦に長くなるため、高さを決めて、収まらない分はスクロールで見せる。
         .frame(width: 420, height: 560)
+        .alert(
+            "プロジェクト「\(project?.name ?? "")」を削除しますか？",
+            isPresented: $isConfirmingDeletion
+        ) {
+            Button("削除", role: .destructive) {
+                if let project {
+                    viewModel.deleteProject(project.id)
+                }
+                dismiss()
+            }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            if let project {
+                Text(viewModel.projectDeletionMessage(for: project))
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("キャンセル") {
@@ -124,6 +147,34 @@ struct ProjectFormView: View {
                     save()
                 }
             }
+        }
+    }
+
+    /// 編集のときだけ、フォームの最後に置く、アーカイブと削除。入力中の変更は保存しない。
+    private func manageSection(_ project: Project) -> some View {
+        Section {
+            if project.isArchived {
+                Button("アーカイブを解除") {
+                    viewModel.unarchiveProject(project.id)
+                    dismiss()
+                }
+            } else {
+                Button("アーカイブ") {
+                    viewModel.archiveProject(project.id)
+                    dismiss()
+                }
+            }
+            Button("プロジェクトを削除", role: .destructive) {
+                isConfirmingDeletion = true
+            }
+        } header: {
+            Text("管理")
+        } footer: {
+            Text(project.isArchived
+                 ? "アーカイブを解除すると、サイドバーの一覧の末尾に戻ります。"
+                 : "アーカイブすると、サイドバーの一覧と「すべて」から隠れます。Issue は残ります。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 

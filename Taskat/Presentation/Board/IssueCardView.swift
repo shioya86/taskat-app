@@ -33,8 +33,11 @@ struct IssueCardView: View {
     var needsReview = false
 
     /// 「すぐやる」の印を切り替える。渡すと、カードの右上の旗を押して切り替えられる。
-    /// 印のないカードにも、押せる場所がわかるよう、輪郭だけの旗を濃いめの灰色で表示する。ポインタを重ねるとオレンジにする。
+    /// 印のないカードにも、押せる場所がわかるよう、輪郭だけの旗を濃いめの灰色で表示する。
     var onToggleFlag: (() -> Void)?
+
+    /// AI に渡す指示をコピーする。渡すと、ポインタを重ねている間だけ、カードの右下にコピーのボタンを出す。
+    var onCopyForAI: (() -> Void)?
 
     @State private var isHovering = false
 
@@ -126,12 +129,36 @@ struct IssueCardView: View {
         // 背景から少し浮いて見えるよう、ごく薄い影を付ける。
         .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
         .contentShape(RoundedRectangle(cornerRadius: 8))
-        .onHover { isHovering = $0 }
+        // カード全体をコピーする操作なので、カードの右下に重ねて出す。
+        // 出し入れするとポインタの判定が揺れてちらつくため、いつも置いておき、ポインタを重ねている間だけ見せて押せるようにする。
+        .overlay(alignment: .bottomTrailing) {
+            if let onCopyForAI {
+                Button(action: onCopyForAI) {
+                    Image(systemName: "doc.on.clipboard")
+                        // 右上の旗とアイコンの太さを揃える。
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        // カード全体も詳細を開くボタンのため、少し外して押すと詳細が開いてしまう。
+                        // アイコンの見た目はそのままで、押せる範囲をカードの右下の角まで広げる。
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .help("AI に渡す指示をコピー")
+                .accessibilityLabel("AI に渡す指示をコピー")
+                .opacity(isHovering ? 1 : 0)
+                .allowsHitTesting(isHovering)
+            }
+        }
         .overlay {
             RoundedRectangle(cornerRadius: 8)
                 .strokeBorder(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator),
                               lineWidth: isSelected ? 2 : 1)
+                .allowsHitTesting(false)
         }
+        // ポインタの判定は、コピーのボタンを重ねた後のカード全体で行う。
+        // ボタンより内側で判定すると、ボタンの上に来たときにカードから外れたと判定され、ボタンが消えてしまう。
+        .onHover { isHovering = $0 }
     }
 
     /// 右上の「すぐやる」の旗。切り替えられるときはボタンにする。
@@ -144,7 +171,7 @@ struct IssueCardView: View {
                 } else {
                     Image(systemName: "flag")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isHovering ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary.opacity(0.55)))
+                        .foregroundStyle(.primary.opacity(0.55))
                 }
             }
             .buttonStyle(.borderless)

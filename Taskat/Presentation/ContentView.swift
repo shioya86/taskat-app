@@ -36,16 +36,20 @@ struct ContentView: View {
                 // 詳細パネルは標準のインスペクター（.inspector）を使わず、カンバンの横に並べる。
                 // インスペクターはツールバーを含むウィンドウ全体の高さで開き、ツールバーの配置を変えてしまうため。
                 HStack(spacing: 0) {
-                    if viewModel.isShowingReport {
-                        ReportView(viewModel: viewModel)
-                    } else if viewModel.selectedItem == .statuses {
-                        sharedSettings(StatusListView(viewModel: viewModel))
-                    } else if viewModel.selectedItem == .labels {
-                        sharedSettings(LabelListView(viewModel: viewModel))
-                    } else if viewModel.isShowingInitiatives {
-                        InitiativeTimelineView(viewModel: viewModel)
-                    } else {
-                        BoardView(viewModel: viewModel)
+                    // ページの名前と情報は、ツールバーではなくページの一番上の見出しに出す。
+                    VStack(spacing: 0) {
+                        pageHeader
+                        if viewModel.isShowingReport {
+                            ReportView(viewModel: viewModel)
+                        } else if viewModel.selectedItem == .statuses {
+                            sharedSettings(StatusListView(viewModel: viewModel))
+                        } else if viewModel.selectedItem == .labels {
+                            sharedSettings(LabelListView(viewModel: viewModel))
+                        } else if viewModel.isShowingInitiatives {
+                            InitiativeTimelineView(viewModel: viewModel)
+                        } else {
+                            BoardView(viewModel: viewModel)
+                        }
                     }
                     if let issue = viewModel.selectedIssue {
                         Divider()
@@ -66,40 +70,31 @@ struct ContentView: View {
                 }
                 // 開閉のときだけアニメーションする。別の Issue に切り替えたときは中身を入れ替えるだけにする。
                 .animation(.default, value: viewModel.isDetailPresented)
-                .navigationTitle(title)
-                // アーカイブしたプロジェクトを表示しているときは、タイトルの下に添える。
-                .navigationSubtitle(viewModel.isSelectedProjectArchived ? "アーカイブ済み" : "")
-                .toolbar {
-                    if let project = viewModel.selectedProject {
-                        ToolbarItem(placement: .primaryAction) {
-                            projectMenu(project)
-                        }
+                .overlay(alignment: .bottom) {
+                    if let message = viewModel.toastMessage {
+                        ToastView(message: message)
+                            .padding(.bottom, 24)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
+                }
+                .animation(.default, value: viewModel.toastMessage)
+                // ウィンドウの名前（メニューバーの「ウィンドウ」などに出る）には使うが、ツールバーには出さない。
+                .navigationTitle(title)
+                .toolbar(removing: .title)
+                .toolbar {
+                    // ページの名前はページの見出しに出すため、ツールバーの中央にはアプリの名前と版番号を置く。
+                    ToolbarItem(placement: .principal) {
+                        AppTitleView()
+                    }
+                    // 押せる部品ではないので、ツールバーの項目に付くガラスの背景を付けない。
+                    .sharedBackgroundVisibility(.hidden)
+                    // 今どこを見ているかを示すパンくずを、ツールバーの左側に置く。
+                    ToolbarItem(placement: .navigation) {
+                        breadcrumb
+                    }
+                    .sharedBackgroundVisibility(.hidden)
                     ToolbarItem(placement: .primaryAction) {
                         appearanceMenu
-                    }
-                    ToolbarItem(placement: .primaryAction) {
-                        if viewModel.isShowingReport || viewModel.isShowingSharedSettings {
-                            // レポートの画面では追加する対象がなく、ステータスとラベルの画面では一覧の下に追加のボタンがあるため、置かない。
-                            EmptyView()
-                        } else if viewModel.isShowingInitiatives {
-                            Button {
-                                viewModel.isAddingInitiative = true
-                            } label: {
-                                Label("新しい取り組み", systemImage: "plus")
-                                    .labelStyle(.titleAndIcon)
-                            }
-                            .help("新しい取り組み")
-                        } else {
-                            Button {
-                                viewModel.isAddingIssue = true
-                            } label: {
-                                Label("新規 Issue", systemImage: "plus")
-                                    .labelStyle(.titleAndIcon)
-                            }
-                            .disabled(!viewModel.canAddIssue)
-                            .help("新規 Issue（⌘N）")
-                        }
                     }
                 }
             } else {
@@ -146,7 +141,7 @@ struct ContentView: View {
             }
             Button("キャンセル", role: .cancel) {}
         } message: { project in
-            Text(deletionMessage(for: project))
+            Text(viewModel.projectDeletionMessage(for: project))
         }
         .sheet(isPresented: $viewModel.isAddingInitiative) {
             InitiativeFormView(viewModel: viewModel)
@@ -260,13 +255,83 @@ extension ContentView {
         return "プロジェクト「\(project.name)」を削除しますか？"
     }
 
-    /// 削除の確認の本文。消える Issue の件数を示す。
-    private func deletionMessage(for project: Project) -> String {
-        let count = viewModel.issueCount(in: project.id)
-        if count == 0 {
-            return "このプロジェクトには Issue がありません。この操作は取り消せません。"
+    /// ツールバーの左側に置くパンくず。
+    @ViewBuilder
+    private var breadcrumb: some View {
+        switch viewModel.selectedItem {
+        case .project:
+            if let project = viewModel.selectedProject {
+                Breadcrumb(section: project.isArchived ? "プロジェクト › アーカイブ済み" : "プロジェクト", title: project.name) {
+                    project.iconImage
+                }
+            }
+        case .allIssues:
+            Breadcrumb(section: "Issue", title: "すべて") { Image(systemName: "tray.full") }
+        case .flagged:
+            Breadcrumb(section: "Issue", title: "すぐやる") { Image(systemName: "flag") }
+        case .initiatives:
+            Breadcrumb(section: "取り組み", title: "すべての取り組み") { Image(systemName: "target") }
+        case .report:
+            Breadcrumb(section: "取り組み", title: "レポート") { Image(systemName: "doc.text.magnifyingglass") }
+        case .statuses:
+            Breadcrumb(section: "共通", title: "ステータス") { Image(systemName: "rectangle.split.3x1") }
+        case .labels:
+            Breadcrumb(section: "共通", title: "ラベル") { Image(systemName: "tag") }
+        case nil:
+            EmptyView()
         }
-        return "所属する \(count) 件の Issue と、そのコメントもすべて削除されます。この操作は取り消せません。"
+    }
+
+    /// 開いているページの見出し。
+    @ViewBuilder
+    private var pageHeader: some View {
+        switch viewModel.selectedItem {
+        case .project:
+            if let project = viewModel.selectedProject {
+                ProjectHeaderView(project: project, viewModel: viewModel)
+            }
+        case .allIssues:
+            PageHeader(title: "すべて", description: "すべてのプロジェクトの Issue を、プロジェクトごとに分けて並べます。アーカイブしたプロジェクトの Issue は含みません。") {
+                Image(systemName: "tray.full")
+                    .foregroundStyle(.secondary)
+            } details: {
+                CountList(items: viewModel.countItems(of: viewModel.boardIssues))
+            }
+        case .flagged:
+            PageHeader(title: "すぐやる", description: "「すぐやる」の印を付けた Issue です。今取りかかるものに印を付けます。完了の列へ移すと、印は外れます。") {
+                Image(systemName: "flag")
+                    .foregroundStyle(.secondary)
+            } details: {
+                CountList(items: viewModel.countItems(of: viewModel.boardIssues))
+            }
+        case .initiatives:
+            PageHeader(title: "すべての取り組み", description: "Issue がつながる成果をまとめる入れ物です。帯は、属する Issue の開始日から期限までを表します。") {
+                Image(systemName: "target")
+                    .foregroundStyle(.secondary)
+            } details: {
+                CountList(items: [
+                    .init(title: "取り組み", count: viewModel.sortedInitiatives.count, systemImage: "target"),
+                    .init(title: "アーカイブ済み", count: viewModel.archivedInitiatives.count, systemImage: "archivebox"),
+                ])
+            }
+        case .report:
+            PageHeader(title: "レポート", description: "期間内に完了した Issue を、取り組みごとにまとめます。") {
+                Image(systemName: "doc.text.magnifyingglass")
+                    .foregroundStyle(.secondary)
+            }
+        case .statuses:
+            PageHeader(title: "ステータス", description: "すべてのプロジェクトのカンバンに共通の列です。上から順に、左から右へ並びます。行をドラッグすると並べ替えられます。") {
+                Image(systemName: "rectangle.split.3x1")
+                    .foregroundStyle(.secondary)
+            }
+        case .labels:
+            PageHeader(title: "ラベル", description: "Issue を分類するためのラベルです。すべてのプロジェクトで共通です。") {
+                Image(systemName: "tag")
+                    .foregroundStyle(.secondary)
+            }
+        case nil:
+            EmptyView()
+        }
     }
 
     /// ステータスとラベルの一覧を、読みやすい幅に収めて上寄せで置く。
@@ -275,31 +340,6 @@ extension ContentView {
             .frame(maxWidth: 640, maxHeight: .infinity, alignment: .top)
             .frame(maxWidth: .infinity, alignment: .center)
             .background(.background, ignoresSafeAreaEdges: [])
-    }
-
-    /// 選択中のプロジェクトの操作のメニュー。サイドバーの行の右クリックのメニューと同じ操作を並べる。
-    private func projectMenu(_ project: Project) -> some View {
-        Menu {
-            Button("プロジェクトを編集…", systemImage: "pencil") {
-                viewModel.editingProject = project
-            }
-            if project.isArchived {
-                Button("アーカイブを解除", systemImage: "tray.and.arrow.up") {
-                    viewModel.unarchiveProject(project.id)
-                }
-            } else {
-                Button("アーカイブ", systemImage: "archivebox") {
-                    viewModel.archiveProject(project.id)
-                }
-            }
-            Divider()
-            Button("プロジェクトを削除…", systemImage: "trash", role: .destructive) {
-                viewModel.projectPendingDeletion = project
-            }
-        } label: {
-            Label("プロジェクトの操作", systemImage: "ellipsis.circle")
-        }
-        .help("プロジェクトの編集、アーカイブ、削除")
     }
 
     /// 外観を切り替えるボタン。押すと、システム、ライト、ダークから選べるメニューが開く。

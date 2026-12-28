@@ -72,6 +72,13 @@ struct IssueDetailView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button {
+                    viewModel.copyInstructionForAI(issue)
+                } label: {
+                    Image(systemName: "doc.on.clipboard")
+                }
+                .buttonStyle(.borderless)
+                .help("AI に渡す指示をコピー")
+                Button {
                     viewModel.setIssueFlagged(issue.id, !issue.isFlagged)
                 } label: {
                     Image(systemName: issue.isFlagged ? "flag.fill" : "flag")
@@ -306,7 +313,7 @@ struct IssueDetailView: View {
             HStack {
                 Text("チェックリスト")
                 Spacer()
-                Button("並べ替え…", systemImage: "arrow.up.arrow.down") {
+                Button("並べ替え", systemImage: "arrow.up.arrow.down") {
                     isReorderingChecklist = true
                 }
                 .labelStyle(.titleAndIcon)

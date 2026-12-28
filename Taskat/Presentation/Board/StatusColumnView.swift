@@ -30,6 +30,21 @@ struct StatusColumnView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Spacer()
+                // この列に Issue を作る。プロジェクトは、追加の画面で選ぶ。
+                Button {
+                    viewModel.beginAddingIssue(statusID: status.id)
+                } label: {
+                    // 列に対する主な操作なので、アクセントカラーで示して見つけやすくする。
+                    Image(systemName: "plus")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.tint)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .disabled(!viewModel.canAddIssue)
+                .help("「\(status.name)」に Issue を追加")
+                .accessibilityLabel("「\(status.name)」に Issue を追加")
             }
             .padding(.horizontal, 4)
 
@@ -119,11 +134,15 @@ private struct DraggableIssueCard: View {
                 isOverdue: issue.isOverdue(statusCategory: group.status.category),
                 resolution: issue.resolution(in: group.status.category),
                 needsReview: !issue.remoteMismatches(statusCategory: group.status.category).isEmpty,
-                onToggleFlag: { viewModel.setIssueFlagged(issue.id, !issue.isFlagged) }
+                onToggleFlag: { viewModel.setIssueFlagged(issue.id, !issue.isFlagged) },
+                onCopyForAI: { viewModel.copyInstructionForAI(issue) }
             )
         }
         .buttonStyle(.plain)
         .contextMenu {
+            Button("AI に渡す指示をコピー", systemImage: "doc.on.clipboard") {
+                viewModel.copyInstructionForAI(issue)
+            }
             Button(issue.isFlagged ? "「すぐやる」を外す" : "すぐやる", systemImage: issue.isFlagged ? "flag.slash" : "flag") {
                 viewModel.setIssueFlagged(issue.id, !issue.isFlagged)
             }

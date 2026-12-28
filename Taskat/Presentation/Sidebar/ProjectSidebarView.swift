@@ -50,18 +50,15 @@ struct ProjectSidebarView: View {
     var body: some View {
         List(selection: $selection) {
             Section("Issue") {
-                Label("すべて", systemImage: "tray.full")
-                    .badge(allIssuesCount)
+                sidebarLabel("すべて", detail: "\(allIssuesCount)", systemImage: "tray.full")
                     .tag(SidebarItem.allIssues)
-                Label("すぐやる", systemImage: "flag")
-                    .badge(flaggedIssuesCount)
+                sidebarLabel("すぐやる", detail: "\(flaggedIssuesCount)", systemImage: "flag")
                     .tag(SidebarItem.flagged)
             }
 
             // 取り組みは Issue の絞り込みではないため、「Issue」とは別の区切りにする。
             Section("取り組み") {
-                Label("すべての取り組み", systemImage: "target")
-                    .badge(initiativeCount)
+                sidebarLabel("すべての取り組み", detail: "\(initiativeCount)", systemImage: "target")
                     .tag(SidebarItem.initiatives)
                 Label("レポート", systemImage: "doc.text.magnifyingglass")
                     .tag(SidebarItem.report)
@@ -76,8 +73,13 @@ struct ProjectSidebarView: View {
                 HStack {
                     Text("プロジェクト")
                     Spacer()
+                    // カンバンの列の見出しの「＋」とそろえ、押せることがわかるようアクセントカラーにする。
                     Button(action: onAddProject) {
                         Image(systemName: "plus")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.tint)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("新規プロジェクト")
@@ -105,23 +107,6 @@ struct ProjectSidebarView: View {
         }
         // macOS 26 の、スクロールする内容の端に置くバーとして配置する。
         // リストの内容がバーの下に隠れるとき、OS 標準のぼかしがかかる。
-        // 一番上に、アプリの印（マスカットの粒の絵とアプリの名前）と版番号を置く。
-        .safeAreaBar(edge: .top, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                MuscatBerryImage(size: 26)
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
-                Text(verbatim: "Taskat")
-                    .font(.title3.weight(.semibold))
-                Text(verbatim: appVersion)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .help("Taskat の版")
-                Spacer()
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
-            .accessibilityElement(children: .combine)
-        }
         .safeAreaBar(edge: .bottom, spacing: 0) {
             UserProfileView()
         }
@@ -129,24 +114,37 @@ struct ProjectSidebarView: View {
 }
 
 extension ProjectSidebarView {
-    /// アプリの版番号（例：1.0.0）。
-    private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    /// サイドバーの 1 行の名前。件数などの補足は、右端に離さず、名前のすぐ後ろに括弧で添える。
+    /// 右端に離すと、何の数なのかが名前から読み取りにくいため。
+    private func sidebarLabel(_ title: String, detail: String, systemImage: String) -> some View {
+        Label {
+            sidebarTitle(title, detail: detail)
+        } icon: {
+            Image(systemName: systemImage)
+        }
     }
 
-    /// プロジェクトの 1 行。アイコン、名前、キーを並べ、右クリックのメニューを付ける。
-    /// 右クリックのメニューは近道で、同じ操作はプロジェクトを選んだときのツールバーの「…」からもできる。
-    private func projectRow(_ project: Project) -> some View {
-        HStack {
-            Label {
-                Text(project.name)
-            } icon: {
-                project.iconImage
-            }
-            Spacer()
-            Text(project.key.rawValue)
-                .font(.caption.monospaced())
+    private func sidebarTitle(_ title: String, detail: String) -> some View {
+        HStack(spacing: 4) {
+            Text(title)
+            Text("(\(detail))")
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    /// プロジェクトの 1 行。アイコンと、名前のすぐ後ろにキーを並べ、右クリックのメニューを付ける。
+    /// キーは課題キーの先頭と同じ書き方で見せるため、括弧で囲まず、等幅の小さな文字にする。
+    /// 右クリックのメニューは近道で、同じ操作はプロジェクトを開いたときのカンバンの上の見出しからもできる。
+    private func projectRow(_ project: Project) -> some View {
+        Label {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(project.name)
+                Text(project.key.rawValue)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+            }
+        } icon: {
+            project.iconImage
         }
         .tag(SidebarItem.project(project.id))
         // マウスを乗せると説明を表示する。
