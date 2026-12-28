@@ -152,6 +152,8 @@ struct InitiativeTimelineView: View {
     /// アーカイブした取り組みがあれば、最後に「アーカイブ済み」の区切りを置き、開いていればその下に並べる。
     private var rows: [TimelineRow] {
         var rows = viewModel.sortedInitiatives.flatMap(rows(of:))
+        // 追加のボタンは、アーカイブしていない取り組みの末尾に置く。追加した取り組みが入る場所のため。
+        rows.append(.addInitiative)
         let archived = viewModel.archivedInitiatives
         if !archived.isEmpty {
             rows.append(.archivedHeader(count: archived.count))
@@ -181,6 +183,7 @@ struct InitiativeTimelineView: View {
         case .initiative(let initiative): initiativeLabel(initiative)
         case .issue(let issue): issueLabel(issue)
         case .archivedHeader(let count): archivedHeaderLabel(count: count)
+        case .addInitiative: addInitiativeLabel
         }
     }
 
@@ -189,8 +192,24 @@ struct InitiativeTimelineView: View {
         switch row {
         case .initiative(let initiative): initiativeBar(initiative, grid: grid)
         case .issue(let issue): issueBar(issue, grid: grid)
-        case .archivedHeader: Color.clear
+        case .archivedHeader, .addInitiative: Color.clear
         }
+    }
+
+    /// 取り組みを追加するボタン。
+    private var addInitiativeLabel: some View {
+        Button {
+            viewModel.isAddingInitiative = true
+        } label: {
+            Label("新しい取り組み", systemImage: "plus")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("新しい取り組みを追加")
     }
 
     /// 「アーカイブ済み」の区切り。押すと、アーカイブした取り組みを出し入れする。
@@ -410,15 +429,21 @@ private enum TimelineRow: Identifiable {
     case issue(Issue)
     /// アーカイブした取り組みの区切り。
     case archivedHeader(count: Int)
+    /// 取り組みを追加するボタンの行。
+    case addInitiative
 
     /// 区切りの行の id。取り組みや Issue の id とは重ならない。
     private static let archivedHeaderID = UUID()
+
+    /// 追加のボタンの行の id。
+    private static let addInitiativeID = UUID()
 
     var id: UUID {
         switch self {
         case .initiative(let initiative): initiative.id
         case .issue(let issue): issue.id
         case .archivedHeader: Self.archivedHeaderID
+        case .addInitiative: Self.addInitiativeID
         }
     }
 
@@ -426,7 +451,7 @@ private enum TimelineRow: Identifiable {
         switch self {
         case .initiative: 48
         case .issue: 28
-        case .archivedHeader: 32
+        case .archivedHeader, .addInitiative: 32
         }
     }
 }

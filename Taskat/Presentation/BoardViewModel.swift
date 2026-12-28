@@ -52,6 +52,10 @@ final class BoardViewModel {
     /// 新規 Issue の画面で、新しく作るか、リモートから取り込むか。画面を閉じると、新しく作るに戻る。
     var newIssueMode: NewIssueMode = .create
 
+    /// 列の見出しの追加のボタンから開いたときの、作る先のステータス。
+    /// ⌘N やメニューから開いたときは `nil` で、一番左の列にする。画面を閉じると `nil` に戻す。
+    var newIssueStatusID: Status.ID?
+
     /// プロジェクトの追加画面を表示しているか。
     var isAddingProject = false
 
@@ -307,6 +311,26 @@ final class BoardViewModel {
         return activeProjects.first?.id
     }
 
+    /// プロジェクトの削除の確認の本文。消える Issue の件数を示す。
+    func projectDeletionMessage(for project: Project) -> String {
+        let count = issueCount(in: project.id)
+        if count == 0 {
+            return "このプロジェクトには Issue がありません。この操作は取り消せません。"
+        }
+        return "所属する \(count) 件の Issue と、そのコメントもすべて削除されます。この操作は取り消せません。"
+    }
+
+    /// Issue の追加画面で、初めに選んでおくステータス。列の見出しの追加のボタンから開いたときはその列、それ以外は一番左の列。
+    var defaultStatusIDForNewIssue: Status.ID {
+        newIssueStatusID ?? statusList.first.id
+    }
+
+    /// 列の見出しの追加のボタンから、その列のステータスを選んだ状態で、Issue の追加画面を開く。
+    func beginAddingIssue(statusID: Status.ID) {
+        newIssueStatusID = statusID
+        isAddingIssue = true
+    }
+
     /// Issue の追加画面で、初めから「すぐやる」の印を付けておくか。サイドバーで「すぐやる」を選んでいるときに付ける。
     var defaultFlagForNewIssue: Bool {
         selectedItem == .flagged
@@ -318,6 +342,7 @@ final class BoardViewModel {
     func addIssue(
         projectID: Project.ID,
         title: String,
+        statusID: Status.ID? = nil,
         body: String,
         dueDate: Date?,
         priority: IssuePriority? = .default,
@@ -330,6 +355,7 @@ final class BoardViewModel {
             try await self.useCases.issues.create(
                 projectID: projectID,
                 title: title,
+                statusID: statusID,
                 body: body,
                 dueDate: dueDate,
                 priority: priority,

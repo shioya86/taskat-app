@@ -313,7 +313,7 @@ struct IssueDetailView: View {
             HStack {
                 Text("チェックリスト")
                 Spacer()
-                Button("並べ替え…", systemImage: "arrow.up.arrow.down") {
+                Button("並べ替え", systemImage: "arrow.up.arrow.down") {
                     isReorderingChecklist = true
                 }
                 .labelStyle(.titleAndIcon)

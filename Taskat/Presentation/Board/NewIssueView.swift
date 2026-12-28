@@ -15,6 +15,7 @@ struct NewIssueView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var projectID: Project.ID?
+    @State private var statusID: Status.ID?
     @State private var title = ""
     @State private var bodyText = ""
     @State private var hasDueDate = false
@@ -40,7 +41,7 @@ struct NewIssueView: View {
                     Text(viewModel.newIssueMode == .create ? "新規 Issue" : "リモートの Issue を取り込む")
                         .font(.title2.bold())
                     Text(viewModel.newIssueMode == .create
-                         ? "プロジェクトに Issue を追加します。作成した Issue は一番左の列に入ります。"
+                         ? "プロジェクトの、選んだステータスの列の末尾に Issue を追加します。"
                          : "GitHub Issues や Jira などの Issue を、同期の Issue として作ります。")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -66,6 +67,7 @@ struct NewIssueView: View {
         }
         .onDisappear {
             viewModel.newIssueMode = .create
+            viewModel.newIssueStatusID = nil
         }
     }
 
@@ -76,6 +78,12 @@ struct NewIssueView: View {
                     ForEach(viewModel.activeProjects) { project in
                         Text("\(project.name) (\(project.key.rawValue))")
                             .tag(Optional(project.id))
+                    }
+                }
+                Picker("ステータス", selection: $statusID) {
+                    ForEach(viewModel.statuses) { status in
+                        Text(status.name)
+                            .tag(Optional(status.id))
                     }
                 }
             }
@@ -157,6 +165,7 @@ struct NewIssueView: View {
         }
         .onAppear {
             projectID = viewModel.defaultProjectIDForNewIssue
+            statusID = viewModel.defaultStatusIDForNewIssue
             isFlagged = viewModel.defaultFlagForNewIssue
         }
     }
@@ -179,6 +188,7 @@ struct NewIssueView: View {
                 try await viewModel.addIssue(
                     projectID: projectID,
                     title: title,
+                    statusID: statusID,
                     body: bodyText,
                     dueDate: hasDueDate ? dueDate : nil,
                     priority: priority,

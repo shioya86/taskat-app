@@ -415,7 +415,7 @@
     {
       "name": "create_issue",
       "title": "Issue の作成",
-      "description": "Issue を作る。一番左のステータスの列の、同じプロジェクトの Issue の末尾に入る。課題キーは自動で振られる。",
+      "description": "Issue を作る。status の列（省くと一番左の列）の、同じプロジェクトの Issue の末尾に入る。完了のカテゴリの列に作ると、完了日時が記録され、完了理由は done になり、「すぐやる」の印は付かない。課題キーは自動で振られる。",
       "rest": {
         "method": "POST",
         "path": "/api/issues"
@@ -433,6 +433,10 @@
           "title": {
             "type": "string",
             "description": "タイトル。1 行、50 文字以内で簡潔に書く。"
+          },
+          "status": {
+            "type": "string",
+            "description": "作る列のステータスの名前か id。省くと一番左の列に作る。"
           },
           "body": {
             "type": "string",

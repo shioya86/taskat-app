@@ -32,7 +32,7 @@ struct LabelListView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("ラベルを追加…") {
+                    Button("ラベルを追加") {
                         isAddingLabel = true
                     }
                 }

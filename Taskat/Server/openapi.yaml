@@ -287,7 +287,7 @@ paths:
     post:
       tags: [Issue]
       summary: Issue を作る
-      description: 一番左のステータスの列の、同じプロジェクトの Issue の末尾に入る。課題キーは自動で振られる。
+      description: status の列（省くと一番左の列）の、同じプロジェクトの Issue の末尾に入る。完了のカテゴリの列に作ると、完了日時が記録され、完了理由は done になり、「すぐやる」の印は付かない。課題キーは自動で振られる。
       operationId: createIssue
       requestBody:
         required: true
@@ -299,6 +299,7 @@ paths:
               properties:
                 project: { type: string, description: プロジェクトのキー }
                 title: { type: string, description: 1 行、50 文字以内 }
+                status: { type: string, description: 作る列のステータスの名前か id。省くと一番左の列 }
                 body: { type: string, description: 説明（Markdown 可） }
                 start_date: { type: [string, "null"], format: date, description: 開始日。期限より後にはできない }
                 due_date: { type: [string, "null"], format: date }

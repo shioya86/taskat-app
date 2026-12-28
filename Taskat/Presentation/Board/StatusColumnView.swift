@@ -30,6 +30,21 @@ struct StatusColumnView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Spacer()
+                // この列に Issue を作る。プロジェクトは、追加の画面で選ぶ。
+                Button {
+                    viewModel.beginAddingIssue(statusID: status.id)
+                } label: {
+                    // 列に対する主な操作なので、アクセントカラーで示して見つけやすくする。
+                    Image(systemName: "plus")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.tint)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .disabled(!viewModel.canAddIssue)
+                .help("「\(status.name)」に Issue を追加")
+                .accessibilityLabel("「\(status.name)」に Issue を追加")
             }
             .padding(.horizontal, 4)
 

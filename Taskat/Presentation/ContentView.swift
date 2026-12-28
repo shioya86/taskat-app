@@ -78,36 +78,8 @@ struct ContentView: View {
                 // アーカイブしたプロジェクトを表示しているときは、タイトルの下に添える。
                 .navigationSubtitle(viewModel.isSelectedProjectArchived ? "アーカイブ済み" : "")
                 .toolbar {
-                    if let project = viewModel.selectedProject {
-                        ToolbarItem(placement: .primaryAction) {
-                            projectMenu(project)
-                        }
-                    }
                     ToolbarItem(placement: .primaryAction) {
                         appearanceMenu
-                    }
-                    ToolbarItem(placement: .primaryAction) {
-                        if viewModel.isShowingReport || viewModel.isShowingSharedSettings {
-                            // レポートの画面では追加する対象がなく、ステータスとラベルの画面では一覧の下に追加のボタンがあるため、置かない。
-                            EmptyView()
-                        } else if viewModel.isShowingInitiatives {
-                            Button {
-                                viewModel.isAddingInitiative = true
-                            } label: {
-                                Label("新しい取り組み", systemImage: "plus")
-                                    .labelStyle(.titleAndIcon)
-                            }
-                            .help("新しい取り組み")
-                        } else {
-                            Button {
-                                viewModel.isAddingIssue = true
-                            } label: {
-                                Label("新規 Issue", systemImage: "plus")
-                                    .labelStyle(.titleAndIcon)
-                            }
-                            .disabled(!viewModel.canAddIssue)
-                            .help("新規 Issue（⌘N）")
-                        }
                     }
                 }
             } else {
@@ -154,7 +126,7 @@ struct ContentView: View {
             }
             Button("キャンセル", role: .cancel) {}
         } message: { project in
-            Text(deletionMessage(for: project))
+            Text(viewModel.projectDeletionMessage(for: project))
         }
         .sheet(isPresented: $viewModel.isAddingInitiative) {
             InitiativeFormView(viewModel: viewModel)
@@ -268,46 +240,12 @@ extension ContentView {
         return "プロジェクト「\(project.name)」を削除しますか？"
     }
 
-    /// 削除の確認の本文。消える Issue の件数を示す。
-    private func deletionMessage(for project: Project) -> String {
-        let count = viewModel.issueCount(in: project.id)
-        if count == 0 {
-            return "このプロジェクトには Issue がありません。この操作は取り消せません。"
-        }
-        return "所属する \(count) 件の Issue と、そのコメントもすべて削除されます。この操作は取り消せません。"
-    }
-
     /// ステータスとラベルの一覧を、読みやすい幅に収めて上寄せで置く。
     private func sharedSettings(_ content: some View) -> some View {
         content
             .frame(maxWidth: 640, maxHeight: .infinity, alignment: .top)
             .frame(maxWidth: .infinity, alignment: .center)
             .background(.background, ignoresSafeAreaEdges: [])
-    }
-
-    /// 選択中のプロジェクトの操作のメニュー。サイドバーの行の右クリックのメニューと同じ操作を並べる。
-    private func projectMenu(_ project: Project) -> some View {
-        Menu {
-            Button("プロジェクトを編集…", systemImage: "pencil") {
-                viewModel.editingProject = project
-            }
-            if project.isArchived {
-                Button("アーカイブを解除", systemImage: "tray.and.arrow.up") {
-                    viewModel.unarchiveProject(project.id)
-                }
-            } else {
-                Button("アーカイブ", systemImage: "archivebox") {
-                    viewModel.archiveProject(project.id)
-                }
-            }
-            Divider()
-            Button("プロジェクトを削除…", systemImage: "trash", role: .destructive) {
-                viewModel.projectPendingDeletion = project
-            }
-        } label: {
-            Label("プロジェクトの操作", systemImage: "ellipsis.circle")
-        }
-        .help("プロジェクトの編集、アーカイブ、削除")
     }
 
     /// 外観を切り替えるボタン。押すと、システム、ライト、ダークから選べるメニューが開く。

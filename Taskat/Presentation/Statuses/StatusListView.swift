@@ -35,7 +35,7 @@ struct StatusListView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("ステータスを追加…") {
+                Button("ステータスを追加") {
                     isAddingStatus = true
                 }
             }
