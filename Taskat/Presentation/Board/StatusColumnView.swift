@@ -128,7 +128,6 @@ private struct DraggableIssueCard: View {
             IssueCardView(
                 issue: issue,
                 labels: viewModel.labels(of: issue),
-                initiativeName: viewModel.initiative(of: issue)?.name,
                 commentCount: viewModel.commentCount(of: issue),
                 isSelected: issue.id == viewModel.selectedIssueID,
                 isOverdue: issue.isOverdue(statusCategory: group.status.category),

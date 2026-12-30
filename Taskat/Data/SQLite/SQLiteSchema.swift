@@ -14,7 +14,7 @@ import Foundation
 /// 表の形を変えたら、利用者向けの文書（`docs/database.md`）も直す。
 nonisolated enum SQLiteSchema {
     /// 版 1 から順に並べる。配列の n 番目（0 始まり）が、版 n から版 n + 1 への手順になる。
-    private static let migrations = [version1, version2, version3]
+    private static let migrations = [version1, version2, version3, version4]
 
     /// まだ実行していない手順を順に実行し、使える状態にする。
     ///
@@ -160,6 +160,13 @@ nonisolated enum SQLiteSchema {
         WHERE issue_labels.label_id = labels.id
         HAVING COUNT(DISTINCT issues.project_id) = 1
     );
+    """
+
+    // 取り組みをなくす。属していた Issue は、結び付きだけを外して残す。
+    private static let version4 = """
+    DROP INDEX issues_initiative_id;
+    ALTER TABLE issues DROP COLUMN initiative_id;
+    DROP TABLE initiatives;
     """
 }
 

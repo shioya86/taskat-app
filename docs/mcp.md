@@ -57,7 +57,7 @@ url = "http://127.0.0.1:47600/mcp"
 
 | ツール | 内容 |
 |---|---|
-| `list_issues` | Issue の一覧を返す。プロジェクト、ステータス、カテゴリ、ラベル、取り組み、「すぐやる」の印、同期の Issue かどうか、要確認かどうかで絞り込める |
+| `list_issues` | Issue の一覧を返す。プロジェクト、ステータス、カテゴリ、ラベル、「すぐやる」の印、同期の Issue かどうか、要確認かどうかで絞り込める |
 | `get_issue` | 課題キーを指定して、Issue を 1 つ返す |
 | `create_issue` | Issue を作る。`status` で作る列を指定できる（省くと一番左の列）。課題キーは自動で振られる |
 | `update_issue` | 渡した項目だけを変える。ステータスは変えない |
@@ -92,14 +92,6 @@ url = "http://127.0.0.1:47600/mcp"
 | `reorder_statuses` | 渡した順に、ステータスを左から並べる |
 | `list_labels` | ラベルの一覧を、説明（どんな Issue に付けるか）と一緒に返す |
 | `create_label`、`update_label`、`delete_label` | ラベルを作る、変える、削除する。作るときは、使うプロジェクトを `project` で指定する（`null` ならすべてのプロジェクト） |
-
-### 取り組み
-
-| ツール | 内容 |
-|---|---|
-| `list_initiatives` | 取り組みの一覧を、属する Issue の数と完了した数を付けて返す。アーカイブした取り組みは、`include_archived` を指定したときだけ含める |
-| `create_initiative`、`update_initiative`、`delete_initiative` | 取り組みを作る、変える、削除する |
-| `archive_initiative`、`unarchive_initiative` | アーカイブする、アーカイブを解除する |
 
 ### レポート
 

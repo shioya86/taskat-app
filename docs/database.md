@@ -59,7 +59,7 @@ sqlite3 -readonly "$HOME/Library/Containers/com.shioya86.Taskat/Data/Library/App
 |---|---|---|
 | `projects` | プロジェクト | `key`、`name`、`body`、`color`、`icon`、`sort_order`、`last_issue_number`（最後に振った番号）、`archived_at` |
 | `project_links` | プロジェクトのリンク | `project_id`、`url`、`title`、`sort_order` |
-| `issues` | Issue | `project_id`、`project_key` と `number`（合わせて課題キー）、`title`、`body`、`status_id`、`initiative_id`、`priority`、`is_flagged`（すぐやる）、`start_date`、`due_date`、`resolution`、`completed_at`、`position`、`created_by` |
+| `issues` | Issue | `project_id`、`project_key` と `number`（合わせて課題キー）、`title`、`body`、`status_id`、`priority`、`is_flagged`（すぐやる）、`start_date`、`due_date`、`resolution`、`completed_at`、`position`、`created_by` |
 | `issue_labels` | Issue に付いたラベル | `issue_id`、`label_id` |
 | `issue_links` | Issue のリンク | `issue_id`、`url`、`title`、`sort_order` |
 | `checklist_items` | チェックリストの項目 | `issue_id`、`text`、`state`、`note`、`prerequisite`、`due_date`、`sort_order` |
@@ -67,7 +67,6 @@ sqlite3 -readonly "$HOME/Library/Containers/com.shioya86.Taskat/Data/Library/App
 | `comments` | コメント | `issue_id`、`body`、`created_at`、`created_by` |
 | `statuses` | ステータス | `name`、`category`、`sort_order` |
 | `labels` | ラベル | `name`、`body`、`color`、`project_id`（`NULL` ならすべてのプロジェクトで使う） |
-| `initiatives` | 取り組み | `name`、`body`、`target_date`、`archived_at` |
 
-表の形の版は `PRAGMA user_version` で読める。今の版は 3 である。
+表の形の版は `PRAGMA user_version` で読める。今の版は 4 である。
 Taskat の新しい版で、表の形が変わることがある。

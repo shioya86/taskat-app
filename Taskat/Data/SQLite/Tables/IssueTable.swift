@@ -55,7 +55,6 @@ nonisolated extension SQLiteConnection {
                 remote: remotes[id]?.first,
                 position: row.integer("position"),
                 labelIDs: Set(labelIDs[id] ?? []),
-                initiativeID: row.optionalID("initiative_id"),
                 links: links[id] ?? [],
                 checklist: checklists[id] ?? [],
                 createdAt: row.dateTime("created_at"),
@@ -65,26 +64,26 @@ nonisolated extension SQLiteConnection {
         }
     }
 
-    /// Issue を保存する。存在しない取り組みとラベルは、付いていないものとして扱う。
+    /// Issue を保存する。存在しないラベルは、付いていないものとして扱う。
     func saveIssue(_ issue: Issue) throws {
         try execute(
             """
             INSERT INTO issues (
-                id, project_id, project_key, number, title, body, status_id, initiative_id, priority, is_flagged,
+                id, project_id, project_key, number, title, body, status_id, priority, is_flagged,
                 start_date, due_date, resolution, completed_at, position, created_at, created_by, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM initiatives WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE SET
                 project_id = excluded.project_id, project_key = excluded.project_key, number = excluded.number,
                 title = excluded.title, body = excluded.body, status_id = excluded.status_id,
-                initiative_id = excluded.initiative_id, priority = excluded.priority, is_flagged = excluded.is_flagged,
+                priority = excluded.priority, is_flagged = excluded.is_flagged,
                 start_date = excluded.start_date, due_date = excluded.due_date, resolution = excluded.resolution,
                 completed_at = excluded.completed_at, position = excluded.position, created_at = excluded.created_at,
                 created_by = excluded.created_by, updated_at = excluded.updated_at
             """,
             [
                 .id(issue.id), .id(issue.projectID), .text(issue.key.projectKey.rawValue), .integer(issue.key.number),
-                .text(issue.title), .text(issue.body), .id(issue.statusID), .id(issue.initiativeID),
+                .text(issue.title), .text(issue.body), .id(issue.statusID),
                 .text(issue.priority?.rawValue), .bool(issue.isFlagged), .day(issue.startDate), .day(issue.dueDate),
                 .text(issue.resolution?.rawValue), .dateTime(issue.completedAt), .integer(issue.position),
                 .dateTime(issue.createdAt), .text(issue.createdBy?.rawValue), .dateTime(issue.updatedAt),

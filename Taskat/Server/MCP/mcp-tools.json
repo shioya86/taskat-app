@@ -378,10 +378,6 @@
           "include_archived": {
             "type": "boolean",
             "description": "アーカイブしたプロジェクトの Issue も含めるか。"
-          },
-          "initiative": {
-            "type": "string",
-            "description": "取り組みの名前か id。この取り組みに属する Issue に絞る。"
           }
         },
         "additionalProperties": false
@@ -507,10 +503,6 @@
               "type": "string"
             },
             "description": "チェックリストの項目の文（各 100 文字以内）。"
-          },
-          "initiative": {
-            "type": "string",
-            "description": "属する取り組みの名前か id。"
           }
         },
         "required": [
@@ -713,13 +705,6 @@
           "expected_updated_at": {
             "type": "string",
             "description": "get_issue などで読み込んだときの Issue の updated_at（ISO 8601）。その後にほかの操作で変更されていれば、何も変えずにエラーを返す。省くと確かめない。"
-          },
-          "initiative": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "属する取り組みの名前か id。null で取り組みから外す。"
           }
         },
         "required": [
@@ -1478,183 +1463,6 @@
         },
         "required": [
           "label"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "list_initiatives",
-      "title": "取り組みの一覧",
-      "description": "取り組みを、作った順に返す。アーカイブした（終わった）取り組みは、include_archived に true を渡したときだけ含める。各取り組みには、目標の日付、属する Issue の数（issue_count）、そのうち完了のカテゴリのステータスにある数（completed_issue_count）を付ける。取り組みは、Issue がどの成果につながるかを表す入れ物で、アプリ全体で 1 組だけ持つ（プロジェクトには属さない）。Issue は、どのプロジェクトのものでも、取り組みに 1 つだけ属せる。",
-      "rest": {
-        "method": "GET",
-        "path": "/api/initiatives"
-      },
-      "annotations": {
-        "readOnlyHint": true
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "include_archived": {
-            "type": "boolean",
-            "description": "アーカイブした取り組みも含めるか。省くと含めない。"
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "create_initiative",
-      "title": "取り組みの作成",
-      "description": "取り組みを作る。名前は重複できない（大文字と小文字は区別しない）。Issue を取り組みに入れるには、create_issue か update_issue の initiative に名前か id を渡す。",
-      "rest": {
-        "method": "POST",
-        "path": "/api/initiatives"
-      },
-      "annotations": {
-        "destructiveHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "名前（50 文字以内）。"
-          },
-          "body": {
-            "type": "string",
-            "description": "説明。"
-          },
-          "target_date": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "目標の日付（例：2027-03-31）。"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "update_initiative",
-      "title": "取り組みの変更",
-      "description": "取り組みの、渡した項目だけを変える。",
-      "rest": {
-        "method": "PATCH",
-        "path": "/api/initiatives/{initiative}"
-      },
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "initiative": {
-            "type": "string",
-            "description": "取り組みの名前か id。名前に / を含むときは id を指定する。"
-          },
-          "name": {
-            "type": "string",
-            "description": "新しい名前（50 文字以内）。"
-          },
-          "body": {
-            "type": "string",
-            "description": "説明。"
-          },
-          "target_date": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "目標の日付（例：2027-03-31）。null で外す。"
-          }
-        },
-        "required": [
-          "initiative"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "delete_initiative",
-      "title": "取り組みの削除",
-      "description": "取り組みを削除する。属していた Issue は取り組みなしになる。Issue は削除しない。",
-      "rest": {
-        "method": "DELETE",
-        "path": "/api/initiatives/{initiative}"
-      },
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "initiative": {
-            "type": "string",
-            "description": "取り組みの名前か id。名前に / を含むときは id を指定する。"
-          }
-        },
-        "required": [
-          "initiative"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "archive_initiative",
-      "title": "取り組みのアーカイブ",
-      "description": "終わった取り組みをアーカイブして、一覧（list_initiatives）と選択肢から隠す。属する Issue はそのまま残り、レポートにも出る。アーカイブした取り組みには、新しく Issue を入れられない。",
-      "rest": {
-        "method": "POST",
-        "path": "/api/initiatives/{initiative}/archive"
-      },
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "initiative": {
-            "type": "string",
-            "description": "取り組みの名前か id。名前に / を含むときは id を指定する。"
-          }
-        },
-        "required": [
-          "initiative"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "unarchive_initiative",
-      "title": "取り組みのアーカイブの解除",
-      "description": "取り組みのアーカイブを解除する。",
-      "rest": {
-        "method": "POST",
-        "path": "/api/initiatives/{initiative}/unarchive"
-      },
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "initiative": {
-            "type": "string",
-            "description": "取り組みの名前か id。名前に / を含むときは id を指定する。"
-          }
-        },
-        "required": [
-          "initiative"
         ],
         "additionalProperties": false
       }

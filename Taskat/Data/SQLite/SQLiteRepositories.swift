@@ -73,11 +73,3 @@ nonisolated struct SQLiteLabelRepository: LabelRepository {
     func save(_ label: IssueLabel) async throws { try await store.run { try $0.saveLabel(label) } }
     func delete(id: IssueLabel.ID) async throws { try await store.run { try $0.deleteLabel(id: id) } }
 }
-
-nonisolated struct SQLiteInitiativeRepository: InitiativeRepository {
-    let store: SQLiteStore
-
-    func fetchAll() async throws -> [Initiative] { try await store.run { try $0.initiatives() } }
-    func save(_ initiative: Initiative) async throws { try await store.run { try $0.saveInitiative(initiative) } }
-    func delete(id: Initiative.ID) async throws { try await store.run { try $0.deleteInitiative(id: id) } }
-}

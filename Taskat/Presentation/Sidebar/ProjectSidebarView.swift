@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// サイドバー。全 Issue を対象にした項目、取り組みの一覧への項目、プロジェクトの一覧を表示する。選んだ項目が `selection` に入る。
+/// サイドバー。全 Issue を対象にした項目、プロジェクトの一覧を表示する。選んだ項目が `selection` に入る。
 /// アーカイブしたプロジェクトは、一番下の閉じた「アーカイブ済み」の区切りにまとめる。
 /// 左下には、この Mac のユーザーのアイコンと名前を表示する。
 struct ProjectSidebarView: View {
@@ -41,9 +41,6 @@ struct ProjectSidebarView: View {
     /// 右クリックのメニューで「アーカイブを解除」が選ばれたときに呼ばれる。
     let onUnarchiveProject: (Project) -> Void
 
-    /// 取り組みの数。
-    let initiativeCount: Int
-
     /// 「アーカイブ済み」の区切りを開いているか。初めは閉じておく。
     @State private var showsArchived = false
 
@@ -58,12 +55,6 @@ struct ProjectSidebarView: View {
                     .tag(SidebarItem.timeline)
                 Label("レポート", systemImage: "doc.text.magnifyingglass")
                     .tag(SidebarItem.report)
-            }
-
-            // 取り組みは Issue の絞り込みではないため、「Issue」とは別の区切りにする。
-            Section("取り組み") {
-                sidebarLabel("すべての取り組み", detail: "\(initiativeCount)", systemImage: "target")
-                    .tag(SidebarItem.initiatives)
             }
 
             Section {
@@ -186,8 +177,7 @@ extension ProjectSidebarView {
         onDeleteProject: { _ in },
         onMoveProjects: { _, _ in },
         onArchiveProject: { _ in },
-        onUnarchiveProject: { _ in },
-        initiativeCount: viewModel.sortedInitiatives.count
+        onUnarchiveProject: { _ in }
     )
         .frame(width: 220, height: 300)
 }

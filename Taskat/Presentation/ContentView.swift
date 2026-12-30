@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// 画面全体。左にサイドバー、中央に選択中の項目のカンバン（取り組みを選んでいるときは取り組みの一覧）、右に選択中の Issue の詳細を表示する。
+/// 画面全体。左にサイドバー、中央に選択中の項目のカンバン（タイムラインなどを選んでいるときは、その画面）、右に選択中の Issue の詳細を表示する。
 struct ContentView: View {
     @Bindable var viewModel: BoardViewModel
 
@@ -27,8 +27,7 @@ struct ContentView: View {
                 onDeleteProject: { viewModel.projectPendingDeletion = $0 },
                 onMoveProjects: { viewModel.moveProjects(fromOffsets: $0, toOffset: $1) },
                 onArchiveProject: { viewModel.archiveProject($0.id) },
-                onUnarchiveProject: { viewModel.unarchiveProject($0.id) },
-                initiativeCount: viewModel.sortedInitiatives.count
+                onUnarchiveProject: { viewModel.unarchiveProject($0.id) }
             )
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
@@ -47,8 +46,6 @@ struct ContentView: View {
                             sharedSettings(StatusListView(viewModel: viewModel))
                         } else if viewModel.selectedItem == .labels {
                             sharedSettings(LabelListView(viewModel: viewModel))
-                        } else if viewModel.isShowingInitiatives {
-                            InitiativeTimelineView(viewModel: viewModel)
                         } else {
                             BoardView(viewModel: viewModel)
                         }
@@ -145,24 +142,6 @@ struct ContentView: View {
         } message: { project in
             Text(viewModel.projectDeletionMessage(for: project))
         }
-        .sheet(isPresented: $viewModel.isAddingInitiative) {
-            InitiativeFormView(viewModel: viewModel)
-        }
-        .sheet(item: $viewModel.editingInitiative) { initiative in
-            InitiativeFormView(viewModel: viewModel, initiative: initiative)
-        }
-        .alert(
-            initiativeDeletionTitle,
-            isPresented: isConfirmingInitiativeDeletion,
-            presenting: viewModel.initiativePendingDeletion
-        ) { initiative in
-            Button("削除", role: .destructive) {
-                viewModel.deleteInitiative(initiative.id)
-            }
-            Button("キャンセル", role: .cancel) {}
-        } message: { initiative in
-            Text(initiativeDeletionMessage(for: initiative))
-        }
         .alert(
             issueDeletionTitle,
             isPresented: isConfirmingIssueDeletion,
@@ -235,27 +214,6 @@ extension ContentView {
         return "「\(change.issue.title)」を「\(change.project.name)」へ移しますか？"
     }
 
-    /// 取り組みの削除の確認を表示しているか。閉じたら、削除の対象を外す。
-    private var isConfirmingInitiativeDeletion: Binding<Bool> {
-        Binding(isPresented: { viewModel.initiativePendingDeletion != nil }, onDismiss: { viewModel.initiativePendingDeletion = nil })
-    }
-
-    private var initiativeDeletionTitle: String {
-        guard let initiative = viewModel.initiativePendingDeletion else {
-            return ""
-        }
-        return "取り組み「\(initiative.name)」を削除しますか？"
-    }
-
-    /// 取り組みの削除の確認の本文。取り組みなしになる Issue の件数を示す。Issue そのものは消えない。
-    private func initiativeDeletionMessage(for initiative: Initiative) -> String {
-        let count = viewModel.issueCount(inInitiative: initiative.id)
-        if count == 0 {
-            return "この取り組みには Issue がありません。この操作は取り消せません。"
-        }
-        return "属している \(count) 件の Issue は、取り組みなしになります。Issue は削除されません。この操作は取り消せません。"
-    }
-
     /// 完了理由を選ぶ画面を表示しているか。閉じたら、移動をやめる。
     private var isChoosingResolution: Binding<Bool> {
         Binding(isPresented: { viewModel.pendingResolutionMove != nil }, onDismiss: { viewModel.cancelPendingResolutionMove() })
@@ -295,8 +253,6 @@ extension ContentView {
             Breadcrumb(section: "Issue", title: "すべて") { Image(systemName: "tray.full") }
         case .flagged:
             Breadcrumb(section: "Issue", title: "すぐやる") { Image(systemName: "flag") }
-        case .initiatives:
-            Breadcrumb(section: "取り組み", title: "すべての取り組み") { Image(systemName: "target") }
         case .timeline:
             Breadcrumb(section: "Issue", title: "タイムライン") { Image(systemName: "chart.bar.xaxis") }
         case .report:
@@ -331,16 +287,6 @@ extension ContentView {
                     .foregroundStyle(.secondary)
             } details: {
                 CountList(items: viewModel.countItems(of: viewModel.boardIssues))
-            }
-        case .initiatives:
-            PageHeader(title: "すべての取り組み", description: "Issue がつながる成果をまとめる入れ物です。帯は、属する Issue の開始日から期限までを表します。") {
-                Image(systemName: "target")
-                    .foregroundStyle(.secondary)
-            } details: {
-                CountList(items: [
-                    .init(title: "取り組み", count: viewModel.sortedInitiatives.count, systemImage: "target"),
-                    .init(title: "アーカイブ済み", count: viewModel.archivedInitiatives.count, systemImage: "archivebox"),
-                ])
             }
         case .timeline:
             PageHeader(title: "タイムライン", description: "Issue の開始日から期限までを、プロジェクトごとに帯で並べます。プロジェクトを押すと、Issue ごとの帯を表示します。") {

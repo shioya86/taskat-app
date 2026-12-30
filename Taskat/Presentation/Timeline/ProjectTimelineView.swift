@@ -291,7 +291,6 @@ struct ProjectTimelineView: View {
                     width: grid.width(of: span),
                     height: 16,
                     color: Self.projectBarColor,
-                    fraction: nil,
                     isOpenEnded: span.isOpenEnded
                 )
             } else {
@@ -339,7 +338,6 @@ struct ProjectTimelineView: View {
                     width: grid.width(of: span),
                     height: 12,
                     color: barColor(of: entry.issue),
-                    fraction: nil,
                     isOpenEnded: span.isOpenEnded
                 )
             }

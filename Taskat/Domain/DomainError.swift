@@ -124,21 +124,6 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// ほかのプロジェクトのラベルを、Issue に付けようとした。
     case labelNotAvailable(name: String, project: String)
 
-    /// 取り組みの名前が空（前後の空白を除いて 0 文字）だった。
-    case emptyInitiativeName
-
-    /// 取り組みの名前が長すぎる。
-    case initiativeNameTooLong(length: Int, limit: Int)
-
-    /// 同じ名前の取り組みがすでにある。名前の比較では大文字と小文字を区別しない。
-    case duplicateInitiativeName(String)
-
-    /// 指定された id の取り組みが見つからない。
-    case initiativeNotFound(id: UUID)
-
-    /// 指定された名前の取り組みが見つからない。
-    case initiativeNameNotFound(String)
-
     /// 指定された id の Issue が見つからない。
     case issueNotFound(id: UUID)
 
@@ -183,7 +168,4 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
 
     /// コメントの本文が長すぎる。
     case commentBodyTooLong(length: Int, limit: Int)
-
-    /// アーカイブした取り組みに、Issue を入れようとした。
-    case initiativeArchived(name: String)
 }

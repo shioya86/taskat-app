@@ -329,7 +329,6 @@ nonisolated struct UseCases: Sendable {
     let comments: CommentUseCases
     let statuses: StatusUseCases
     let labels: LabelUseCases
-    let initiatives: InitiativeUseCases
     let reports: ReportUseCases
 
     init(
@@ -337,17 +336,15 @@ nonisolated struct UseCases: Sendable {
         issues: any IssueRepository,
         comments: any CommentRepository,
         statuses: any StatusRepository,
-        labels: any LabelRepository,
-        initiatives: any InitiativeRepository
+        labels: any LabelRepository
     ) {
         self.projects = ProjectUseCases(projects: projects, issues: issues, comments: comments, labels: labels)
         self.issues = IssueUseCases(
-            issues: issues, comments: comments, projects: projects, statuses: statuses, labels: labels, initiatives: initiatives
+            issues: issues, comments: comments, projects: projects, statuses: statuses, labels: labels
         )
         self.comments = CommentUseCases(comments: comments, issues: issues)
         self.statuses = StatusUseCases(statuses: statuses, issues: issues)
         self.labels = LabelUseCases(labels: labels, issues: issues)
-        self.initiatives = InitiativeUseCases(initiatives: initiatives, issues: issues)
         self.reports = ReportUseCases(issues: issues, projects: projects, labels: self.labels)
     }
 }

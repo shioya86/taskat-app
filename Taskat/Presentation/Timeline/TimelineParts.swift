@@ -156,40 +156,30 @@ struct GridBackground: View {
     }
 }
 
-/// 帯。`fraction` を渡すと、その割合だけ濃く塗る。終わりが決まっていなければ、右端をぼかす。
+/// 帯。終わりが決まっていなければ、右端をぼかす。
 struct TimelineBar: View {
     let minX: CGFloat
     let width: CGFloat
     let height: CGFloat
     let color: Color
-    let fraction: Double?
     let isOpenEnded: Bool
 
     var body: some View {
         GeometryReader { geometry in
-            let shape = RoundedRectangle(cornerRadius: 4)
-            ZStack(alignment: .leading) {
-                if let fraction {
-                    shape.fill(color.opacity(0.25))
-                    Rectangle().fill(color)
-                        .frame(width: width * fraction)
-                } else {
-                    shape.fill(color.opacity(0.85))
+            RoundedRectangle(cornerRadius: 4)
+                .fill(color.opacity(0.85))
+                .frame(width: width, height: height)
+                // 終わりが決まっていない帯は、右に向かって薄くする。
+                .mask {
+                    LinearGradient(
+                        stops: isOpenEnded
+                            ? [.init(color: .black, location: 0), .init(color: .black, location: 0.6), .init(color: .black.opacity(0.15), location: 1)]
+                            : [.init(color: .black, location: 0), .init(color: .black, location: 1)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
                 }
-            }
-            .frame(width: width, height: height)
-            .clipShape(shape)
-            // 終わりが決まっていない帯は、右に向かって薄くする。
-            .mask {
-                LinearGradient(
-                    stops: isOpenEnded
-                        ? [.init(color: .black, location: 0), .init(color: .black, location: 0.6), .init(color: .black.opacity(0.15), location: 1)]
-                        : [.init(color: .black, location: 0), .init(color: .black, location: 1)],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            }
-            .offset(x: minX, y: (geometry.size.height - height) / 2)
+                .offset(x: minX, y: (geometry.size.height - height) / 2)
         }
     }
 }

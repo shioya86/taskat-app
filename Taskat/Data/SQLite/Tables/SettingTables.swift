@@ -7,7 +7,7 @@
 
 import Foundation
 
-// ステータス、ラベル、取り組みの表の読み書きと、Domain のエンティティとの変換。
+// ステータス、ラベルの表の読み書きと、Domain のエンティティとの変換。
 //
 // 意味を持つ値（カテゴリ、優先度など）が読めないときは、別の値に置き換えず `StoredDataError` を投げる。
 // 色とアイコンは見た目だけに使うため、読めなければ初期値で表示する。
@@ -69,41 +69,5 @@ nonisolated extension SQLiteConnection {
     /// ラベルを消す。Issue との結び付きも消える。
     func deleteLabel(id: UUID) throws {
         try execute("DELETE FROM labels WHERE id = ?", [.id(id)])
-    }
-}
-
-// MARK: - 取り組み
-
-nonisolated extension SQLiteConnection {
-    func initiatives() throws -> [Initiative] {
-        try query("SELECT * FROM initiatives") { row in
-            try Initiative(
-                id: row.id("id"),
-                name: row.text("name"),
-                body: row.text("body"),
-                targetDate: row.optionalDay("target_date"),
-                archivedAt: row.optionalDateTime("archived_at"),
-                createdAt: row.dateTime("created_at")
-            )
-        }
-    }
-
-    func saveInitiative(_ initiative: Initiative) throws {
-        try execute(
-            """
-            INSERT INTO initiatives (id, name, body, target_date, archived_at, created_at) VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT (id) DO UPDATE SET
-                name = excluded.name, body = excluded.body, target_date = excluded.target_date, archived_at = excluded.archived_at
-            """,
-            [
-                .id(initiative.id), .text(initiative.name), .text(initiative.body), .day(initiative.targetDate),
-                .dateTime(initiative.archivedAt), .dateTime(initiative.createdAt),
-            ]
-        )
-    }
-
-    /// 取り組みを消す。属していた Issue は残り、結び付きだけが外れる。
-    func deleteInitiative(id: UUID) throws {
-        try execute("DELETE FROM initiatives WHERE id = ?", [.id(id)])
     }
 }

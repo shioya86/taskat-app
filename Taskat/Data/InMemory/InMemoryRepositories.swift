@@ -158,26 +158,6 @@ actor InMemoryLabelRepository: LabelRepository {
     }
 }
 
-actor InMemoryInitiativeRepository: InitiativeRepository {
-    private var initiatives: [Initiative.ID: Initiative]
-
-    init(initiatives: [Initiative] = []) {
-        self.initiatives = Dictionary(uniqueKeysWithValues: initiatives.map { ($0.id, $0) })
-    }
-
-    func fetchAll() -> [Initiative] {
-        Array(initiatives.values)
-    }
-
-    func save(_ initiative: Initiative) {
-        initiatives[initiative.id] = initiative
-    }
-
-    func delete(id: Initiative.ID) {
-        initiatives[id] = nil
-    }
-}
-
 extension UseCases {
     /// メモリ上のリポジトリで組み立てたユースケース。渡したデータを初めから持つ。
     static func inMemory(
@@ -185,8 +165,7 @@ extension UseCases {
         issues: [Issue] = [],
         comments: [IssueComment] = [],
         statusList: StatusList? = nil,
-        labels: [IssueLabel] = [],
-        initiatives: [Initiative] = []
+        labels: [IssueLabel] = []
     ) -> UseCases {
         let lastIssueNumbers = Dictionary(issues.map { ($0.projectID, $0.key.number) }, uniquingKeysWith: max)
         return UseCases(
@@ -194,8 +173,7 @@ extension UseCases {
             issues: InMemoryIssueRepository(issues: issues),
             comments: InMemoryCommentRepository(comments: comments),
             statuses: InMemoryStatusRepository(statusList: statusList),
-            labels: InMemoryLabelRepository(labels: labels),
-            initiatives: InMemoryInitiativeRepository(initiatives: initiatives)
+            labels: InMemoryLabelRepository(labels: labels)
         )
     }
 }

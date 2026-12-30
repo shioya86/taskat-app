@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.22.0
+  version: 0.23.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -47,7 +47,6 @@ tags:
   - name: プロジェクト
   - name: Issue
   - name: ステータスとラベル
-  - name: 取り組み
   - name: レポート
 paths:
   /api:
@@ -256,10 +255,6 @@ paths:
           in: query
           description: ラベルの名前。このラベルが付いた Issue に絞る。
           schema: { type: string }
-        - name: initiative
-          in: query
-          description: 取り組みの名前か id。この取り組みに属する Issue に絞る。
-          schema: { type: string }
         - name: flagged
           in: query
           description: 「すぐやる」の印。`true` なら印のある Issue だけ、`false` なら印のない Issue だけに絞る。
@@ -305,7 +300,6 @@ paths:
                 priority: { $ref: "#/components/schemas/PriorityInput" }
                 is_flagged: { type: boolean, description: 「すぐやる」の印。省くと付けない }
                 labels: { type: array, items: { type: string }, description: ラベルの名前か id。Issue のプロジェクトのラベルか、すべてのプロジェクトで使うラベルに限る }
-                initiative: { type: string, description: 属する取り組みの名前か id。アーカイブした取り組みは指定できない }
                 links: { type: array, items: { $ref: "#/components/schemas/LinkInput" } }
                 checklist: { type: array, items: { type: string }, description: チェックリストの項目の文（100 文字以内） }
             example:
@@ -403,7 +397,6 @@ paths:
                 is_flagged: { type: boolean, description: 「すぐやる」の印 }
                 resolution: { $ref: "#/components/schemas/ResolutionInput" }
                 labels: { type: array, items: { type: string }, description: ラベルの名前か id。Issue のプロジェクトのラベルか、すべてのプロジェクトで使うラベルに限る }
-                initiative: { type: [string, "null"], description: 属する取り組みの名前か id。`null` で取り組みから外す。アーカイブした取り組みには、新しく入れられない }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
             example: { title: 見積書を送る（再送）, due_date: null, expected_updated_at: "2026-12-27T12:00:00.000Z" }
       responses:
@@ -856,103 +849,6 @@ paths:
       responses:
         "204": { description: 削除した }
         "404": { $ref: "#/components/responses/NotFound" }
-  /api/initiatives:
-    get:
-      tags: [取り組み]
-      summary: 取り組みの一覧
-      description: 取り組みを、作った順で返す。各取り組みには、属する Issue の数と、そのうち完了のカテゴリのステータスにある数を付ける。アーカイブした取り組みは、`include_archived=true` のときだけ含める。
-      operationId: listInitiatives
-      parameters:
-        - $ref: "#/components/parameters/IncludeArchived"
-      responses:
-        "200":
-          description: 取り組みの一覧
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/InitiativeList"
-        "404": { $ref: "#/components/responses/NotFound" }
-    post:
-      tags: [取り組み]
-      summary: 取り組みを作る
-      description: |
-        取り組みは、Issue がどの成果につながるかを表す入れ物で、アプリ全体で 1 組だけ持つ（プロジェクトには属さない）。
-        Issue は、どのプロジェクトのものでも、取り組みに 1 つだけ属せる。名前は重複できない（大文字と小文字は区別しない）。
-      operationId: createInitiative
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string, description: 50 文字以内 }
-                body: { type: string, description: 説明 }
-                target_date: { type: [string, "null"], format: date, description: 目標の日付 }
-            example: { name: ログイン画面の改善, body: 問い合わせの多いログインまわりを直す, target_date: "2027-03-31" }
-      responses:
-        "201": { description: 作った取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "422": { $ref: "#/components/responses/Unprocessable" }
-  /api/initiatives/{initiative}:
-    patch:
-      tags: [取り組み]
-      summary: 取り組みを変える
-      description: 送った項目だけを変える。`target_date` に null を送ると、目標の日付を外す。
-      operationId: updateInitiative
-      parameters:
-        - $ref: "#/components/parameters/InitiativeRef"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                name: { type: string, description: 50 文字以内 }
-                body: { type: string, description: 説明 }
-                target_date: { type: [string, "null"], format: date, description: 目標の日付。null で外す }
-      responses:
-        "200": { description: 変えた後の取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "422": { $ref: "#/components/responses/Unprocessable" }
-    delete:
-      tags: [取り組み]
-      summary: 取り組みを削除する
-      description: 属していた Issue は、取り組みなしになる（その Issue の `updated_at` は変わらない）。Issue は削除しない。
-      operationId: deleteInitiative
-      parameters:
-        - $ref: "#/components/parameters/InitiativeRef"
-      responses:
-        "204": { description: 削除した }
-        "404": { $ref: "#/components/responses/NotFound" }
-  /api/initiatives/{initiative}/archive:
-    post:
-      tags: [取り組み]
-      summary: 取り組みをアーカイブする
-      description: "本文は不要だが、`Content-Type: application/json` は付ける。終わった取り組みを、一覧と選択肢から隠す。属する Issue はそのまま残り、レポートにも出る。アーカイブした取り組みには、新しく Issue を入れられない。"
-      operationId: archiveInitiative
-      parameters:
-        - $ref: "#/components/parameters/InitiativeRef"
-      responses:
-        "200": { description: アーカイブした後の取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
-        "404": { $ref: "#/components/responses/NotFound" }
-  /api/initiatives/{initiative}/unarchive:
-    post:
-      tags: [取り組み]
-      summary: 取り組みのアーカイブを解除する
-      description: "本文は不要だが、`Content-Type: application/json` は付ける。"
-      operationId: unarchiveInitiative
-      parameters:
-        - $ref: "#/components/parameters/InitiativeRef"
-      responses:
-        "200": { description: 解除した後の取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
-        "404": { $ref: "#/components/responses/NotFound" }
   /api/report:
     get:
       tags: [レポート]
@@ -1030,12 +926,6 @@ components:
       in: path
       required: true
       description: ステータスの名前か id。名前の大文字と小文字は区別しない。
-      schema: { type: string }
-    InitiativeRef:
-      name: initiative
-      in: path
-      required: true
-      description: 取り組みの名前か id。名前の大文字と小文字は区別しない。
       schema: { type: string }
     LabelRef:
       name: label
@@ -1163,25 +1053,6 @@ components:
         body: { type: string, description: 説明。どんな Issue に付けるか。なければ空 }
         color: { $ref: "#/components/schemas/PaletteColor" }
         project: { type: [string, "null"], description: 属するプロジェクトのキー。すべてのプロジェクトで使うラベルなら null }
-    Initiative:
-      type: object
-      required: [id, name, body, target_date, issue_count, completed_issue_count, is_overdue, archived_at, created_at]
-      properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
-        body: { type: string, description: 説明 }
-        target_date: { type: [string, "null"], format: date, description: 目標の日付。決めていなければ null }
-        issue_count: { type: integer, description: 属する Issue の数（アーカイブしたプロジェクトの Issue も数える） }
-        completed_issue_count: { type: integer, description: 属する Issue のうち、完了のカテゴリのステータスにある数（「修正しない」も含む） }
-        is_overdue: { type: boolean, description: 目標の日付を過ぎていて、終わっていない Issue が残っているか }
-        archived_at: { type: [string, "null"], format: date-time, description: アーカイブした日時。アーカイブしていなければ null }
-        created_at: { type: string, format: date-time }
-    InitiativeRef:
-      type: object
-      required: [id, name]
-      properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
     Report:
       type: object
       required: [from, to, include_wont_do, group_by, issue_count, groups]
@@ -1226,12 +1097,6 @@ components:
             name: { type: string }
         completed_at: { type: string, format: date-time }
         resolution: { type: string, enum: [done, wont_do], description: 完了理由 }
-    InitiativeList:
-      type: object
-      required: [items, count]
-      properties:
-        items: { type: array, items: { $ref: "#/components/schemas/Initiative" } }
-        count: { type: integer }
     ChecklistItem:
       type: object
       required: [id, text, is_done, state, note, prerequisite, due_date]
@@ -1263,7 +1128,7 @@ components:
           description: Taskat の値とリモートの値が食い違っている項目。今は完了かどうか（`status`）だけを比べる
     Issue:
       type: object
-      required: [id, key, title, body, project, status, start_date, due_date, priority, is_flagged, resolution, completed_at, remote, needs_review, is_overdue, position, labels, initiative, links, checklist, comment_count, created_at, created_by, updated_at]
+      required: [id, key, title, body, project, status, start_date, due_date, priority, is_flagged, resolution, completed_at, remote, needs_review, is_overdue, position, labels, links, checklist, comment_count, created_at, created_by, updated_at]
       properties:
         id: { type: string, format: uuid }
         key: { type: string, description: 課題キー（例：`WORK-12`） }
@@ -1306,11 +1171,6 @@ components:
         is_overdue: { type: boolean, description: 期限を過ぎていて、まだ完了していないか }
         position: { type: integer, description: 同じプロジェクトとステータスの組み合わせの中での順序（0 始まり） }
         labels: { type: array, items: { $ref: "#/components/schemas/LabelRef" } }
-        initiative:
-          oneOf:
-            - $ref: "#/components/schemas/InitiativeRef"
-            - type: "null"
-          description: 属する取り組み。取り組みに属さなければ `null`。
         links: { type: array, items: { $ref: "#/components/schemas/Link" } }
         checklist: { type: array, items: { $ref: "#/components/schemas/ChecklistItem" } }
         comment_count: { type: integer }

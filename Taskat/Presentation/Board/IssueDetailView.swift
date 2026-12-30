@@ -265,17 +265,6 @@ struct IssueDetailView: View {
                 PriorityPicker(selection: priorityBinding)
                     .labelsHidden()
             }
-            Picker("取り組み", selection: initiativeBinding) {
-                let choices = viewModel.initiativeChoices(for: issue)
-                Text("なし").tag(Initiative.ID?.none)
-                if !choices.isEmpty {
-                    Divider()
-                }
-                ForEach(choices) { initiative in
-                    Text(initiative.isArchived ? "\(initiative.name)（アーカイブ済み）" : initiative.name)
-                        .tag(Initiative.ID?.some(initiative.id))
-                }
-            }
             Toggle("開始日を設定", isOn: hasStartDateBinding)
             if issue.startDate != nil {
                 DatePicker("開始日", selection: startDateBinding, displayedComponents: .date)
@@ -490,13 +479,6 @@ struct IssueDetailView: View {
         Binding(
             get: { issue.dueDate ?? .now },
             set: { viewModel.changeIssueDueDate(issue.id, to: $0) }
-        )
-    }
-
-    private var initiativeBinding: Binding<Initiative.ID?> {
-        Binding(
-            get: { issue.initiativeID },
-            set: { viewModel.changeIssueInitiative(issue.id, to: $0) }
         )
     }
 

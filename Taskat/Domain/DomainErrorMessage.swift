@@ -100,16 +100,6 @@ nonisolated extension DomainError {
         case .labelNotAvailable(let name, let project):
             "ラベル「\(name)」はほかのプロジェクトのラベルのため、プロジェクト「\(project)」の Issue には付けられません。"
                 + "プロジェクト「\(project)」にラベルを作るか、「\(name)」をすべてのプロジェクトで使うラベルに変えてください。"
-        case .emptyInitiativeName:
-            "取り組みの名前を入力してください。"
-        case .initiativeNameTooLong(let length, let limit):
-            "取り組みの名前が長すぎます（\(length) / \(limit) 文字）。短い名前にしてください。"
-        case .duplicateInitiativeName(let name):
-            "「\(name)」という名前の取り組みはすでにあります。別の名前にしてください。"
-        case .initiativeNotFound:
-            "取り組みが見つかりません。"
-        case .initiativeNameNotFound(let name):
-            "「\(name)」という名前の取り組みはありません。"
         case .issueNotFound:
             "Issue が見つかりません。"
         case .invalidLinkURL:
@@ -140,8 +130,6 @@ nonisolated extension DomainError {
             "コメントを入力してください。"
         case .commentBodyTooLong(let length, let limit):
             "コメントが長すぎます（\(length) / \(limit) 文字）。"
-        case .initiativeArchived(let name):
-            "取り組み「\(name)」はアーカイブされているため、Issue を入れられません。入れるには、先にアーカイブを解除してください。"
         }
     }
 }
