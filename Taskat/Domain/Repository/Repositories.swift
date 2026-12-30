@@ -8,7 +8,7 @@
 import Foundation
 
 // リポジトリは、Domain のエンティティを保存し、読み込むための約束ごと（プロトコル）である。
-// Domain にはプロトコルだけを置き、実装は Data 層（SwiftData、メモリ上）に置く。
+// Domain にはプロトコルだけを置き、実装は Data 層（SQLite、メモリ上）に置く。
 // 業務の規則はユースケースが守り、リポジトリは保存と読み込みだけを受け持つ。
 //
 // 実装はアクターなど、メインスレッド以外で動くことがあるため、メソッドはすべて async にする。
@@ -29,15 +29,6 @@ nonisolated protocol ProjectRepository: Sendable {
 
     /// プロジェクトの次の Issue の番号を振る。振った番号は、Issue を削除しても再利用しない。
     func nextIssueNumber(for projectID: Project.ID) async throws -> Int
-
-    /// プロジェクトごとの、これまでに振った Issue の番号の最大値。データの書き出しで使う。
-    func lastIssueNumbers() async throws -> [Project.ID: Int]
-}
-
-/// データ全体の保存先。データの取り込みで、保存しているものをまとめて置き換えるために使う。
-nonisolated protocol DataReplacementRepository: Sendable {
-    /// 保存しているデータを、すべて `data` で置き換える。途中で失敗したら、何も変えない。
-    func replaceAll(with data: BackupData) async throws
 }
 
 /// Issue の保存先。

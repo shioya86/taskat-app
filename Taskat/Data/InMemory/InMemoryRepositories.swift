@@ -8,7 +8,7 @@
 import Foundation
 
 // メモリ上にデータを持つリポジトリ。アプリを終了するとデータは消える。
-// Xcode のプレビューと、SwiftData を使わずに動きを確かめるときに使う。
+// Xcode のプレビューと、SQLite を使わずに動きを確かめるときに使う。
 // 複数の画面や入口から同時に呼ばれても安全なよう、それぞれアクターにする。
 
 actor InMemoryProjectRepository: ProjectRepository {
@@ -50,16 +50,6 @@ actor InMemoryProjectRepository: ProjectRepository {
         issueNumbers[projectID] = number
         return number
     }
-
-    func lastIssueNumbers() -> [Project.ID: Int] {
-        Dictionary(uniqueKeysWithValues: projects.map { ($0.id, issueNumbers[$0.id] ?? 0) })
-    }
-
-    /// データの取り込みで、すべてを置き換える。
-    func replaceAll(_ projects: [Project], lastIssueNumbers: [Project.ID: Int]) {
-        self.projects = projects
-        issueNumbers = lastIssueNumbers
-    }
 }
 
 actor InMemoryIssueRepository: IssueRepository {
@@ -98,11 +88,6 @@ actor InMemoryIssueRepository: IssueRepository {
     func deleteAll(projectID: Project.ID) {
         issues = issues.filter { $0.value.projectID != projectID }
     }
-
-    /// データの取り込みで、すべてを置き換える。
-    func replaceAll(_ issues: [Issue]) {
-        self.issues = Dictionary(uniqueKeysWithValues: issues.map { ($0.id, $0) })
-    }
 }
 
 actor InMemoryCommentRepository: CommentRepository {
@@ -135,11 +120,6 @@ actor InMemoryCommentRepository: CommentRepository {
     func deleteAll(issueIDs: Set<Issue.ID>) {
         comments = comments.filter { !issueIDs.contains($0.value.issueID) }
     }
-
-    /// データの取り込みで、すべてを置き換える。
-    func replaceAll(_ comments: [IssueComment]) {
-        self.comments = Dictionary(uniqueKeysWithValues: comments.map { ($0.id, $0) })
-    }
 }
 
 actor InMemoryStatusRepository: StatusRepository {
@@ -154,11 +134,6 @@ actor InMemoryStatusRepository: StatusRepository {
     }
 
     func save(_ statusList: StatusList) {
-        self.statusList = statusList
-    }
-
-    /// データの取り込みで、すべてを置き換える。
-    func replaceAll(_ statusList: StatusList) {
         self.statusList = statusList
     }
 }
@@ -181,11 +156,6 @@ actor InMemoryLabelRepository: LabelRepository {
     func delete(id: IssueLabel.ID) {
         labels[id] = nil
     }
-
-    /// データの取り込みで、すべてを置き換える。
-    func replaceAll(_ labels: [IssueLabel]) {
-        self.labels = Dictionary(uniqueKeysWithValues: labels.map { ($0.id, $0) })
-    }
 }
 
 actor InMemoryInitiativeRepository: InitiativeRepository {
@@ -206,30 +176,6 @@ actor InMemoryInitiativeRepository: InitiativeRepository {
     func delete(id: Initiative.ID) {
         initiatives[id] = nil
     }
-
-    /// データの取り込みで、すべてを置き換える。
-    func replaceAll(_ initiatives: [Initiative]) {
-        self.initiatives = Dictionary(uniqueKeysWithValues: initiatives.map { ($0.id, $0) })
-    }
-}
-
-/// メモリ上のデータ全体の置き換え。各リポジトリの中身を順に入れ替える（プレビュー用のため、まとめての取り消しはしない）。
-nonisolated struct InMemoryDataReplacementRepository: DataReplacementRepository {
-    let projects: InMemoryProjectRepository
-    let issues: InMemoryIssueRepository
-    let comments: InMemoryCommentRepository
-    let statuses: InMemoryStatusRepository
-    let labels: InMemoryLabelRepository
-    let initiatives: InMemoryInitiativeRepository
-
-    func replaceAll(with data: BackupData) async throws {
-        await projects.replaceAll(data.projects, lastIssueNumbers: data.lastIssueNumbers)
-        await issues.replaceAll(data.issues)
-        await comments.replaceAll(data.comments)
-        await statuses.replaceAll(data.statusList)
-        await labels.replaceAll(data.labels)
-        await initiatives.replaceAll(data.initiatives)
-    }
 }
 
 extension UseCases {
@@ -243,23 +189,13 @@ extension UseCases {
         initiatives: [Initiative] = []
     ) -> UseCases {
         let lastIssueNumbers = Dictionary(issues.map { ($0.projectID, $0.key.number) }, uniquingKeysWith: max)
-        let projectRepository = InMemoryProjectRepository(projects: projects, lastIssueNumbers: lastIssueNumbers)
-        let issueRepository = InMemoryIssueRepository(issues: issues)
-        let commentRepository = InMemoryCommentRepository(comments: comments)
-        let statusRepository = InMemoryStatusRepository(statusList: statusList)
-        let labelRepository = InMemoryLabelRepository(labels: labels)
-        let initiativeRepository = InMemoryInitiativeRepository(initiatives: initiatives)
         return UseCases(
-            projects: projectRepository,
-            issues: issueRepository,
-            comments: commentRepository,
-            statuses: statusRepository,
-            labels: labelRepository,
-            initiatives: initiativeRepository,
-            dataStore: InMemoryDataReplacementRepository(
-                projects: projectRepository, issues: issueRepository, comments: commentRepository,
-                statuses: statusRepository, labels: labelRepository, initiatives: initiativeRepository
-            )
+            projects: InMemoryProjectRepository(projects: projects, lastIssueNumbers: lastIssueNumbers),
+            issues: InMemoryIssueRepository(issues: issues),
+            comments: InMemoryCommentRepository(comments: comments),
+            statuses: InMemoryStatusRepository(statusList: statusList),
+            labels: InMemoryLabelRepository(labels: labels),
+            initiatives: InMemoryInitiativeRepository(initiatives: initiatives)
         )
     }
 }

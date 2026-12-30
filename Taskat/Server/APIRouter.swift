@@ -83,8 +83,6 @@ nonisolated struct APIRouter: Sendable {
         Route(method: "POST", pattern: "/api/initiatives/{initiative}/unarchive") { router, _, parameters in try await router.archiveInitiative(parameters, archived: false) },
 
         Route(method: "GET", pattern: "/api/report") { router, request, _ in try await router.getReport(request) },
-
-        Route(method: "GET", pattern: "/api/export") { router, _, _ in try await router.exportData() },
     ]
 
     func route(_ request: HTTPRequest) async -> HTTPResponse {

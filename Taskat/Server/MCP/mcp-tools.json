@@ -1644,23 +1644,6 @@
         },
         "additionalProperties": false
       }
-    },
-    {
-      "name": "export_data",
-      "title": "データの書き出し",
-      "description": "Taskat に保存しているデータ（プロジェクト、ステータス、ラベル、取り組み、Issue、コメント）を、すべて 1 つの JSON にして返す。アプリのメニューの「書き出す…」で保存するファイルと同じ形式。バックアップに使う。アーカイブしたプロジェクトとその Issue も含める。参照は id で持つ。",
-      "rest": {
-        "method": "GET",
-        "path": "/api/export"
-      },
-      "annotations": {
-        "readOnlyHint": true
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {},
-        "additionalProperties": false
-      }
     }
   ]
 }

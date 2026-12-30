@@ -130,10 +130,6 @@ nonisolated extension DomainError {
             "コメントが長すぎます（\(length) / \(limit) 文字）。"
         case .initiativeArchived(let name):
             "取り組み「\(name)」はアーカイブされているため、Issue を入れられません。入れるには、先にアーカイブを解除してください。"
-        case .invalidBackupFile(let reason):
-            "Taskat の書き出しのファイルとして読めません。\(reason)"
-        case .unsupportedBackupFormatVersion(let version, let supported):
-            "このファイルは、今の Taskat より新しい版で書き出されたため、読み込めません（ファイルの形式の版 \(version)、読める版 \(supported) まで）。Taskat を新しい版にしてから読み込んでください。"
         }
     }
 }
