@@ -10,16 +10,11 @@ import Foundation
 extension UseCases {
     /// SQLite に保存するユースケースを組み立てる。
     ///
-    /// 前の版が SwiftData で保存したデータがあれば、初めて開くときに移す。
-    ///
     /// - Parameter directory: 保存先のフォルダ。アプリでは、サンドボックスの中の Application Support。
-    /// - Throws: 保存先を開けない、データを移せないとき。
+    /// - Throws: 保存先を開けない、表の形を変えられないとき。
     static func persistent(directory: URL = .applicationSupportDirectory) throws -> UseCases {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appending(path: "Taskat.sqlite")
-        try SwiftDataMigration.runIfNeeded(directory: directory, destination: url)
-
-        let connection = try SQLiteConnection(url: url)
+        let connection = try SQLiteConnection(url: directory.appending(path: "Taskat.sqlite"))
         // ほかの道具が読んでいる間も書けるようにする。
         try connection.executeScript("PRAGMA journal_mode = WAL")
         try SQLiteSchema.prepare(connection)

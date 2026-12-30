@@ -25,13 +25,12 @@ Taskat は、macOS で動くローカル完結のタスク管理アプリであ�
 ## アーキテクチャの規則
 
 - 層は Domain、Data、Presentation、Server に分け、それぞれ `Taskat/` 下のフォルダにする。
-- フォルダで分けた層の境界はコンパイラが守らないため、依存の向きを規約として守る。Domain のファイルでは SwiftUI、SwiftData、SQLite3、AppKit を `import` しない（`Foundation` は可）。
+- フォルダで分けた層の境界はコンパイラが守らないため、依存の向きを規約として守る。Domain のファイルでは SwiftUI、SQLite3、AppKit を `import` しない（`Foundation` は可）。
 - Domain の型には `nonisolated` を付ける。アプリのターゲットは既定でメインアクターに隔離される設定（`SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`）のため、付けないと Server 層などメインスレッド以外から Domain の型を使えなくなる。
 - 依存の向きは `Presentation → Domain ← Data`、`Server → Domain` に限る。Domain はほかの層にも SwiftUI や SQLite にも依存させない。
 - SQL と表の行は Data 層に閉じ込める。Domain のエンティティとは Data 層で変換する。
 - 表の形を変えるときは、`Taskat/Data/SQLite/SQLiteSchema.swift` の `migrations` の末尾に、変える分の SQL を足す。公開した版の SQL は書き換えない。利用者向けの文書（`docs/database.md`）も同じ変更で更新する。
-- `Taskat/Data/SwiftData/` は、版 1.1 までのデータを SQLite に移すためだけに残す。新しい項目を足さない。
-- View から `@Query` で直接データを読まない。読み書きはすべてユースケース経由にする。
+- View から保存先を直接読まない。読み書きはすべてユースケース経由にする。
 - Server 層（REST と MCP）は、ユースケースを呼ぶだけの薄い層にする。業務の規則を Server 層に書かない。
 - ユースケースを追加したら、REST と MCP の両方に公開する。
 - REST の API を足したり変えたりしたら、OpenAPI の定義ファイル（`Taskat/Server/openapi.yaml`）も同じ変更で更新する。

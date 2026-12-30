@@ -19,12 +19,7 @@ nonisolated enum StoredDate {
         guard let date = try? dateTimeStyle.parse(text) else {
             return nil
         }
-        return rounded(date)
-    }
-
-    /// ミリ秒にそろえた日時。
-    static func rounded(_ date: Date) -> Date {
-        Date(timeIntervalSince1970: Double(milliseconds(date)) / 1000)
+        return Date(timeIntervalSince1970: Double(milliseconds(date)) / 1000)
     }
 
     /// 1970 年からのミリ秒。保存するときに落ちる、ミリ秒より細かい部分を丸める。
