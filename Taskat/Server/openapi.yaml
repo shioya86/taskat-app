@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.21.0
+  version: 0.22.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -958,9 +958,10 @@ paths:
       tags: [レポート]
       summary: 期間内に完了した Issue のレポート
       description: |
-        期間内に完了した（完了のカテゴリのステータスに入った）Issue を、取り組みごとにまとめて返す。期末や週ごとの報告の材料に使う。
-        取り組みは目標の日付の近い順（日付のないものは最後に、作った順）に並べ、取り組みのない Issue のまとまりは最後に置く。Issue のない取り組みは含めない。
-        取り組みの中では、完了した順に並べる。アーカイブしたプロジェクトの Issue も含める。
+        期間内に完了した（完了のカテゴリのステータスに入った）Issue を、プロジェクトかラベルごと（`group_by`）にまとめて返す。期末や週ごとの報告の材料に使う。
+        プロジェクトは並び順、ラベルは名前の順に並べ、ラベルのない Issue のまとまりは最後に置く。Issue のないまとまりは含めない。
+        複数のラベルが付いた Issue は、それぞれのまとまりに入る。`issue_count` では 1 件と数える。
+        まとまりの中では、完了した順に並べる。アーカイブしたプロジェクトの Issue も含める。
         週は月曜に始まる。年度は 4 月に始まり、第 1 四半期は 4〜6 月、上期は 4〜9 月。
       operationId: getReport
       parameters:
@@ -988,6 +989,10 @@ paths:
           in: query
           description: period が custom のときの最後の日（この日を含む）
           schema: { type: string, format: date }
+        - name: group_by
+          in: query
+          description: 何ごとにまとめるか。project（プロジェクト）、label（ラベル）
+          schema: { type: string, enum: [project, label], default: project }
         - name: include_wont_do
           in: query
           description: 「修正しない」で終えた Issue を含めるか
@@ -1179,22 +1184,33 @@ components:
         name: { type: string }
     Report:
       type: object
-      required: [from, to, include_wont_do, issue_count, groups]
+      required: [from, to, include_wont_do, group_by, issue_count, groups]
       properties:
         from: { type: string, format: date, description: 期間の最初の日（含む） }
         to: { type: string, format: date, description: 期間の最後の日（含む） }
         include_wont_do: { type: boolean, description: 「修正しない」で終えた Issue を含めているか }
-        issue_count: { type: integer, description: 含めた Issue の数 }
+        group_by: { type: string, enum: [project, label], description: 何ごとにまとめたか }
+        issue_count: { type: integer, description: 含めた Issue の数。複数のまとまりに入った Issue も 1 件と数える }
         groups: { type: array, items: { $ref: "#/components/schemas/ReportGroup" } }
     ReportGroup:
       type: object
-      required: [initiative, issues]
+      required: [project, label, issues]
       properties:
-        initiative:
-          oneOf:
-            - $ref: "#/components/schemas/InitiativeRef"
-            - type: "null"
-          description: 取り組み。取り組みのない Issue のまとまりは `null`
+        project:
+          type: [object, "null"]
+          required: [key, name]
+          properties:
+            key: { type: string }
+            name: { type: string }
+          description: プロジェクトごとのまとまりなら、そのプロジェクト。ラベルごとなら `null`
+        label:
+          type: [object, "null"]
+          required: [id, name, project]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            project: { type: [string, "null"], description: 属するプロジェクトのキー。すべてのプロジェクトで使うラベルなら null }
+          description: ラベルごとのまとまりなら、そのラベル。プロジェクトごとのときと、ラベルのない Issue のまとまりでは `null`
         issues: { type: array, items: { $ref: "#/components/schemas/ReportIssue" } }
     ReportIssue:
       type: object

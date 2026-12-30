@@ -136,6 +136,7 @@ private struct DraggableIssueCard: View {
                 resolution: issue.resolution(in: group.status.category),
                 needsReview: !issue.remoteMismatches(statusCategory: group.status.category).isEmpty,
                 onToggleFlag: { viewModel.setIssueFlagged(issue.id, !issue.isFlagged) },
+                onCopyKey: { viewModel.copyKey(of: issue) },
                 onCopyForAI: { viewModel.copyInstructionForAI(issue) }
             )
         }

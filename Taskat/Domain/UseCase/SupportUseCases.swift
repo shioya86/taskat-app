@@ -348,6 +348,6 @@ nonisolated struct UseCases: Sendable {
         self.statuses = StatusUseCases(statuses: statuses, issues: issues)
         self.labels = LabelUseCases(labels: labels, issues: issues)
         self.initiatives = InitiativeUseCases(initiatives: initiatives, issues: issues)
-        self.reports = ReportUseCases(issues: issues, initiatives: initiatives)
+        self.reports = ReportUseCases(issues: issues, projects: projects, labels: self.labels)
     }
 }

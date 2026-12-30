@@ -54,14 +54,16 @@ struct ProjectSidebarView: View {
                     .tag(SidebarItem.allIssues)
                 sidebarLabel("すぐやる", detail: "\(flaggedIssuesCount)", systemImage: "flag")
                     .tag(SidebarItem.flagged)
+                Label("タイムライン", systemImage: "chart.bar.xaxis")
+                    .tag(SidebarItem.timeline)
+                Label("レポート", systemImage: "doc.text.magnifyingglass")
+                    .tag(SidebarItem.report)
             }
 
             // 取り組みは Issue の絞り込みではないため、「Issue」とは別の区切りにする。
             Section("取り組み") {
                 sidebarLabel("すべての取り組み", detail: "\(initiativeCount)", systemImage: "target")
                     .tag(SidebarItem.initiatives)
-                Label("レポート", systemImage: "doc.text.magnifyingglass")
-                    .tag(SidebarItem.report)
             }
 
             Section {

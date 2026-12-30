@@ -69,9 +69,9 @@ struct IssueDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(issue.key.description)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
+                IssueKeyCopyButton(key: issue.key, showsIcon: true) {
+                    viewModel.copyKey(of: issue)
+                }
                 Spacer()
                 Button {
                     viewModel.copyInstructionForAI(issue)

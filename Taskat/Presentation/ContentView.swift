@@ -39,7 +39,9 @@ struct ContentView: View {
                     // ページの名前と情報は、ツールバーではなくページの一番上の見出しに出す。
                     VStack(spacing: 0) {
                         pageHeader
-                        if viewModel.isShowingReport {
+                        if viewModel.isShowingTimeline {
+                            ProjectTimelineView(viewModel: viewModel)
+                        } else if viewModel.isShowingReport {
                             ReportView(viewModel: viewModel)
                         } else if viewModel.selectedItem == .statuses {
                             sharedSettings(StatusListView(viewModel: viewModel))
@@ -295,8 +297,10 @@ extension ContentView {
             Breadcrumb(section: "Issue", title: "すぐやる") { Image(systemName: "flag") }
         case .initiatives:
             Breadcrumb(section: "取り組み", title: "すべての取り組み") { Image(systemName: "target") }
+        case .timeline:
+            Breadcrumb(section: "Issue", title: "タイムライン") { Image(systemName: "chart.bar.xaxis") }
         case .report:
-            Breadcrumb(section: "取り組み", title: "レポート") { Image(systemName: "doc.text.magnifyingglass") }
+            Breadcrumb(section: "Issue", title: "レポート") { Image(systemName: "doc.text.magnifyingglass") }
         case .statuses:
             Breadcrumb(section: "共通", title: "ステータス") { Image(systemName: "rectangle.split.3x1") }
         case .labels:
@@ -338,8 +342,13 @@ extension ContentView {
                     .init(title: "アーカイブ済み", count: viewModel.archivedInitiatives.count, systemImage: "archivebox"),
                 ])
             }
+        case .timeline:
+            PageHeader(title: "タイムライン", description: "Issue の開始日から期限までを、プロジェクトごとに帯で並べます。プロジェクトを押すと、Issue ごとの帯を表示します。") {
+                Image(systemName: "chart.bar.xaxis")
+                    .foregroundStyle(.secondary)
+            }
         case .report:
-            PageHeader(title: "レポート", description: "期間内に完了した Issue を、取り組みごとにまとめます。") {
+            PageHeader(title: "レポート", description: "期間内に完了した Issue を、プロジェクトかラベルごとにまとめます。") {
                 Image(systemName: "doc.text.magnifyingglass")
                     .foregroundStyle(.secondary)
             }

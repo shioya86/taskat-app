@@ -160,6 +160,8 @@ final class BoardViewModel {
             projects.first { $0.id == id }?.name
         case .initiatives:
             "取り組み"
+        case .timeline:
+            "タイムライン"
         case .report:
             "レポート"
         case .statuses:
@@ -233,6 +235,11 @@ final class BoardViewModel {
         selectedItem == .allIssues || selectedItem == .flagged
     }
 
+    /// カンバンの代わりに、タイムラインを表示しているか。
+    var isShowingTimeline: Bool {
+        selectedItem == .timeline
+    }
+
     /// カンバンの代わりに、取り組みの一覧を表示しているか。
     var isShowingInitiatives: Bool {
         selectedItem == .initiatives
@@ -278,7 +285,7 @@ final class BoardViewModel {
         case .project(let id):
             // アーカイブしたプロジェクトも、サイドバーの「アーカイブ済み」から選べば表示する。
             projects.filter { $0.id == id }
-        case .initiatives, .report, .statuses, .labels, nil:
+        case .timeline, .initiatives, .report, .statuses, .labels, nil:
             []
         }
     }
@@ -465,6 +472,13 @@ final class BoardViewModel {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         showToast("\(issue.key.description) の指示をコピーしました")
+    }
+
+    /// 課題キー（例：WORK-12）をコピーする。
+    func copyKey(of issue: Issue) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(issue.key.description, forType: .string)
+        showToast("\(issue.key.description) をコピーしました")
     }
 
     /// 画面の下に知らせを出し、2 秒後に消す。
@@ -706,6 +720,15 @@ final class BoardViewModel {
         issue.initiativeID.flatMap { id in initiatives.first { $0.id == id } }
     }
 
+    // MARK: - タイムライン
+
+    /// タイムラインに並べるプロジェクト。アーカイブしたものは含めない。
+    var timelineProjects: [TimelineProject] {
+        activeProjects.map { project in
+            TimelineProject(project: project, issues: issues.filter { $0.projectID == project.id })
+        }
+    }
+
     // MARK: - レポート
 
     /// レポートの画面で選んでいる条件。
@@ -717,8 +740,10 @@ final class BoardViewModel {
         Result {
             try Report(
                 period: reportSettings.period,
+                grouping: reportSettings.grouping,
                 issues: issues,
-                initiatives: initiatives,
+                projects: projects,
+                labels: labels,
                 includeWontDo: reportSettings.includesWontDo
             )
         }
@@ -746,6 +771,15 @@ final class BoardViewModel {
         }
         apply(result.changedIssues)
         labels = try await useCases.labels.list()
+    }
+
+    /// ラベルの名前。別々のプロジェクトに同じ名前のラベルがあれば、プロジェクトの名前を添える（例：「バグ修正（開発）」）。
+    func distinctName(of label: IssueLabel) -> String {
+        guard labels.contains(where: { $0.id != label.id && $0.name.isSameName(as: label.name) }),
+              let project = projects.first(where: { $0.id == label.projectID }) else {
+            return label.name
+        }
+        return "\(label.name)（\(project.name)）"
     }
 
     /// 指定されたプロジェクトの Issue に付けられるラベル。

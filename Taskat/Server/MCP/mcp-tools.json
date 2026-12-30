@@ -1662,7 +1662,7 @@
     {
       "name": "get_report",
       "title": "レポート",
-      "description": "期間内に完了した（完了のカテゴリのステータスに入った）Issue を、取り組みごとにまとめて返す。期末や週ごとに、どのタスクを完了させたかを報告する材料に使う。取り組みのない Issue のまとまりは最後に置く。「修正しない」で終えた Issue は resolution が wont_do になり、初めから含める（include_wont_do に false を渡すと外す）。週は月曜に始まり、年度は 4 月に始まる（第 1 四半期は 4〜6 月、上期は 4〜9 月）。",
+      "description": "期間内に完了した（完了のカテゴリのステータスに入った）Issue を、プロジェクトかラベルごと（group_by）にまとめて返す。期末や週ごとに、どのタスクを完了させたかを報告する材料に使う。複数のラベルが付いた Issue は、それぞれのまとまりに入る（issue_count では 1 件と数える）。ラベルのない Issue のまとまりは最後に置く。「修正しない」で終えた Issue は resolution が wont_do になり、初めから含める（include_wont_do に false を渡すと外す）。週は月曜に始まり、年度は 4 月に始まる（第 1 四半期は 4〜6 月、上期は 4〜9 月）。",
       "rest": {
         "method": "GET",
         "path": "/api/report"
@@ -1713,6 +1713,14 @@
           "include_wont_do": {
             "type": "boolean",
             "description": "「修正しない」で終えた Issue を含めるか。省くと含める。"
+          },
+          "group_by": {
+            "type": "string",
+            "enum": [
+              "project",
+              "label"
+            ],
+            "description": "何ごとにまとめるか。省くと project。"
           }
         },
         "additionalProperties": false

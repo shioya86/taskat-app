@@ -39,6 +39,9 @@ struct IssueCardView: View {
     /// 印のないカードにも、押せる場所がわかるよう、輪郭だけの旗を濃いめの灰色で表示する。
     var onToggleFlag: (() -> Void)?
 
+    /// 課題キーをコピーする。渡すと、課題キーを押してコピーできる。
+    var onCopyKey: (() -> Void)?
+
     /// AI に渡す指示をコピーする。渡すと、ポインタを重ねている間だけ、カードの右下にコピーのボタンを出す。
     var onCopyForAI: (() -> Void)?
 
@@ -47,10 +50,14 @@ struct IssueCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
-                Text(issue.key.description)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
+                if let onCopyKey {
+                    IssueKeyCopyButton(key: issue.key, onCopy: onCopyKey)
+                } else {
+                    Text(issue.key.description)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                }
                 if let remote = issue.remote {
                     remoteMark(remote)
                 }
