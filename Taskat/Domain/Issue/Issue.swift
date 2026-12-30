@@ -19,10 +19,10 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     let id: UUID
 
     /// 所属するプロジェクト。
-    let projectID: UUID
+    private(set) var projectID: UUID
 
-    /// 課題キー。番号はリポジトリが保存時に振る。
-    let key: IssueKey
+    /// 課題キー。番号はリポジトリが保存時に振る。別のプロジェクトへ移すと変わる。
+    private(set) var key: IssueKey
 
     /// タイトル。前後の空白を取り除いた値を保持する。
     private(set) var title: String
@@ -95,7 +95,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// どこから作ったか。記録を始める前に作った Issue は `nil`。
     let createdBy: Creator?
 
-    /// 最終更新日時。タイトル、説明、ステータス、完了理由、開始日、期限、優先度、「すぐやる」の印、ラベル、リンク、チェックリストを変更すると更新される。
+    /// 最終更新日時。プロジェクト、タイトル、説明、ステータス、完了理由、開始日、期限、優先度、「すぐやる」の印、ラベル、リンク、チェックリストを変更すると更新される。
     /// 変更用のメソッドに今と同じ値を渡したときは更新しない。
     private(set) var updatedAt: Date
 
@@ -149,6 +149,17 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.createdBy = createdBy
         self.updatedAt = updatedAt ?? createdAt
         try checkDateOrder()
+    }
+
+    /// 別のプロジェクトへ移す。課題キーは、移動先のプロジェクトで振った新しいものに替える。
+    /// 移動先のプロジェクトが存在するかは、呼び出す側が確認する。
+    mutating func changeProject(to newProjectID: UUID, key newKey: IssueKey) {
+        guard newProjectID != projectID else {
+            return
+        }
+        projectID = newProjectID
+        key = newKey
+        updatedAt = .now
     }
 
     /// タイトルを変更する。

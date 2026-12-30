@@ -235,6 +235,14 @@ struct IssueDetailView: View {
         }
 
         Section("情報") {
+            Picker("プロジェクト", selection: Binding(
+                get: { issue.projectID },
+                set: { viewModel.requestProjectChange(of: issue, to: $0) }
+            )) {
+                ForEach(viewModel.projectChoices(for: issue)) { project in
+                    Text(project.isArchived ? "\(project.name)（アーカイブ済み）" : project.name).tag(project.id)
+                }
+            }
             Picker("ステータス", selection: statusBinding) {
                 ForEach(viewModel.statuses) { status in
                     Text(status.name).tag(status.id)

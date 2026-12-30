@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.19.0
+  version: 0.20.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -14,7 +14,7 @@ info:
 
     ## データの見方
     - **Project**：Issue をまとめる単位。`WORK` のようなキー（英大文字で始まる 2〜10 文字の英大文字と数字）を持つ。
-    - **Issue**：1 つの作業。`WORK-12` のような課題キーで指す。課題キーはアプリ全体で一意で、変わらない。
+    - **Issue**：1 つの作業。`WORK-12` のような課題キーで指す。課題キーはアプリ全体で一意で、別のプロジェクトへ移したときだけ変わる。
     - **Status**：カンバンの列（例：To Do、In Progress、Done）。全プロジェクトで共通。
       名前は自由に付けられるため、完了したかどうかは `category`（`todo`、`inProgress`、`done`）で判断する。
     - **Label**：Issue の分類。全プロジェクトで共通。1 つの Issue に複数付けられる。
@@ -457,7 +457,7 @@ paths:
       summary: Issue を別のステータスへ移す、または列の中で並べ替える
       description: |
         `status` の列の、`before` の Issue の直前に入れる。`before` を省くと列の末尾に入れる。
-        ステータスが変わったときだけ `updated_at` が変わる。別のプロジェクトへは移せない。
+        ステータスが変わったときだけ `updated_at` が変わる。別のプロジェクトへ移すときは `PUT /api/issues/{key}/project` を使う。
         完了のカテゴリのステータスへ移すと、「すぐやる」の印（`is_flagged`）が外れ、完了理由（`resolution`）が付く。
         `resolution` を省くと、今の完了理由を保ち、なければ `done` になる。完了のカテゴリ以外へ移すと、完了理由は外れる。
         完了のカテゴリ以外から完了のカテゴリへ移すと、完了日時（`completed_at`）が記録される。完了のカテゴリ以外へ移すと、完了日時は外れる。
@@ -477,6 +477,33 @@ paths:
                 resolution: { $ref: "#/components/schemas/ResolutionInput" }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
             example: { status: In Progress }
+      responses:
+        "200": { description: 移した後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/issues/{key}/project:
+    put:
+      tags: [Issue]
+      summary: Issue を別のプロジェクトへ移す
+      description: |
+        ステータスは変えず、移動先のプロジェクトの同じ列の末尾に入れる。コメント、チェックリスト、リンクなどは引き継ぐ。
+        課題キーは、移動先のプロジェクトで新しく振る。前の課題キーでは開けなくなるため、以後は返した `key` を使う。
+        今と同じプロジェクトを渡したときは、何も変えない。アーカイブしたプロジェクトへは移せない。
+      operationId: changeIssueProject
+      parameters:
+        - $ref: "#/components/parameters/IssueKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [project]
+              properties:
+                project: { type: string, description: 移動先のプロジェクトのキー }
+                expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
+            example: { project: HOME }
       responses:
         "200": { description: 移した後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }

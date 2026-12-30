@@ -11,7 +11,7 @@ import Foundation
 ///
 /// 複数のデータにまたがる規則を守る。
 /// - 番号の採番（リポジトリに振らせる）
-/// - アーカイブしたプロジェクトへの追加の拒否
+/// - アーカイブしたプロジェクトへの追加と移動の拒否
 /// - 移動先のステータスが存在するかの確認（付けるラベルのうち、存在しないものは外す）
 /// - 列内の順序の振り直し
 ///
@@ -500,6 +500,44 @@ nonisolated struct IssueUseCases: Sendable {
         if sourceStatusID != statusID {
             changed += renumbered(cell(sourceStatusID))
         }
+        try await issues.save(changed)
+        return changed
+    }
+
+    /// Issue を別のプロジェクトへ移す。ステータスは変えず、移動先の同じ列の末尾に入れる。
+    ///
+    /// 課題キーは、移動先のプロジェクトで新しく振る。前の課題キーでは開けなくなり、その番号は使い回さない。
+    /// 移した Issue と、元の列で順序を振り直した Issue を返す。今と同じプロジェクトを渡したときは何も変えず、空の配列を返す。
+    ///
+    /// - Throws: Issue がなければ `DomainError.issueNotFound`、プロジェクトがなければ `DomainError.projectNotFound`、
+    ///   移動先のプロジェクトがアーカイブ済みなら `DomainError.projectArchived`。
+    func changeProject(
+        of issueID: Issue.ID,
+        to projectID: Project.ID,
+        expectedUpdatedAt: Date? = nil
+    ) async throws -> [Issue] {
+        var moving = try await find(issueID)
+        try Self.checkNotModified(moving, expectedUpdatedAt: expectedUpdatedAt)
+        guard let project = try await projects.fetchAll().first(where: { $0.id == projectID }) else {
+            throw DomainError.projectNotFound(id: projectID)
+        }
+        guard projectID != moving.projectID else {
+            return []
+        }
+        guard !project.isArchived else {
+            throw DomainError.projectArchived(name: project.name)
+        }
+        let statusID = moving.statusID
+        let sourceColumn = try await issues.fetchAll(projectID: moving.projectID)
+            .filter { $0.statusID == statusID && $0.id != issueID }
+            .sorted { $0.position < $1.position }
+        let position = try await issues.fetchAll(projectID: projectID).count { $0.statusID == statusID }
+
+        let number = try await projects.nextIssueNumber(for: projectID)
+        moving.changeProject(to: projectID, key: try IssueKey(projectKey: project.key, number: number))
+        moving.updatePosition(position)
+
+        let changed = [moving] + renumbered(sourceColumn)
         try await issues.save(changed)
         return changed
     }

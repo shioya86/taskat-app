@@ -731,7 +731,7 @@
     {
       "name": "move_issue",
       "title": "Issue の移動",
-      "description": "Issue を別のステータスの列へ移す、または列の中で並べ替える。status の列の、before の Issue の直前に入れる。before を省くと列の末尾に入れる。別のプロジェクトへは移せない。完了のカテゴリのステータスへ移すと、「すぐやる」の印（is_flagged）が外れ、完了理由（resolution）が付く。やらないことにしたときは resolution に wont_do を渡す。完了のカテゴリ以外から完了のカテゴリへ移すと、完了日時（completed_at）が記録される。完了のカテゴリ以外へ移すと、完了理由と完了日時は外れる。",
+      "description": "Issue を別のステータスの列へ移す、または列の中で並べ替える。status の列の、before の Issue の直前に入れる。before を省くと列の末尾に入れる。別のプロジェクトへ移すときは change_issue_project を使う。完了のカテゴリのステータスへ移すと、「すぐやる」の印（is_flagged）が外れ、完了理由（resolution）が付く。やらないことにしたときは resolution に wont_do を渡す。完了のカテゴリ以外から完了のカテゴリへ移すと、完了日時（completed_at）が記録される。完了のカテゴリ以外へ移すと、完了理由と完了日時は外れる。",
       "rest": {
         "method": "POST",
         "path": "/api/issues/{key}/move"
@@ -774,6 +774,41 @@
         "required": [
           "key",
           "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "change_issue_project",
+      "title": "Issue のプロジェクトの変更",
+      "description": "Issue を別のプロジェクトへ移す。ステータスは変えず、移動先の同じ列の末尾に入れる。コメント、チェックリスト、リンクなどは引き継ぐ。課題キーは移動先のプロジェクトで新しく振られ、前の課題キーでは開けなくなる。以後は、返された key を使う。アーカイブしたプロジェクトへは移せない。",
+      "rest": {
+        "method": "PUT",
+        "path": "/api/issues/{key}/project"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          },
+          "project": {
+            "type": "string",
+            "description": "移動先のプロジェクトのキー（例：HOME）。"
+          },
+          "expected_updated_at": {
+            "type": "string",
+            "description": "get_issue などで読み込んだときの Issue の updated_at（ISO 8601）。その後にほかの操作で変更されていれば、何も変えずにエラーを返す。省くと確かめない。"
+          }
+        },
+        "required": [
+          "key",
+          "project"
         ],
         "additionalProperties": false
       }

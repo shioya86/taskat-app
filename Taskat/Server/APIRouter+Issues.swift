@@ -166,6 +166,18 @@ extension APIRouter {
         return changed(try await issueResponse(try await useCases.issues.find(key: issue.key.description)))
     }
 
+    func changeIssueProject(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        let body = try RequestBody(request.body)
+        let project = try await useCases.projects.find(key: try body.requiredString("project"))
+        let updated = try await useCases.issues.changeProject(
+            of: issue.id,
+            to: project.id,
+            expectedUpdatedAt: try body.dateTime("expected_updated_at")
+        )
+        return changed(try await issueResponse(updated.first { $0.id == issue.id } ?? issue))
+    }
+
     // MARK: - リンクとチェックリスト
 
     func addLink(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {

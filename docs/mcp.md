@@ -62,6 +62,7 @@ url = "http://127.0.0.1:47600/mcp"
 | `create_issue` | Issue を作る。`status` で作る列を指定できる（省くと一番左の列）。課題キーは自動で振られる |
 | `update_issue` | 渡した項目だけを変える。ステータスは変えない |
 | `move_issue` | 別のステータスの列へ移す、または列の中で並べ替える |
+| `change_issue_project` | 別のプロジェクトへ移す。課題キーが新しくなり、前の課題キーでは開けなくなる |
 | `delete_issue` | Issue を、コメントごと削除する |
 | `add_issue_link`、`remove_issue_link` | リンクを加える、外す |
 

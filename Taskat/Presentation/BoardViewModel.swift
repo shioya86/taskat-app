@@ -68,6 +68,9 @@ final class BoardViewModel {
     /// 削除の確認を表示している Issue。`nil` なら確認を表示しない。
     var issuePendingDeletion: Issue?
 
+    /// 別のプロジェクトへ移してよいかを確認中の移動。課題キーが変わるため、移す前に確認する。
+    var pendingProjectChange: PendingProjectChange?
+
     /// 画面の下に短く出す知らせ。`nil` なら出さない。出してから少し経つと `nil` に戻す。
     private(set) var toastMessage: String?
 
@@ -875,6 +878,38 @@ final class BoardViewModel {
         }
     }
 
+    /// Issue の移動先に選べるプロジェクト。アーカイブしたものは、今そこに属しているときだけ含める。
+    func projectChoices(for issue: Issue) -> [Project] {
+        projects.filter { !$0.isArchived || $0.id == issue.projectID }
+    }
+
+    /// Issue を別のプロジェクトへ移してよいかの確認を始める。
+    func requestProjectChange(of issue: Issue, to projectID: Project.ID) {
+        guard projectID != issue.projectID, let project = projects.first(where: { $0.id == projectID }) else {
+            return
+        }
+        pendingProjectChange = PendingProjectChange(issue: issue, project: project)
+    }
+
+    /// Issue を別のプロジェクトへ移し、新しい課題キーを知らせる。
+    ///
+    /// 元のプロジェクトのカンバンを開いていれば、Issue が見えなくなるため、詳細パネルを閉じる。
+    func changeProject(_ change: PendingProjectChange) {
+        perform {
+            let changed = try await self.useCases.issues.changeProject(of: change.issue.id, to: change.project.id)
+            withAnimation {
+                self.apply(changed)
+            }
+            guard let moved = changed.first(where: { $0.id == change.issue.id }) else {
+                return
+            }
+            if case .project(let id) = self.selectedItem, id != moved.projectID, self.selectedIssueID == moved.id {
+                self.selectedIssueID = nil
+            }
+            self.showToast("\(change.issue.key) を \(moved.key) に移しました")
+        }
+    }
+
     // MARK: - Issue の編集
 
     /// Issue のタイトルを変更する。
@@ -1172,6 +1207,14 @@ final class BoardViewModel {
     func toggleSelection(of issue: Issue) {
         selectedIssueID = (selectedIssueID == issue.id) ? nil : issue.id
     }
+}
+
+// MARK: - PendingProjectChange
+
+/// 確認中の、別のプロジェクトへの Issue の移動。
+struct PendingProjectChange {
+    let issue: Issue
+    let project: Project
 }
 
 // MARK: - IssueGroup

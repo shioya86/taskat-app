@@ -174,6 +174,18 @@ struct ContentView: View {
             Text("コメントも削除されます。この操作は取り消せません。")
         }
         .alert(
+            projectChangeTitle,
+            isPresented: isConfirmingProjectChange,
+            presenting: viewModel.pendingProjectChange
+        ) { change in
+            Button("移す") {
+                viewModel.changeProject(change)
+            }
+            Button("キャンセル", role: .cancel) {}
+        } message: { change in
+            Text("課題キーが新しくなり、\(change.issue.key.description) では開けなくなります。")
+        }
+        .alert(
             "完了理由を選んでください",
             isPresented: isChoosingResolution,
             presenting: viewModel.pendingResolutionMove
@@ -207,6 +219,18 @@ extension ContentView {
     /// Issue の削除の確認を表示しているか。閉じたら、削除の対象を外す。
     private var isConfirmingIssueDeletion: Binding<Bool> {
         Binding(isPresented: { viewModel.issuePendingDeletion != nil }, onDismiss: { viewModel.issuePendingDeletion = nil })
+    }
+
+    /// 別のプロジェクトへ移す確認を表示しているか。閉じたら、移動の対象を外す。
+    private var isConfirmingProjectChange: Binding<Bool> {
+        Binding(isPresented: { viewModel.pendingProjectChange != nil }, onDismiss: { viewModel.pendingProjectChange = nil })
+    }
+
+    private var projectChangeTitle: String {
+        guard let change = viewModel.pendingProjectChange else {
+            return ""
+        }
+        return "「\(change.issue.title)」を「\(change.project.name)」へ移しますか？"
     }
 
     /// 取り組みの削除の確認を表示しているか。閉じたら、削除の対象を外す。
