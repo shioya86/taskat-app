@@ -38,6 +38,9 @@ struct ContentView: View {
                     // ページの名前と情報は、ツールバーではなくページの一番上の見出しに出す。
                     VStack(spacing: 0) {
                         pageHeader
+                        if !viewModel.boardIssues.isEmpty {
+                            IssueFilterBar(viewModel: viewModel)
+                        }
                         if viewModel.isShowingTimeline {
                             ProjectTimelineView(viewModel: viewModel)
                         } else if viewModel.isShowingReport {

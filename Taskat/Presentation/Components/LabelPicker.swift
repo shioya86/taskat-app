@@ -9,30 +9,35 @@ import SwiftUI
 
 /// ラベルの札を並べ、押すたびに付け外しする。付けたラベルには印を付けて濃く表示する。
 ///
-/// Issue の追加画面と詳細パネルで使う。足りないラベルは、「ラベルを追加」でその場で作れる。
+/// Issue の追加画面、詳細パネル、カンバンの絞り込みで使う。追加画面と詳細パネルでは、足りないラベルは、「ラベルを追加」でその場で作れる。
 struct LabelPicker: View {
     /// 選べるラベル。Issue のプロジェクトで使えるものだけを、名前順に並べたものを渡す。
     let labels: [IssueLabel]
 
     @Binding var selection: Set<IssueLabel.ID>
 
-    /// 「ラベルを追加」が押されたときに呼ぶ。
-    let onAdd: () -> Void
+    /// 「ラベルを追加」が押されたときに呼ぶ。渡さなければ、「ラベルを追加」を出さない。
+    var onAdd: (() -> Void)?
+
+    /// ラベルの名前の出し方。別々のプロジェクトのラベルを並べるときに、見分けられる名前を渡す。
+    var name: (IssueLabel) -> String = { $0.name }
 
     var body: some View {
         FlowLayout(spacing: 6) {
             ForEach(labels) { label in
                 chip(for: label)
             }
-            Button(action: onAdd) {
-                Label("ラベルを追加", systemImage: "plus")
-                    .font(.callout)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 3)
-                    .contentShape(Rectangle())
+            if let onAdd {
+                Button(action: onAdd) {
+                    Label("ラベルを追加", systemImage: "plus")
+                        .font(.callout)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 3)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -49,7 +54,7 @@ struct LabelPicker: View {
             HStack(spacing: 4) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(label.color.color)
-                Text(label.name)
+                Text(name(label))
             }
             .font(.callout)
             .padding(.horizontal, 8)

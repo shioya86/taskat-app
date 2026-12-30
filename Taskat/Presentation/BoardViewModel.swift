@@ -31,14 +31,18 @@ final class BoardViewModel {
     /// 保存や読み込みに失敗したときのメッセージ。画面に知らせたら `nil` に戻す。
     var errorMessage: String?
 
-    /// サイドバーで選択中の項目。切り替えると、Issue の選択は解除する。
+    /// サイドバーで選択中の項目。切り替えると、Issue の選択と絞り込みは解除する。
     var selectedItem: SidebarItem? = .allIssues {
         didSet {
             if selectedItem != oldValue {
                 selectedIssueID = nil
+                issueFilter = IssueFilter()
             }
         }
     }
+
+    /// カンバンの絞り込み。隠れた Issue に気付かないことを防ぐため、サイドバーで別の項目を選ぶと外す。
+    var issueFilter = IssueFilter()
 
     /// カンバンで選択中の Issue。選択中は詳細パネルを開く。
     var selectedIssueID: Issue.ID?
@@ -246,12 +250,40 @@ final class BoardViewModel {
         }
     }
 
+    /// 開いているカンバンの Issue のうち、絞り込みで隠れているもの。
+    var hiddenIssues: [Issue] {
+        issueFilter.isActive ? boardIssues.filter { !matchesFilter($0) } : []
+    }
+
+    /// 絞り込みで選べるラベル。開いているカンバンのプロジェクトで使えるものだけを、名前順に並べる。
+    var filterLabels: [IssueLabel] {
+        labels.filter { label in visibleProjects.contains { label.isUsable(in: $0.id) } }
+    }
+
+    private func matchesFilter(_ issue: Issue) -> Bool {
+        guard issueFilter.isActive, let status = status(of: issue) else {
+            return true
+        }
+        return issueFilter.matches(issue, statusCategory: status.category)
+    }
+
+    /// 作ったばかりの Issue が絞り込みで隠れるなら、絞り込みを外す。作ったものが見えず、作れなかったと思わせないため。
+    private func revealInBoard(_ issue: Issue) {
+        if !matchesFilter(issue) {
+            issueFilter = IssueFilter()
+        }
+    }
+
     /// 「すべて」の一番上に出す、近いか過ぎた期限。期限の早い順に並べる。「すべて」のほかでは空にする。
     var urgentDeadlines: [UrgentDeadline] {
         guard selectedItem == .allIssues else {
             return []
         }
-        return projectBoards.flatMap(\.deadlines).sorted { $0.dueDate < $1.dueDate }
+        // 絞り込んでも消えないよう、絞り込む前の Issue から集める。
+        return boardIssues
+            .filter { !isDone($0) }
+            .flatMap { UrgentDeadline.all(in: $0) }
+            .sorted { $0.dueDate < $1.dueDate }
     }
 
     /// 終わった Issue の列を、新しく終わった `limit` 件に絞ったもの。並び順は変えない。完了のカテゴリでない列は絞らない。
@@ -272,11 +304,11 @@ final class BoardViewModel {
     }
 
     /// 指定されたプロジェクトとステータスの組み合わせの Issue を、列内の順序で返す。
-    /// 「すぐやる」を選んでいるときは、印のある Issue だけを返す。
+    /// 「すぐやる」を選んでいるときは、印のある Issue だけを返す。絞り込んでいれば、条件に合うものだけにする。
     private func cellIssues(projectID: Project.ID, statusID: Status.ID) -> [Issue] {
         issues
             .filter { $0.projectID == projectID && $0.statusID == statusID }
-            .filter { selectedItem != .flagged || $0.isFlagged }
+            .filter { (selectedItem != .flagged || $0.isFlagged) && matchesFilter($0) }
             .sorted { $0.position < $1.position }
     }
 
@@ -425,6 +457,7 @@ final class BoardViewModel {
         if case .project(let id) = selectedItem, id != projectID {
             selectedItem = .project(projectID)
         }
+        revealInBoard(issue)
         selectedIssueID = issue.id
     }
 
@@ -470,6 +503,7 @@ final class BoardViewModel {
         if case .project(let id) = selectedItem, id != result.issue.projectID {
             selectedItem = .project(result.issue.projectID)
         }
+        revealInBoard(result.issue)
         selectedIssueID = result.issue.id
         return result.isNew
     }
@@ -680,6 +714,7 @@ final class BoardViewModel {
             let changed = try await self.useCases.labels.delete(labelID)
             self.apply(changed)
             self.labels.removeAll { $0.id == labelID }
+            self.issueFilter.labelIDs.remove(labelID)
         }
     }
 

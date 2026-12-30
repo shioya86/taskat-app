@@ -9,7 +9,7 @@ import SwiftUI
 
 /// 「すべて」と「すぐやる」の画面。プロジェクトごとのカンバンを縦に並べる。
 ///
-/// 終わっていない Issue は、利用者がプロジェクトを畳んだときのほかは、すべて出す。
+/// 終わっていない Issue は、利用者がプロジェクトや列を畳んだときと、絞り込んだときのほかは、すべて出す。
 struct ProjectBoardsView: View {
     let viewModel: BoardViewModel
 
@@ -163,7 +163,7 @@ struct ProjectBoardsView: View {
     private func summary(_ board: ProjectBoard) -> some View {
         HStack(spacing: 12) {
             if board.isEmpty {
-                Text("Issue なし")
+                Text(viewModel.issueFilter.isActive ? "条件に合う Issue なし" : "Issue なし")
             }
             ForEach(board.groups.filter { !$0.issues.isEmpty }, id: \.status.id) { group in
                 Text("\(group.status.name) \(group.issues.count)")

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.23.0
+  version: 0.24.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -255,6 +255,14 @@ paths:
           in: query
           description: ラベルの名前。このラベルが付いた Issue に絞る。
           schema: { type: string }
+        - name: priority
+          in: query
+          description: 優先度。
+          schema: { type: string, enum: [high, medium, low] }
+        - name: due_soon
+          in: query
+          description: 期限が近いか。`true` なら、Issue の期限か、未完了のチェックリストの項目の期限が、3 日後までの Issue だけに絞る。過ぎたものも含む。`false` なら、それ以外の Issue だけに絞る。完了した Issue は、近いとしない。
+          schema: { type: boolean }
         - name: flagged
           in: query
           description: 「すぐやる」の印。`true` なら印のある Issue だけ、`false` なら印のない Issue だけに絞る。

@@ -22,6 +22,15 @@ extension APIRouter {
             }
             query.category = value
         }
+        if let priority = request.query["priority"] {
+            guard let value = IssuePriority(rawValue: priority) else {
+                throw RequestError("priority には high、medium、low のどれかを指定してください。")
+            }
+            query.priority = value
+        }
+        if request.query["due_soon"] != nil {
+            query.isDueSoon = try boolQuery(request, "due_soon")
+        }
         query.includeArchived = try boolQuery(request, "include_archived")
         // 指定がなければ絞り込まない。true なら印のある Issue だけ、false なら印のない Issue だけにする。
         if request.query["flagged"] != nil {

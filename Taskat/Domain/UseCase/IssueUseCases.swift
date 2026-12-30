@@ -74,6 +74,8 @@ nonisolated struct IssueUseCases: Sendable {
                 projectIDs.contains(issue.projectID)
                     && statusIDs.contains(issue.statusID)
                     && requiredLabelIDs.map { !issue.labelIDs.isDisjoint(with: $0) } ?? true
+                    && query.priority.map { issue.priority == $0 } ?? true
+                    && query.isDueSoon.map { issue.isDueSoon(statusCategory: statusList.category(of: issue)) == $0 } ?? true
                     && query.isFlagged.map { issue.isFlagged == $0 } ?? true
                     && query.isSynced.map { issue.isSynced == $0 } ?? true
                     && query.needsReview.map { needsReview in

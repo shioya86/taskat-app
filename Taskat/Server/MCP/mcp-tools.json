@@ -363,6 +363,19 @@
             "type": "string",
             "description": "ラベルの名前。このラベルが付いた Issue に絞る。"
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "description": "優先度。"
+          },
+          "due_soon": {
+            "type": "boolean",
+            "description": "期限が近いか。true なら、Issue の期限か、未完了のチェックリストの項目の期限が、3 日後までの Issue だけに絞る（過ぎたものも含む）。false なら、それ以外の Issue だけに絞る。完了した Issue は、近いとしない。"
+          },
           "flagged": {
             "type": "boolean",
             "description": "「すぐやる」の印。true なら印のある Issue だけ、false なら印のない Issue だけに絞る。"

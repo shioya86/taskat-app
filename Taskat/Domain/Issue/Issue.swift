@@ -427,6 +427,17 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         return dueDate < Self.startOfDay(now)
     }
 
+    /// 期限が近いかどうか。Issue の期限か、未完了のチェックリストの項目の期限が、3 日後までなら近いとする。過ぎたものも含む。
+    ///
+    /// ステータスのカテゴリが `done` なら、近いとしない。
+    func isDueSoon(statusCategory: StatusCategory, now: Date = .now) -> Bool {
+        guard statusCategory != .done else {
+            return false
+        }
+        let dueDates = [dueDate].compactMap(\.self) + checklist.filter(\.isOpen).compactMap(\.dueDate)
+        return dueDates.contains { DueStatus(dueDate: $0, now: now) != .later }
+    }
+
     private static func startOfDay(_ date: Date) -> Date {
         Calendar.current.startOfDay(for: date)
     }
