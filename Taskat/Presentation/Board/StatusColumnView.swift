@@ -21,6 +21,15 @@ struct StatusColumnView: View {
     /// 終わった Issue は新しく終わったものだけを初めに出す。終わっていない Issue は、いつもすべて出す。
     var fillsHeight = true
 
+    /// 畳んで、名前と件数だけの細い帯にするか。
+    var isCollapsed = false
+
+    /// 列を畳む、開くときに呼ぶ。
+    var onSetCollapsed: (Bool) -> Void = { _ in }
+
+    /// 畳んだ列の幅。
+    static let collapsedWidth: CGFloat = 36
+
     /// 終わった Issue をすべて出しているか。
     @State private var showsAllDone = false
 
@@ -29,26 +38,21 @@ struct StatusColumnView: View {
 
     var body: some View {
         let dropState = viewModel.dropState(for: group)
-        VStack(alignment: .leading, spacing: 8) {
-            header
-            if fillsHeight {
-                ScrollView(.vertical) {
-                    cards(showsHint: dropState == .allowed)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                }
+        Group {
+            if isCollapsed {
+                collapsedBar
             } else {
-                cards(showsHint: dropState == .allowed)
+                openColumn(showsHint: dropState == .allowed)
             }
         }
-        .padding(8)
-        .frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         // 半透明の素材にして、背景のグラデーションがうっすら透けるようにする。
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
         .overlay {
             if dropState == .allowed {
                 RoundedRectangle(cornerRadius: 10)
-                    .fill(.tint.opacity(0.06))
+                    // 畳んだ列には入る位置の線が出ないため、落とせる位置に来たら濃くして示す。
+                    .fill(.tint.opacity(isCollapsed && viewModel.dropIndicator == endIndicator ? 0.3 : 0.06))
                     .strokeBorder(.tint.opacity(0.6), lineWidth: 1.5)
                     .allowsHitTesting(false)
             }
@@ -60,8 +64,54 @@ struct StatusColumnView: View {
         .onDrop(of: [.text], delegate: IssueDropDelegate(
             viewModel: viewModel,
             group: group,
-            indicatorForLocation: { _ in .end(projectID: group.project.id, statusID: group.status.id) }
+            indicatorForLocation: { _ in endIndicator }
         ))
+    }
+
+    /// 列の末尾を指す、落とす位置。
+    private var endIndicator: DropIndicator {
+        .end(projectID: group.project.id, statusID: group.status.id)
+    }
+
+    /// 畳んだ列。押すと開く。中に急ぎのものがあることを忘れないよう、期限切れと 3 日以内の件数も出す。
+    private var collapsedBar: some View {
+        Button {
+            onSetCollapsed(false)
+        } label: {
+            Sideways {
+                HStack(spacing: 8) {
+                    Text(group.status.name)
+                        .font(.headline)
+                    Text("\(group.issues.count)")
+                        .foregroundStyle(.secondary)
+                    UrgentCountText(deadlines: group.deadlines)
+                }
+                .font(.subheadline)
+            }
+            .padding(.vertical, 12)
+            .frame(width: Self.collapsedWidth)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("「\(group.status.name)」を開く")
+        .accessibilityHint("列を開く")
+    }
+
+    private func openColumn(showsHint: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            if fillsHeight {
+                ScrollView(.vertical) {
+                    cards(showsHint: showsHint)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
+            } else {
+                cards(showsHint: showsHint)
+            }
+        }
+        .padding(8)
+        .frame(width: width)
     }
 
     private var header: some View {
@@ -73,6 +123,17 @@ struct StatusColumnView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             Spacer()
+            Button {
+                onSetCollapsed(true)
+            } label: {
+                Image(systemName: "arrow.right.and.line.vertical.and.arrow.left")
+                    .font(.caption)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("「\(group.status.name)」を畳む")
+            .accessibilityLabel("「\(group.status.name)」を畳む")
             // このプロジェクトのこの列に Issue を作る。
             Button {
                 viewModel.beginAddingIssue(projectID: group.project.id, statusID: group.status.id)

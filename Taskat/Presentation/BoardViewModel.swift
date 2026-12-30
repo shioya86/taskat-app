@@ -242,8 +242,7 @@ final class BoardViewModel {
             let groups = statuses.map { status in
                 IssueGroup(project: project, status: status, issues: cellIssues(projectID: project.id, statusID: status.id))
             }
-            let deadlines = groups.filter { $0.status.category != .done }.flatMap(\.issues).flatMap { UrgentDeadline.all(in: $0) }
-            return ProjectBoard(project: project, groups: groups, deadlines: deadlines)
+            return ProjectBoard(project: project, groups: groups)
         }
     }
 
@@ -1172,6 +1171,11 @@ struct IssueGroup: Identifiable {
     var id: Project.ID {
         project.id
     }
+
+    /// 終わっていない Issue の、近いか過ぎた期限。完了のカテゴリの列では空にする。
+    var deadlines: [UrgentDeadline] {
+        status.category == .done ? [] : issues.flatMap { UrgentDeadline.all(in: $0) }
+    }
 }
 
 // MARK: - ProjectBoard
@@ -1184,7 +1188,9 @@ struct ProjectBoard: Identifiable {
     let groups: [IssueGroup]
 
     /// 終わっていない Issue の、近いか過ぎた期限。
-    let deadlines: [UrgentDeadline]
+    var deadlines: [UrgentDeadline] {
+        groups.flatMap(\.deadlines)
+    }
 
     var id: Project.ID {
         project.id
@@ -1192,14 +1198,6 @@ struct ProjectBoard: Identifiable {
 
     var isEmpty: Bool {
         groups.allSatisfy(\.issues.isEmpty)
-    }
-
-    var overdueCount: Int {
-        deadlines.count { DueStatus(dueDate: $0.dueDate) == .overdue }
-    }
-
-    var soonCount: Int {
-        deadlines.count - overdueCount
     }
 }
 

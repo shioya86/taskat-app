@@ -13,8 +13,9 @@ import SwiftUI
 struct ProjectBoardsView: View {
     let viewModel: BoardViewModel
 
-    /// 畳んだプロジェクトの id を、「,」でつないだもの。次に起動したときも同じ状態になるよう保存する。
-    @AppStorage("collapsedProjectIDs") private var storedCollapsedIDs = ""
+    /// 畳んだプロジェクトと、畳んだ列。「すべて」で畳んだものが「すぐやる」で隠れないよう、別々に覚える。
+    @AppStorage private var collapsedProjects: CollapsedState
+    @AppStorage private var collapsedColumns: CollapsedState
 
     /// 開いている、Issue のないプロジェクト。Issue のないプロジェクトは、初めは畳んでおく。
     @State private var openedEmptyIDs: Set<Project.ID> = []
@@ -23,6 +24,13 @@ struct ProjectBoardsView: View {
 
     private static let columnSpacing: CGFloat = 12
     private static let padding: CGFloat = 16
+
+    init(viewModel: BoardViewModel) {
+        self.viewModel = viewModel
+        let scope = viewModel.selectedItem == .flagged ? "flagged" : "all"
+        _collapsedProjects = AppStorage(wrappedValue: CollapsedState(), "collapsedProjects.\(scope)")
+        _collapsedColumns = AppStorage(wrappedValue: CollapsedState(), "collapsedColumns.\(scope)")
+    }
 
     var body: some View {
         let boards = viewModel.projectBoards
@@ -68,26 +76,30 @@ struct ProjectBoardsView: View {
 
     // MARK: - 畳む
 
-    private var collapsedIDs: Set<Project.ID> {
-        Set(storedCollapsedIDs.split(separator: ",").compactMap { UUID(uuidString: String($0)) })
-    }
-
     private func isCollapsed(_ board: ProjectBoard) -> Bool {
-        board.isEmpty ? !openedEmptyIDs.contains(board.id) : collapsedIDs.contains(board.id)
+        board.isEmpty ? !openedEmptyIDs.contains(board.id) : collapsedProjects.contains(board.id.uuidString)
     }
 
     private func setCollapsed(_ collapsed: Bool, _ boards: [ProjectBoard]) {
-        var ids = collapsedIDs
+        var state = collapsedProjects
+        state.removeMissing(projects: viewModel.projects, statuses: [])
         for board in boards {
-            if board.isEmpty {
-                if collapsed { openedEmptyIDs.remove(board.id) } else { openedEmptyIDs.insert(board.id) }
+            if !board.isEmpty {
+                state.set(board.id.uuidString, collapsed: collapsed)
+            } else if collapsed {
+                openedEmptyIDs.remove(board.id)
             } else {
-                if collapsed { ids.insert(board.id) } else { ids.remove(board.id) }
+                openedEmptyIDs.insert(board.id)
             }
         }
-        // 削除したプロジェクトの id は残さない。
-        ids.formIntersection(viewModel.projects.map(\.id))
-        storedCollapsedIDs = ids.map(\.uuidString).sorted().joined(separator: ",")
+        collapsedProjects = state
+    }
+
+    private func setCollapsed(_ collapsed: Bool, columnKey: String) {
+        var state = collapsedColumns
+        state.removeMissing(projects: viewModel.projects, statuses: viewModel.statuses)
+        state.set(columnKey, collapsed: collapsed)
+        withAnimation { collapsedColumns = state }
     }
 
     /// すべてを一度に畳むか開くボタン。Issue のあるプロジェクトが 1 つでも開いていれば、畳むボタンにする。
@@ -156,31 +168,32 @@ struct ProjectBoardsView: View {
             ForEach(board.groups.filter { !$0.issues.isEmpty }, id: \.status.id) { group in
                 Text("\(group.status.name) \(group.issues.count)")
             }
-            if board.overdueCount > 0 {
-                Text("期限切れ \(board.overdueCount) 件")
-                    .bold()
-                    .foregroundStyle(.red)
-            }
-            if board.soonCount > 0 {
-                Text("3 日以内 \(board.soonCount) 件")
-                    .bold()
-                    .foregroundStyle(.orange)
-            }
+            UrgentCountText(deadlines: board.deadlines)
         }
         .font(.callout.monospacedDigit())
         .foregroundStyle(.secondary)
         .lineLimit(1)
     }
 
-    /// プロジェクトの列。列の数に合わせて幅を縮め、なるべく横にスクロールせずに全部の列が見えるようにする。
+    /// プロジェクトの列。開いている列の数に合わせて幅を縮め、なるべく横にスクロールせずに全部の列が見えるようにする。
     private func columns(_ board: ProjectBoard) -> some View {
-        let count = CGFloat(max(board.groups.count, 1))
+        let count = CGFloat(board.groups.count)
+        let openCount = CGFloat(board.groups.count { !collapsedColumns.contains(CollapsedState.columnKey($0)) })
         let available = width - Self.padding * 2 - Self.columnSpacing * (count - 1)
-        let columnWidth = min(max(available / count, 200), 300)
+            - StatusColumnView.collapsedWidth * (count - openCount)
+        let columnWidth = min(max(available / max(openCount, 1), 200), 300)
         return ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: Self.columnSpacing) {
                 ForEach(board.groups, id: \.status.id) { group in
-                    StatusColumnView(group: group, viewModel: viewModel, width: columnWidth, fillsHeight: false)
+                    let key = CollapsedState.columnKey(group)
+                    StatusColumnView(
+                        group: group,
+                        viewModel: viewModel,
+                        width: columnWidth,
+                        fillsHeight: false,
+                        isCollapsed: collapsedColumns.contains(key),
+                        onSetCollapsed: { setCollapsed($0, columnKey: key) }
+                    )
                 }
             }
             // どの列も、一番長い列の高さにそろえる。短い列の余白にも落とせるようにするため。

@@ -48,6 +48,8 @@ struct ContentView: View {
                             sharedSettings(LabelListView(viewModel: viewModel))
                         } else if viewModel.isShowingProjectBoards {
                             ProjectBoardsView(viewModel: viewModel)
+                                // 「すべて」と「すぐやる」で畳んだ状態を別に読むため、切り替えたら作り直す。
+                                .id(viewModel.selectedItem)
                         } else {
                             BoardView(viewModel: viewModel)
                         }
