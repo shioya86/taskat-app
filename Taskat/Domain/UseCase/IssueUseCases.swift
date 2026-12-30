@@ -196,10 +196,11 @@ nonisolated struct IssueUseCases: Sendable {
     /// リモートの Issue を取り込む。取り込みの結果の Issue と、新しく作ったかを返す。
     ///
     /// サービスの名前と外部の ID が同じ同期の Issue があれば、取り込み元のリモートの状態だけを更新する。
-    /// Taskat の値（タイトル、ステータス、チェックリストなど）は変えず、プロジェクトの指定も使わない。
+    /// Taskat の値（タイトル、説明、ステータス、チェックリストなど）は変えず、プロジェクトの指定も使わない。
     /// なければ、指定されたプロジェクトに同期の Issue を作る。
     /// - タイトルは `title` を使い、省けばリモートのタイトルを使う
     /// - ステータスは、リモートのカテゴリと同じカテゴリの、一番左のステータスにする（なければ一番左のステータス）
+    /// - 説明は `body` を入れる
     ///
     /// - Parameter projectKey: 新しく作るときのプロジェクトのキー。更新するときは使わない（調べもしない）。
     /// - Throws: 新しく作るときに、プロジェクトがない、アーカイブ済み、タイトルが規則に違反しているときは `DomainError`。
@@ -208,6 +209,7 @@ nonisolated struct IssueUseCases: Sendable {
         _ remote: RemoteSource,
         intoProjectWithKey projectKey: String,
         title: String? = nil,
+        body: String = "",
         createdBy: Creator
     ) async throws -> (issue: Issue, isNew: Bool) {
         if var existing = try await issues.fetchAll().first(where: { issue in
@@ -222,7 +224,9 @@ nonisolated struct IssueUseCases: Sendable {
         let status = statusList.statuses.first { $0.category == remote.category } ?? statusList.first
         var issue: Issue
         do {
-            issue = try await create(projectID: projectID, title: title ?? remote.title, createdBy: createdBy, remote: remote)
+            issue = try await create(
+                projectID: projectID, title: title ?? remote.title, body: body, createdBy: createdBy, remote: remote
+            )
         } catch DomainError.issueTitleTooLong(let length, let limit) where title == nil {
             throw DomainError.remoteTitleTooLongForIssue(length: length, limit: limit)
         }

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.17.0
+  version: 0.18.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -330,7 +330,7 @@ paths:
         まだ Taskat にないリモートの Issue を起票するときや、リモートの Issue をまとめて取り込み直すときに使う。
         すでにある同期の Issue の記録を課題キーで更新するときは、`PUT /api/issues/{key}/remote` を使う。
         `service` と `external_id` が同じ同期の Issue があれば、取り込み元のリモートの状態と同期した日時だけを更新し、200 を返す。
-        Taskat の値（タイトル、ステータス、チェックリストなど）は変えず、`project` と `title` も使わない。
+        Taskat の値（タイトル、説明、ステータス、チェックリストなど）は変えず、`project`、`title`、`body` も使わない。
         なければ `project` に同期の Issue を作り、201 を返す。
         タイトルは `title`、省けば `remote_title` を使う。ステータスは、`remote_category` と同じカテゴリの一番左のステータスにする。
 
@@ -354,6 +354,7 @@ paths:
                 remote_category: { $ref: "#/components/schemas/StatusCategory" }
                 remote_title: { type: string, description: リモートのタイトル。500 文字以内 }
                 title: { type: string, description: 新しく作るときの Taskat のタイトル（50 文字以内）。省くと remote_title を使う。remote_title が 50 文字を超えるときは指定する }
+                body: { type: string, description: 新しく作るときの説明（Markdown 可）。省くと空 }
             example: { project: WORK, service: jira, external_id: PROJ-123, url: "https://example.atlassian.net/browse/PROJ-123", remote_status: In Review, remote_category: inProgress, remote_title: ログイン画面の文言を直す }
       responses:
         "200": { description: 更新した同期の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }

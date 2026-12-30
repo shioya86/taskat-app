@@ -25,6 +25,7 @@ struct RemoteIssueImportForm: View {
     @State private var externalID = ""
     @State private var remoteTitle = ""
     @State private var title = ""
+    @State private var bodyText = ""
     @State private var githubState: GitHubIssueState = .open
     @State private var remoteStatus = ""
     @State private var category: StatusCategory = .todo
@@ -114,6 +115,18 @@ struct RemoteIssueImportForm: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section {
+                TextField("説明", text: $bodyText, prompt: Text("リモートの説明を貼り付けます"), axis: .vertical)
+                    .lineLimit(4...10)
+                    .labelsHidden()
+            } header: {
+                Text("説明（省略可）")
+            } footer: {
+                Text("新しく作るときだけ使います。すでに同期の Issue があれば、その説明は変えません。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             if let errorMessage {
                 Text(errorMessage)
                     .foregroundStyle(.red)
@@ -142,7 +155,7 @@ struct RemoteIssueImportForm: View {
                 dismiss()
             }
         } message: {
-            Text("同じサービスと ID の同期の Issue があったため、新しく作らずに、その Issue のリモートの状態を更新しました。")
+            Text("同じサービスと ID の同期の Issue があったため、新しく作らずに、その Issue のリモートの状態を更新しました。Taskat のタイトルと説明は変えていません。")
         }
     }
 
@@ -173,7 +186,8 @@ struct RemoteIssueImportForm: View {
                     remoteStatus: status,
                     category: statusCategory,
                     remoteTitle: remoteTitle,
-                    title: trimmedTitle.isEmpty ? nil : trimmedTitle
+                    title: trimmedTitle.isEmpty ? nil : trimmedTitle,
+                    body: bodyText
                 )
                 if isNew {
                     dismiss()

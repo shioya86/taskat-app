@@ -414,7 +414,8 @@ final class BoardViewModel {
         remoteStatus: String,
         category: StatusCategory,
         remoteTitle: String,
-        title: String?
+        title: String?,
+        body: String
     ) async throws -> Bool {
         guard let project = projects.first(where: { $0.id == projectID }) else {
             throw DomainError.projectNotFound(id: projectID)
@@ -432,6 +433,7 @@ final class BoardViewModel {
                 remote,
                 intoProjectWithKey: project.key.rawValue,
                 title: title,
+                body: body,
                 createdBy: .app
             )
         }

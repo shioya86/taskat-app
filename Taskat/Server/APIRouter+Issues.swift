@@ -92,6 +92,7 @@ extension APIRouter {
             remote,
             intoProjectWithKey: try body.requiredString("project"),
             title: try body.string("title"),
+            body: try body.string("body") ?? "",
             createdBy: request.creator
         )
         return changed(try await issueResponse(result.issue, status: result.isNew ? 201 : 200))

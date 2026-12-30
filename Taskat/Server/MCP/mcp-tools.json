@@ -523,7 +523,7 @@
     {
       "name": "import_issue",
       "title": "リモートの Issue の取り込み",
-      "description": "リモート（Jira、GitHub Issues など）の Issue を、同期の Issue として取り込む。まだ Taskat にないリモートの Issue を起票するときや、まとめて取り込み直すときに使う。すでにある同期の Issue の記録を課題キーで更新するときは update_remote を使う。service と external_id が同じ同期の Issue があれば、取り込み元のリモートの状態と同期した日時だけを更新し、Taskat の値（タイトル、ステータスなど）は変えない。なければ project に作る。タイトルは title、省けば remote_title を使い、ステータスは remote_category と同じカテゴリの一番左のステータスにする。完了かどうか（ステータスのカテゴリが done か）が Taskat とリモートで食い違うと needs_review が true になる。未着手と進行中の違いは食い違いとしない。食い違いは、利用者がリモートか Taskat のどちらかを直して揃える。揃えたあとでリモートの状態を記録し直すと、食い違いが消える。タイトルは比べない。",
+      "description": "リモート（Jira、GitHub Issues など）の Issue を、同期の Issue として取り込む。まだ Taskat にないリモートの Issue を起票するときや、まとめて取り込み直すときに使う。すでにある同期の Issue の記録を課題キーで更新するときは update_remote を使う。service と external_id が同じ同期の Issue があれば、取り込み元のリモートの状態と同期した日時だけを更新し、Taskat の値（タイトル、説明、ステータスなど）は変えない。なければ project に作る。リモートの説明を読めたら body に渡す。タイトルは title、省けば remote_title を使い、ステータスは remote_category と同じカテゴリの一番左のステータスにする。完了かどうか（ステータスのカテゴリが done か）が Taskat とリモートで食い違うと needs_review が true になる。未着手と進行中の違いは食い違いとしない。食い違いは、利用者がリモートか Taskat のどちらかを直して揃える。揃えたあとでリモートの状態を記録し直すと、食い違いが消える。タイトルは比べない。",
       "rest": {
         "method": "POST",
         "path": "/api/issues/import"
@@ -580,6 +580,10 @@
           "title": {
             "type": "string",
             "description": "新しく作るときの Taskat のタイトル（50 文字以内）。省くと remote_title を使う。remote_title が 50 文字を超えるときは指定する。"
+          },
+          "body": {
+            "type": "string",
+            "description": "新しく作るときの説明（Markdown 可）。リモートの説明をそのまま渡す。すでに同期の Issue があるときは使わない。"
           }
         }
       }
