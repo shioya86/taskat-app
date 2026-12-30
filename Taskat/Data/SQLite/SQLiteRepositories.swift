@@ -62,8 +62,11 @@ nonisolated struct SQLiteCommentRepository: CommentRepository {
 nonisolated struct SQLiteStatusRepository: StatusRepository {
     let store: SQLiteStore
 
-    func fetch() async throws -> StatusList? { try await store.run { try $0.statusList() } }
-    func save(_ statusList: StatusList) async throws { try await store.run { try $0.saveStatusList(statusList) } }
+    func fetchAll() async throws -> [Project.ID: StatusList] { try await store.run { try $0.statusLists() } }
+    func save(_ statusList: StatusList, projectID: Project.ID) async throws {
+        try await store.run { try $0.saveStatusList(statusList, projectID: projectID) }
+    }
+    func deleteAll(projectID: Project.ID) async throws { try await store.run { try $0.deleteStatuses(projectID: projectID) } }
 }
 
 nonisolated struct SQLiteLabelRepository: LabelRepository {

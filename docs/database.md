@@ -65,8 +65,8 @@ sqlite3 -readonly "$HOME/Library/Containers/com.shioya86.Taskat/Data/Library/App
 | `checklist_items` | チェックリストの項目 | `issue_id`、`text`、`state`、`note`、`prerequisite`、`due_date`、`sort_order` |
 | `issue_remotes` | 同期の Issue の取り込み元と、最後に同期したときの状態 | `issue_id`、`service`、`external_id`、`url`、`status`、`category`、`title`、`synced_at` |
 | `comments` | コメント | `issue_id`、`body`、`created_at`、`created_by` |
-| `statuses` | ステータス | `name`、`category`、`sort_order` |
+| `statuses` | プロジェクトのステータス（カンバンの列） | `project_id`、`name`、`category`、`sort_order` |
 | `labels` | ラベル | `name`、`body`、`color`、`project_id`（`NULL` ならすべてのプロジェクトで使う） |
 
-表の形の版は `PRAGMA user_version` で読める。今の版は 4 である。
+表の形の版は `PRAGMA user_version` で読める。今の版は 5 である。
 Taskat の新しい版で、表の形が変わることがある。

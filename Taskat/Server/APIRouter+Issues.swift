@@ -70,7 +70,7 @@ extension APIRouter {
         let issue = try await useCases.issues.create(
             projectID: project.id,
             title: try body.requiredString("title"),
-            statusID: try await body.string("status").asyncMap { try await useCases.statuses.find($0).id },
+            statusID: try await body.string("status").asyncMap { try await useCases.statuses.find($0, in: project.id).id },
             body: try body.string("body") ?? "",
             startDate: try body.date("start_date"),
             dueDate: try body.date("due_date"),
@@ -155,7 +155,7 @@ extension APIRouter {
     func moveIssue(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
         let issue = try await issue(parameters)
         let body = try RequestBody(request.body)
-        let status = try await useCases.statuses.find(try body.requiredString("status"))
+        let status = try await useCases.statuses.find(try body.requiredString("status"), in: issue.projectID)
         let target = try await body.string("before").asyncMap { try await useCases.issues.find(key: $0) }
         _ = try await useCases.issues.move(
             issue.id,
@@ -330,7 +330,7 @@ extension APIRouter {
     private func issueContext(commentCounts: [Issue.ID: Int]) async throws -> IssueContext {
         IssueContext(
             projects: Dictionary(uniqueKeysWithValues: try await useCases.projects.list().map { ($0.id, $0) }),
-            statusList: try await useCases.statuses.load(),
+            statusLists: try await useCases.statuses.load(),
             labels: Dictionary(uniqueKeysWithValues: try await useCases.labels.list().map { ($0.id, $0) }),
             commentCounts: commentCounts
         )

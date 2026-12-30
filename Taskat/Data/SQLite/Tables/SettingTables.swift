@@ -16,27 +16,34 @@ import Foundation
 // MARK: - ステータス
 
 nonisolated extension SQLiteConnection {
-    /// ステータスの一覧。まだ一度も保存していなければ `nil`。
-    func statusList() throws -> StatusList? {
-        let statuses = try query("SELECT * FROM statuses ORDER BY sort_order") { row in
-            try Status(
-                id: row.id("id"),
-                name: row.text("name"),
-                category: StoredDataError.decode(row.text("category"), as: StatusCategory.self, field: "ステータスのカテゴリ")
+    /// すべてのプロジェクトのステータスの一覧。まだ保存していないプロジェクトは含まない。
+    func statusLists() throws -> [UUID: StatusList] {
+        let rows = try query("SELECT * FROM statuses ORDER BY sort_order") { row in
+            try (
+                projectID: row.id("project_id"),
+                status: Status(
+                    id: row.id("id"),
+                    name: row.text("name"),
+                    category: StoredDataError.decode(row.text("category"), as: StatusCategory.self, field: "ステータスのカテゴリ")
+                )
             )
         }
-        return statuses.isEmpty ? nil : try StatusList(statuses)
+        return try Dictionary(grouping: rows, by: \.projectID).mapValues { try StatusList($0.map(\.status)) }
     }
 
-    /// ステータスの一覧の全体を置き換える。
-    func saveStatusList(_ statusList: StatusList) throws {
-        try execute("DELETE FROM statuses")
+    /// プロジェクトのステータスの一覧の全体を置き換える。
+    func saveStatusList(_ statusList: StatusList, projectID: UUID) throws {
+        try deleteStatuses(projectID: projectID)
         for (order, status) in statusList.statuses.enumerated() {
             try execute(
-                "INSERT INTO statuses (id, name, category, sort_order) VALUES (?, ?, ?, ?)",
-                [.id(status.id), .text(status.name), .text(status.category.rawValue), .integer(order)]
+                "INSERT INTO statuses (id, project_id, name, category, sort_order) VALUES (?, ?, ?, ?, ?)",
+                [.id(status.id), .id(projectID), .text(status.name), .text(status.category.rawValue), .integer(order)]
             )
         }
+    }
+
+    func deleteStatuses(projectID: UUID) throws {
+        try execute("DELETE FROM statuses WHERE project_id = ?", [.id(projectID)])
     }
 }
 

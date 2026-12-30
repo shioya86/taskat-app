@@ -76,13 +76,28 @@ nonisolated protocol CommentRepository: Sendable {
     func deleteAll(issueIDs: Set<Issue.ID>) async throws
 }
 
-/// ステータスの一覧の保存先。
+/// プロジェクトごとのステータスの一覧の保存先。
 nonisolated protocol StatusRepository: Sendable {
-    /// 保存されているステータスの一覧を返す。まだ一度も保存していなければ `nil`。
-    func fetch() async throws -> StatusList?
+    /// すべてのプロジェクトのステータスの一覧を返す。まだ保存していないプロジェクトは含まない。
+    func fetchAll() async throws -> [Project.ID: StatusList]
 
-    /// ステータスの一覧を保存する。一覧全体を置き換える。
-    func save(_ statusList: StatusList) async throws
+    /// プロジェクトのステータスの一覧を保存する。そのプロジェクトの一覧全体を置き換える。
+    func save(_ statusList: StatusList, projectID: Project.ID) async throws
+
+    /// プロジェクトのステータスをすべて削除する。
+    func deleteAll(projectID: Project.ID) async throws
+}
+
+nonisolated extension StatusRepository {
+    /// プロジェクトのステータスの一覧を返す。まだ保存していなければ、初期値（To Do、In Progress、Done）を保存して返す。
+    func list(projectID: Project.ID) async throws -> StatusList {
+        if let statusList = try await fetchAll()[projectID] {
+            return statusList
+        }
+        let defaults = StatusList.defaults()
+        try await save(defaults, projectID: projectID)
+        return defaults
+    }
 }
 
 /// ラベルの保存先。

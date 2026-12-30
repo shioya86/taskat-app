@@ -14,7 +14,7 @@ import Foundation
 /// 表の形を変えたら、利用者向けの文書（`docs/database.md`）も直す。
 nonisolated enum SQLiteSchema {
     /// 版 1 から順に並べる。配列の n 番目（0 始まり）が、版 n から版 n + 1 への手順になる。
-    private static let migrations = [version1, version2, version3, version4]
+    private static let migrations = [version1, version2, version3, version4, version5]
 
     /// まだ実行していない手順を順に実行し、使える状態にする。
     ///
@@ -167,6 +167,49 @@ nonisolated enum SQLiteSchema {
     DROP INDEX issues_initiative_id;
     ALTER TABLE issues DROP COLUMN initiative_id;
     DROP TABLE initiatives;
+    """
+
+    // ステータスをプロジェクトの持ち物にする。今の一覧をプロジェクトごとに写し、Issue を自分のプロジェクトのものに付け替える。
+    // そのプロジェクトで使っていないステータスは、同じカテゴリのものがほかに残るときだけ外す。
+    // 同じカテゴリのどれも使っていなければ、初期値の名前のもの、それがなければ一番右のものを残す。
+    private static let version5 = """
+    CREATE TABLE project_statuses (
+        id TEXT PRIMARY KEY NOT NULL,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        sort_order INTEGER NOT NULL,
+        old_id TEXT NOT NULL
+    );
+    INSERT INTO project_statuses (id, project_id, name, category, sort_order, old_id)
+    SELECT
+        hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-'
+            || substr('89AB', 1 + (random() & 3), 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)),
+        projects.id,
+        statuses.name,
+        statuses.category,
+        ROW_NUMBER() OVER (PARTITION BY projects.id ORDER BY statuses.sort_order) - 1,
+        statuses.id
+    FROM projects CROSS JOIN statuses
+    WHERE EXISTS (
+        SELECT 1 FROM issues WHERE issues.project_id = projects.id AND issues.status_id = statuses.id
+    ) OR (
+        NOT EXISTS (
+            SELECT 1 FROM issues JOIN statuses AS used ON used.id = issues.status_id
+            WHERE issues.project_id = projects.id AND used.category = statuses.category
+        ) AND statuses.id = (
+            SELECT kept.id FROM statuses AS kept WHERE kept.category = statuses.category
+            ORDER BY kept.name IN ('To Do', 'In Progress', 'Done') DESC, kept.sort_order DESC LIMIT 1
+        )
+    );
+    UPDATE issues SET status_id = COALESCE((
+        SELECT project_statuses.id FROM project_statuses
+        WHERE project_statuses.project_id = issues.project_id AND project_statuses.old_id = issues.status_id
+    ), status_id);
+    DROP TABLE statuses;
+    ALTER TABLE project_statuses DROP COLUMN old_id;
+    ALTER TABLE project_statuses RENAME TO statuses;
+    CREATE INDEX statuses_project_id ON statuses(project_id);
     """
 }
 

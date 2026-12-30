@@ -19,7 +19,9 @@ final class BoardViewModel {
     @ObservationIgnored private let useCases: UseCases
 
     private(set) var projects: [Project] = []
-    private(set) var statusList: StatusList
+
+    /// プロジェクトごとのステータスの一覧。
+    private(set) var statusLists: [Project.ID: StatusList] = [:]
     private(set) var issues: [Issue] = []
 
     /// ラベルの一覧。名前順に並べて持つ。
@@ -108,9 +110,9 @@ final class BoardViewModel {
     /// - Parameter snapshot: 初めから表示するデータ。プレビューで、読み込みを待たずに表示するために渡す。
     init(useCases: UseCases, snapshot: Snapshot? = nil) {
         self.useCases = useCases
-        self.statusList = snapshot?.statusList ?? .defaults()
         if let snapshot {
             projects = snapshot.projects
+            statusLists = snapshot.statusLists
             issues = snapshot.issues
             labels = snapshot.labels
             comments = snapshot.comments
@@ -120,7 +122,7 @@ final class BoardViewModel {
     /// 初めから表示するデータ。
     struct Snapshot {
         var projects: [Project]
-        var statusList: StatusList
+        var statusLists: [Project.ID: StatusList]
         var issues: [Issue]
         var labels: [IssueLabel]
         var comments: [IssueComment]
@@ -129,7 +131,7 @@ final class BoardViewModel {
     /// すべてのデータを読み込む。アプリの起動時に呼ぶ。
     func load() async {
         do {
-            statusList = try await useCases.statuses.load()
+            statusLists = try await useCases.statuses.load()
             projects = try await useCases.projects.list()
             issues = try await useCases.issues.list()
             labels = try await useCases.labels.list()
@@ -154,8 +156,6 @@ final class BoardViewModel {
             "タイムライン"
         case .report:
             "レポート"
-        case .statuses:
-            "ステータス"
         case .labels:
             "ラベル"
         case nil:
@@ -215,9 +215,14 @@ final class BoardViewModel {
         }
     }
 
-    /// カンバンの列。左から右の順。
-    var statuses: [Status] {
-        statusList.statuses
+    /// プロジェクトのカンバンの列。左から右の順。
+    func statuses(in projectID: Project.ID) -> [Status] {
+        statusLists[projectID]?.statuses ?? []
+    }
+
+    /// すべてのプロジェクトのステータス。並び順は決めない。
+    var allStatuses: [Status] {
+        statusLists.values.flatMap(\.statuses)
     }
 
     /// プロジェクトごとのカンバンを縦に並べて表示するか。「すべて」と「すぐやる」を選んでいるときに並べる。
@@ -235,15 +240,10 @@ final class BoardViewModel {
         selectedItem == .report
     }
 
-    /// カンバンの代わりに、すべてのプロジェクトに共通の項目（ステータス、ラベル）の一覧を表示しているか。
-    var isShowingSharedSettings: Bool {
-        selectedItem == .statuses || selectedItem == .labels
-    }
-
     /// サイドバーの選択に合うプロジェクトのカンバン。サイドバーの並び順で返す。Issue のないプロジェクトも含める。
     var projectBoards: [ProjectBoard] {
         visibleProjects.map { project in
-            let groups = statuses.map { status in
+            let groups = statuses(in: project.id).map { status in
                 IssueGroup(project: project, status: status, issues: cellIssues(projectID: project.id, statusID: status.id))
             }
             return ProjectBoard(project: project, groups: groups)
@@ -253,6 +253,11 @@ final class BoardViewModel {
     /// 開いているカンバンの Issue のうち、絞り込みで隠れているもの。
     var hiddenIssues: [Issue] {
         issueFilter.isActive ? boardIssues.filter { !matchesFilter($0) } : []
+    }
+
+    /// ラベルで絞り込めるか。ラベルはプロジェクトごとに持つため、すべてのプロジェクトが並ぶ「すべて」では絞り込まない。
+    var canFilterByLabel: Bool {
+        selectedItem != .allIssues
     }
 
     /// 絞り込みで選べるラベル。開いているカンバンのプロジェクトで使えるものだけを、名前順に並べる。
@@ -323,14 +328,14 @@ final class BoardViewModel {
         case .project(let id):
             // アーカイブしたプロジェクトも、サイドバーの「アーカイブ済み」から選べば表示する。
             projects.filter { $0.id == id }
-        case .timeline, .report, .statuses, .labels, nil:
+        case .timeline, .report, .labels, nil:
             []
         }
     }
 
     /// Issue が属するステータス。
     func status(of issue: Issue) -> Status? {
-        statusList.status(id: issue.statusID)
+        statusLists.status(of: issue)
     }
 
     /// Issue が完了のカテゴリのステータスにあるかどうか。
@@ -405,8 +410,20 @@ final class BoardViewModel {
     }
 
     /// Issue の追加画面で、初めに選んでおくステータス。列の見出しの追加のボタンから開いたときはその列、それ以外は一番左の列。
-    var defaultStatusIDForNewIssue: Status.ID {
-        newIssueStatusID ?? statusList.first.id
+    var defaultStatusIDForNewIssue: Status.ID? {
+        newIssueStatusID ?? defaultProjectIDForNewIssue.flatMap { statusLists[$0]?.first.id }
+    }
+
+    /// Issue の追加画面でプロジェクトを選び直したときに、選んでおくステータス。
+    /// 選んでいたものと同じ名前か、同じカテゴリのものにする。すでにそのプロジェクトのものなら変えない。
+    func statusID(matching statusID: Status.ID?, in projectID: Project.ID) -> Status.ID? {
+        guard let list = statusLists[projectID] else {
+            return nil
+        }
+        guard let status = allStatuses.first(where: { $0.id == statusID }) else {
+            return list.first.id
+        }
+        return list.status(id: status.id)?.id ?? list.counterpart(of: status).id
     }
 
     /// 列の見出しの追加のボタンから、そのプロジェクトと列を選んだ状態で、Issue の追加画面を開く。
@@ -557,6 +574,7 @@ final class BoardViewModel {
         let project = try await serialized {
             try await self.useCases.projects.create(name: name, key: key, body: body, links: links, color: color, icon: icon)
         }
+        statusLists[project.id] = try await useCases.statuses.load(projectID: project.id)
         projects = try await useCases.projects.list()
         selectedItem = .project(project.id)
     }
@@ -725,51 +743,51 @@ final class BoardViewModel {
 
     // MARK: - ステータス
 
-    /// ステータスを一番右に追加する。
+    /// ステータスを、プロジェクトのカンバンの一番右に追加する。
     ///
-    /// - Throws: 名前が空、長すぎる、ほかのステータスと同じ名前のときは `DomainError`。
-    func addStatus(name: String, category: StatusCategory) async throws {
-        statusList = try await serialized {
-            try await self.useCases.statuses.add(name: name, category: category)
+    /// - Throws: 名前が空、長すぎる、同じプロジェクトのほかのステータスと同じ名前のときは `DomainError`。
+    func addStatus(to projectID: Project.ID, name: String, category: StatusCategory) async throws {
+        statusLists[projectID] = try await serialized {
+            try await self.useCases.statuses.add(name: name, category: category, to: projectID)
         }
     }
 
     /// ステータスの名前とカテゴリをまとめて変更する。完了のカテゴリから変えたときは、Issue の完了理由が外れる。
     ///
-    /// - Throws: 名前が空、長すぎる、ほかのステータスと同じ名前のときは `DomainError`。
-    func updateStatus(_ statusID: Status.ID, name: String, category: StatusCategory) async throws {
+    /// - Throws: 名前が空、長すぎる、同じプロジェクトのほかのステータスと同じ名前のときは `DomainError`。
+    func updateStatus(_ statusID: Status.ID, in projectID: Project.ID, name: String, category: StatusCategory) async throws {
         let result = try await serialized {
-            try await self.useCases.statuses.update(statusID, name: name, category: category)
+            try await self.useCases.statuses.update(statusID, in: projectID, name: name, category: category)
         }
-        statusList = result.statusList
+        statusLists[projectID] = result.statusList
         apply(result.changedIssues)
     }
 
-    /// ステータスの一覧で、並び順を変える。カンバンの列も同じ順に並ぶ。
+    /// プロジェクトのステータスの並び順を変える。カンバンの列も同じ順に並ぶ。
     ///
     /// 引数の意味は SwiftUI の `onMove` と同じ。ドラッグした行がすぐに動くよう、手元の並び順を先に変えてから保存する。
-    func moveStatuses(fromOffsets source: IndexSet, toOffset destination: Int) {
-        var ordered = statusList.statuses
+    func moveStatuses(in projectID: Project.ID, fromOffsets source: IndexSet, toOffset destination: Int) {
+        var ordered = statuses(in: projectID)
         ordered.move(fromOffsets: source, toOffset: destination)
         if let reordered = try? StatusList(ordered) {
-            statusList = reordered
+            statusLists[projectID] = reordered
         }
 
         let order = ordered.map(\.id)
         perform {
-            self.statusList = try await self.useCases.statuses.reorder(order)
+            self.statusLists[projectID] = try await self.useCases.statuses.reorder(order, in: projectID)
         }
     }
 
-    /// ステータスを削除する。Issue が残っていれば、`destinationID` のステータスの列へ移す。
+    /// ステータスを削除する。Issue が残っていれば、同じプロジェクトの `destinationID` のステータスの列へ移す。
     ///
     /// - Throws: 最後の 1 つ、Issue が残っているのに移動先がないときは `DomainError`。
-    func deleteStatus(_ statusID: Status.ID, movingIssuesTo destinationID: Status.ID?) async throws {
+    func deleteStatus(_ statusID: Status.ID, in projectID: Project.ID, movingIssuesTo destinationID: Status.ID?) async throws {
         let result = try await serialized {
-            try await self.useCases.statuses.delete(statusID, movingIssuesTo: destinationID)
+            try await self.useCases.statuses.delete(statusID, in: projectID, movingIssuesTo: destinationID)
         }
         withAnimation {
-            statusList = result.statusList
+            statusLists[projectID] = result.statusList
             apply(result.movedIssues)
         }
     }
@@ -855,9 +873,15 @@ final class BoardViewModel {
         }
         let carriedOver = labels.carriedOver(issue.labelIDs, to: projectID)
         let keptNames = labels.filter { carriedOver.contains($0.id) }.map(\.name)
+        var newStatus: Status?
+        if let status = status(of: issue), let destination = statusLists[projectID]?.counterpart(of: status),
+           !destination.name.isSameName(as: status.name) {
+            newStatus = destination
+        }
         pendingProjectChange = PendingProjectChange(
             issue: issue,
             project: project,
+            newStatus: newStatus,
             removedLabels: labels(of: issue).filter { label in !keptNames.contains { $0.isSameName(as: label.name) } }
         )
     }
@@ -956,7 +980,7 @@ final class BoardViewModel {
     /// 完了のカテゴリ以外から完了のカテゴリへ移すか。移すなら、完了理由を選んでもらう。
     private func needsResolution(_ issueID: Issue.ID, toStatus statusID: Status.ID) -> Bool {
         guard let issue = issues.first(where: { $0.id == issueID }),
-              let destination = statuses.first(where: { $0.id == statusID }) else {
+              let destination = statusLists[issue.projectID]?.status(id: statusID) else {
             return false
         }
         return destination.category == .done && status(of: issue)?.category != .done
@@ -1182,16 +1206,22 @@ struct PendingProjectChange {
     let issue: Issue
     let project: Project
 
+    /// 移動先に同じ名前の列がないときに、代わりに入る列。同じ名前の列に入るなら `nil`。
+    let newStatus: Status?
+
     /// 移動先に同じ名前のラベルがなく、外れるラベル。
     let removedLabels: [IssueLabel]
 
     /// 確認の本文。
     var message: String {
-        let keyMessage = "課題キーが新しくなり、\(issue.key) では開けなくなります。"
-        guard !removedLabels.isEmpty else {
-            return keyMessage
+        var message = "課題キーが新しくなり、\(issue.key) では開けなくなります。"
+        if let newStatus {
+            message += "移動先に同じ名前の列がないため、「\(newStatus.name)」に入ります。"
         }
-        return keyMessage + "移動先にないラベル（\(removedLabels.map(\.name).joined(separator: "、"))）は外れます。"
+        if !removedLabels.isEmpty {
+            message += "移動先にないラベル（\(removedLabels.map(\.name).joined(separator: "、"))）は外れます。"
+        }
+        return message
     }
 }
 

@@ -12,7 +12,7 @@ import Foundation
 /// 複数のデータにまたがる規則を守る。
 /// - 番号の採番（リポジトリに振らせる）
 /// - アーカイブしたプロジェクトへの追加と移動の拒否
-/// - 移動先のステータスが存在するかの確認（付けるラベルのうち、存在しないものは外す）
+/// - 移動先のステータスが、Issue のプロジェクトにあるかの確認（付けるラベルのうち、存在しないものは外す）
 /// - ほかのプロジェクトのラベルを付けることの拒否
 /// - 列内の順序の振り直し
 ///
@@ -37,7 +37,7 @@ nonisolated struct IssueUseCases: Sendable {
     /// - Throws: 指定されたプロジェクト、ステータス、ラベルがないときは `DomainError`。
     func list(matching query: IssueQuery) async throws -> [Issue] {
         let allProjects = try await projects.fetchAll()
-        let statusList = try await statusList()
+        let statusLists = try await statuses.fetchAll()
 
         var projectIDs = Set(allProjects.filter { query.includeArchived || !$0.isArchived }.map(\.id))
         if let projectKey = query.projectKey {
@@ -45,15 +45,20 @@ nonisolated struct IssueUseCases: Sendable {
             projectIDs = [try await projects.find(key: projectKey).id]
         }
 
-        var statusIDs = Set(statusList.statuses.map(\.id))
+        // 別々のプロジェクトに同じ名前のステータスがあれば、どれにある Issue も返す。
+        var requiredStatusIDs: Set<Status.ID>?
         if let statusName = query.statusName {
-            guard let status = statusList.status(named: statusName) else {
-                throw DomainError.statusNameNotFound(statusName)
+            let lists = allProjects.filter { projectIDs.contains($0.id) }.compactMap { statusLists[$0.id] }
+            let matches = lists.compactMap { $0.status(named: statusName) }
+            guard !matches.isEmpty else {
+                let names = lists.flatMap(\.statuses).map(\.name).reduce(into: [String]()) { names, name in
+                    if !names.contains(where: { $0.isSameName(as: name) }) {
+                        names.append(name)
+                    }
+                }
+                throw DomainError.statusNameNotFound(statusName, available: names)
             }
-            statusIDs = [status.id]
-        }
-        if let category = query.category {
-            statusIDs = statusIDs.filter { statusList.status(id: $0)?.category == category }
+            requiredStatusIDs = Set(matches.map(\.id))
         }
 
         // 別々のプロジェクトに同じ名前のラベルがあれば、どれが付いた Issue も返す。
@@ -68,18 +73,21 @@ nonisolated struct IssueUseCases: Sendable {
         }
 
         let projectOrder = Dictionary(uniqueKeysWithValues: allProjects.enumerated().map { ($1.id, $0) })
-        let statusOrder = Dictionary(uniqueKeysWithValues: statusList.statuses.enumerated().map { ($1.id, $0) })
+        let statusOrder = Dictionary(uniqueKeysWithValues: statusLists.values.flatMap { list in
+            list.statuses.enumerated().map { ($1.id, $0) }
+        })
         return try await issues.fetchAll()
             .filter { issue in
                 projectIDs.contains(issue.projectID)
-                    && statusIDs.contains(issue.statusID)
+                    && requiredStatusIDs?.contains(issue.statusID) ?? true
+                    && query.category.map { statusLists.category(of: issue) == $0 } ?? true
                     && requiredLabelIDs.map { !issue.labelIDs.isDisjoint(with: $0) } ?? true
                     && query.priority.map { issue.priority == $0 } ?? true
-                    && query.isDueSoon.map { issue.isDueSoon(statusCategory: statusList.category(of: issue)) == $0 } ?? true
+                    && query.isDueSoon.map { issue.isDueSoon(statusCategory: statusLists.category(of: issue)) == $0 } ?? true
                     && query.isFlagged.map { issue.isFlagged == $0 } ?? true
                     && query.isSynced.map { issue.isSynced == $0 } ?? true
                     && query.needsReview.map { needsReview in
-                        let mismatches = issue.remoteMismatches(statusCategory: statusList.category(of: issue))
+                        let mismatches = issue.remoteMismatches(statusCategory: statusLists.category(of: issue))
                         return mismatches.isEmpty != needsReview
                     } ?? true
             }
@@ -132,7 +140,7 @@ nonisolated struct IssueUseCases: Sendable {
             throw DomainError.projectArchived(name: project.name)
         }
         let labelIDs = try await usableLabelIDs(labelIDs, projectID: projectID)
-        let statusList = try await statusList()
+        let statusList = try await statuses.list(projectID: projectID)
         let status: Status
         if let statusID {
             guard let found = statusList.status(id: statusID) else {
@@ -211,7 +219,7 @@ nonisolated struct IssueUseCases: Sendable {
             return (existing, false)
         }
         let projectID = try await projects.find(key: projectKey).id
-        let statusList = try await statusList()
+        let statusList = try await statuses.list(projectID: projectID)
         let status = statusList.statuses.first { $0.category == remote.category } ?? statusList.first
         var issue: Issue
         do {
@@ -266,14 +274,16 @@ nonisolated struct IssueUseCases: Sendable {
     /// - Throws: Issue がない、タイトルが規則に違反している、完了のカテゴリでないのに完了理由を指定した、
     ///   ほかのプロジェクトのラベルを指定した、開始日が期限より後になる、ほかの操作で変更されていたときは `DomainError`。
     func update(_ issueID: Issue.ID, with changes: IssueChanges, expectedUpdatedAt: Date? = nil) async throws -> Issue {
+        let projectID = try await find(issueID).projectID
         var labelIDs = changes.labelIDs
         if let requested = labelIDs {
-            labelIDs = try await usableLabelIDs(requested, projectID: find(issueID).projectID)
+            labelIDs = try await usableLabelIDs(requested, projectID: projectID)
         }
-        let statusList = try await statusList()
+        let statusList = try await statuses.list(projectID: projectID)
         return try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { issue in
             if let resolution = changes.resolution {
-                try issue.changeResolution(to: resolution, statusCategory: statusList.category(of: issue))
+                let category = statusList.status(id: issue.statusID)?.category ?? .todo
+                try issue.changeResolution(to: resolution, statusCategory: category)
             }
             if let title = changes.title {
                 try issue.retitle(to: title)
@@ -444,7 +454,7 @@ nonisolated struct IssueUseCases: Sendable {
     /// 完了のカテゴリのステータスへ移すときは、`resolution` で完了理由を付けられる。
     /// 省くと今の完了理由を保ち、なければ「完了」にする。同じ列の中で動かすときに渡すと、完了理由だけを変える。
     ///
-    /// - Throws: Issue がなければ `DomainError.issueNotFound`、ステータスがなければ `DomainError.statusNotFound`。
+    /// - Throws: Issue がなければ `DomainError.issueNotFound`、Issue のプロジェクトにステータスがなければ `DomainError.statusNotFound`。
     ///   完了のカテゴリでないステータスへ移すときに `resolution` を渡すと `DomainError.resolutionRequiresDoneStatus`。
     func move(
         _ issueID: Issue.ID,
@@ -458,7 +468,7 @@ nonisolated struct IssueUseCases: Sendable {
         guard targetID != issueID else {
             return []
         }
-        guard let status = try await statusList().status(id: statusID) else {
+        guard let status = try await statuses.list(projectID: moving.projectID).status(id: statusID) else {
             throw DomainError.statusNotFound(id: statusID)
         }
         if resolution != nil && status.category != .done {
@@ -490,7 +500,9 @@ nonisolated struct IssueUseCases: Sendable {
         return changed
     }
 
-    /// Issue を別のプロジェクトへ移す。ステータスは変えず、移動先の同じ列の末尾に入れる。
+    /// Issue を別のプロジェクトへ移し、移動先の列の末尾に入れる。
+    ///
+    /// 列は、同じ名前のステータスにする。なければ同じカテゴリの一番左、それもなければ一番左にする。
     ///
     /// 課題キーは、移動先のプロジェクトで新しく振る。前の課題キーでは開けなくなり、その番号は使い回さない。
     /// 移す前のプロジェクトのラベルは、移動先に同じ名前のラベルがあればそれに替え、なければ外す。
@@ -518,12 +530,16 @@ nonisolated struct IssueUseCases: Sendable {
         let sourceColumn = try await issues.fetchAll(projectID: moving.projectID)
             .filter { $0.statusID == statusID && $0.id != issueID }
             .sorted { $0.position < $1.position }
-        let position = try await issues.fetchAll(projectID: projectID).count { $0.statusID == statusID }
+        let destinationList = try await statuses.list(projectID: projectID)
+        let destination = try await statuses.list(projectID: moving.projectID).status(id: statusID)
+            .map(destinationList.counterpart(of:)) ?? destinationList.first
+        let position = try await issues.fetchAll(projectID: projectID).count { $0.statusID == destination.id }
         let labelIDs = try await labels.fetchAll().carriedOver(moving.labelIDs, to: projectID)
 
         let number = try await projects.nextIssueNumber(for: projectID)
         moving.changeLabels(to: labelIDs)
         moving.changeProject(to: projectID, key: try IssueKey(projectKey: project.key, number: number))
+        moving.changeStatus(to: destination)
         moving.updatePosition(position)
 
         let changed = [moving] + renumbered(sourceColumn)
@@ -590,20 +606,5 @@ nonisolated struct IssueUseCases: Sendable {
             throw DomainError.labelNotAvailable(name: label.name, project: project?.name ?? "")
         }
         return Set(requested.map(\.id))
-    }
-
-    private func statusList() async throws -> StatusList {
-        guard let statusList = try await statuses.fetch() else {
-            // 起動時にステータスの一覧を用意するため、通常は起きない。
-            return StatusList.defaults()
-        }
-        return statusList
-    }
-}
-
-nonisolated private extension StatusList {
-    /// Issue のステータスのカテゴリ。ステータスが見つからなければ（通常は起きない）未着手として扱う。
-    func category(of issue: Issue) -> StatusCategory {
-        status(id: issue.statusID)?.category ?? .todo
     }
 }

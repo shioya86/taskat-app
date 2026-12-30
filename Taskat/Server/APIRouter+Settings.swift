@@ -96,52 +96,58 @@ extension APIRouter {
 
     // MARK: - ステータス
 
-    func listStatuses() async throws -> HTTPResponse {
-        .json(200, ListDTO(try await useCases.statuses.load().statuses.map(StatusDTO.init)))
+    func listStatuses(_ parameters: Parameters) async throws -> HTTPResponse {
+        let list = try await useCases.statuses.load(projectID: try await project(parameters).id)
+        return .json(200, ListDTO(list.statuses.map(StatusDTO.init)))
     }
 
-    func createStatus(_ request: HTTPRequest) async throws -> HTTPResponse {
+    func createStatus(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let project = try await project(parameters)
         let body = try RequestBody(request.body)
-        let name = try body.requiredString("name")
         let list = try await useCases.statuses.add(
-            name: name,
-            category: try body.enumValue("category", as: StatusCategory.self) ?? .inProgress
+            name: try body.requiredString("name"),
+            category: try body.enumValue("category", as: StatusCategory.self) ?? .inProgress,
+            to: project.id
         )
         let status = list.statuses.last ?? list.first
         return changed(.json(201, StatusDTO(status)))
     }
 
     func updateStatus(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
-        let current = try await useCases.statuses.find(parameters["status"] ?? "")
+        let project = try await project(parameters)
+        let current = try await useCases.statuses.find(parameters["status"] ?? "", in: project.id)
         let body = try RequestBody(request.body)
         let (list, _) = try await useCases.statuses.update(
             current.id,
+            in: project.id,
             name: try body.string("name") ?? current.name,
             category: try body.enumValue("category", as: StatusCategory.self) ?? current.category
         )
         return changed(.json(200, StatusDTO(list.status(id: current.id) ?? current)))
     }
 
-    func reorderStatuses(_ request: HTTPRequest) async throws -> HTTPResponse {
+    func reorderStatuses(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let project = try await project(parameters)
         let body = try RequestBody(request.body)
         guard let references = try body.stringArray("statuses") else {
             throw RequestError("statuses にステータスの名前か id の配列を指定してください。")
         }
         var ids: [Status.ID] = []
         for reference in references {
-            ids.append(try await useCases.statuses.find(reference).id)
+            ids.append(try await useCases.statuses.find(reference, in: project.id).id)
         }
-        let list = try await useCases.statuses.reorder(ids)
+        let list = try await useCases.statuses.reorder(ids, in: project.id)
         return changed(.json(200, ListDTO(list.statuses.map(StatusDTO.init))))
     }
 
     func deleteStatus(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
-        let status = try await useCases.statuses.find(parameters["status"] ?? "")
+        let project = try await project(parameters)
+        let status = try await useCases.statuses.find(parameters["status"] ?? "", in: project.id)
         var destinationID: Status.ID?
         if let destination = request.query["move_to"] {
-            destinationID = try await useCases.statuses.find(destination).id
+            destinationID = try await useCases.statuses.find(destination, in: project.id).id
         }
-        _ = try await useCases.statuses.delete(status.id, movingIssuesTo: destinationID)
+        _ = try await useCases.statuses.delete(status.id, in: project.id, movingIssuesTo: destinationID)
         return changed(HTTPResponse(status: 204))
     }
 

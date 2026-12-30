@@ -61,8 +61,8 @@ nonisolated extension DomainError {
             "キー「\(key)」のプロジェクトはありません。"
         case .issueKeyNotFound(let key):
             "課題キー「\(key)」の Issue はありません。"
-        case .statusNameNotFound(let name):
-            "「\(name)」という名前のステータスはありません。"
+        case .statusNameNotFound(let name, let available):
+            "「\(name)」という名前のステータスはありません。使える名前：\(available.joined(separator: "、"))"
         case .labelNameNotFound(let name):
             "「\(name)」という名前のラベルはありません。"
         case .projectNotFound:

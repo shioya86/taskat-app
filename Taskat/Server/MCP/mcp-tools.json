@@ -348,7 +348,7 @@
           },
           "status": {
             "type": "string",
-            "description": "ステータスの名前（例：In Progress）。使える名前は list_statuses で確かめる。"
+            "description": "ステータスの名前（例：In Progress）。project を省くと、どのプロジェクトでもこの名前の列にある Issue を返す。使える名前は list_statuses で確かめる。"
           },
           "category": {
             "type": "string",
@@ -445,7 +445,7 @@
           },
           "status": {
             "type": "string",
-            "description": "作る列のステータスの名前か id。省くと一番左の列に作る。"
+            "description": "作る列のステータスの名前か id。そのプロジェクトのものに限る。省くと一番左の列に作る。"
           },
           "body": {
             "type": "string",
@@ -747,7 +747,7 @@
           },
           "status": {
             "type": "string",
-            "description": "移動先のステータスの名前か id。"
+            "description": "移動先のステータスの名前か id。Issue のプロジェクトのものに限る。使える名前は list_statuses で確かめる。"
           },
           "before": {
             "type": [
@@ -779,7 +779,7 @@
     {
       "name": "change_issue_project",
       "title": "Issue のプロジェクトの変更",
-      "description": "Issue を別のプロジェクトへ移す。ステータスは変えず、移動先の同じ列の末尾に入れる。コメント、チェックリスト、リンクなどは引き継ぐ。ラベルは、移動先に同じ名前のものがあればそれに替え、なければ外れる。課題キーは移動先のプロジェクトで新しく振られ、前の課題キーでは開けなくなる。以後は、返された key を使う。アーカイブしたプロジェクトへは移せない。",
+      "description": "Issue を別のプロジェクトへ移す。移動先の、同じ名前のステータスの列の末尾に入れる。同じ名前がなければ同じカテゴリの一番左、それもなければ一番左の列に入れる。コメント、チェックリスト、リンクなどは引き継ぐ。ラベルは、移動先に同じ名前のものがあればそれに替え、なければ外れる。課題キーは移動先のプロジェクトで新しく振られ、前の課題キーでは開けなくなる。以後は、返された key を使う。アーカイブしたプロジェクトへは移せない。",
       "rest": {
         "method": "PUT",
         "path": "/api/issues/{key}/project"
@@ -1185,27 +1185,35 @@
     {
       "name": "list_statuses",
       "title": "ステータスの一覧",
-      "description": "ステータス（カンバンの列）の一覧を、並び順で返す。各ステータスは、todo、inProgress、done のどれかのカテゴリに属する。",
+      "description": "プロジェクトのステータス（カンバンの列）の一覧を、並び順で返す。ステータスはプロジェクトごとに持つ。各ステータスは、todo、inProgress、done のどれかのカテゴリに属する。",
       "rest": {
         "method": "GET",
-        "path": "/api/statuses"
+        "path": "/api/projects/{project}/statuses"
       },
       "annotations": {
         "readOnlyHint": true
       },
       "inputSchema": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "project"
+        ]
       }
     },
     {
       "name": "create_status",
       "title": "ステータスの作成",
-      "description": "ステータスを作る。カンバンの一番右に列が増える。",
+      "description": "プロジェクトにステータスを作る。そのプロジェクトのカンバンの一番右に列が増える。ほかのプロジェクトは変わらない。",
       "rest": {
         "method": "POST",
-        "path": "/api/statuses"
+        "path": "/api/projects/{project}/statuses"
       },
       "annotations": {
         "destructiveHint": false
@@ -1213,6 +1221,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "project": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          },
           "name": {
             "type": "string",
             "description": "名前（20 文字以内）。"
@@ -1228,6 +1240,7 @@
           }
         },
         "required": [
+          "project",
           "name"
         ],
         "additionalProperties": false
@@ -1236,10 +1249,10 @@
     {
       "name": "update_status",
       "title": "ステータスの変更",
-      "description": "ステータスの、渡した項目だけを変える。カテゴリを done から別のカテゴリに変えると、そのステータスにある Issue の完了理由（resolution）と完了日時（completed_at）が外れる。別のカテゴリから done に変えると、そのステータスにある Issue に完了日時が記録される。",
+      "description": "プロジェクトのステータスの、渡した項目だけを変える。ほかのプロジェクトの同じ名前のステータスは変わらない。カテゴリを done から別のカテゴリに変えると、そのステータスにある Issue の完了理由（resolution）と完了日時（completed_at）が外れる。別のカテゴリから done に変えると、そのステータスにある Issue に完了日時が記録される。",
       "rest": {
         "method": "PATCH",
-        "path": "/api/statuses/{status}"
+        "path": "/api/projects/{project}/statuses/{status}"
       },
       "annotations": {
         "destructiveHint": true,
@@ -1248,6 +1261,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "project": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          },
           "status": {
             "type": "string",
             "description": "ステータスの名前か id。名前に / を含むときは id を指定する。"
@@ -1267,6 +1284,7 @@
           }
         },
         "required": [
+          "project",
           "status"
         ],
         "additionalProperties": false
@@ -1275,10 +1293,10 @@
     {
       "name": "reorder_statuses",
       "title": "ステータスの並べ替え",
-      "description": "渡した順に、ステータスを左から並べる。渡さなかったステータスは、その後ろに今の順で並ぶ。",
+      "description": "渡した順に、プロジェクトのステータスを左から並べる。渡さなかったステータスは、その後ろに今の順で並ぶ。",
       "rest": {
         "method": "PUT",
-        "path": "/api/statuses/order"
+        "path": "/api/projects/{project}/statuses/order"
       },
       "annotations": {
         "destructiveHint": true,
@@ -1287,6 +1305,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "project": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          },
           "statuses": {
             "type": "array",
             "items": {
@@ -1296,6 +1318,7 @@
           }
         },
         "required": [
+          "project",
           "statuses"
         ],
         "additionalProperties": false
@@ -1304,10 +1327,10 @@
     {
       "name": "delete_status",
       "title": "ステータスの削除",
-      "description": "ステータスを削除する。Issue が残っているときは、move_to で移動先を指定する。移した Issue は、移動先の列の末尾に元の順で入る。移動先が完了のカテゴリなら、「すぐやる」の印が外れる。最後の 1 つは削除できない。",
+      "description": "プロジェクトのステータスを削除する。Issue が残っているときは、move_to で移動先を指定する。移した Issue は、移動先の列の末尾に元の順で入る。移動先が完了のカテゴリなら、「すぐやる」の印が外れる。最後の 1 つは削除できない。",
       "rest": {
         "method": "DELETE",
-        "path": "/api/statuses/{status}"
+        "path": "/api/projects/{project}/statuses/{status}"
       },
       "annotations": {
         "destructiveHint": true,
@@ -1316,16 +1339,21 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "project": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          },
           "status": {
             "type": "string",
             "description": "ステータスの名前か id。名前に / を含むときは id を指定する。"
           },
           "move_to": {
             "type": "string",
-            "description": "残っている Issue の移動先のステータスの名前か id。"
+            "description": "残っている Issue の移動先の、同じプロジェクトのステータスの名前か id。"
           }
         },
         "required": [
+          "project",
           "status"
         ],
         "additionalProperties": false

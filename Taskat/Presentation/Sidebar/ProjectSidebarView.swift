@@ -90,10 +90,8 @@ struct ProjectSidebarView: View {
                 }
             }
 
-            // ステータスとラベルは、すべてのプロジェクトに共通のため、プロジェクトの外の区切りに置く。
+            // ラベルの一覧は、すべてのプロジェクトのものを並べるため、プロジェクトの外の区切りに置く。
             Section("共通") {
-                Label("ステータス", systemImage: "rectangle.split.3x1")
-                    .tag(SidebarItem.statuses)
                 Label("ラベル", systemImage: "tag")
                     .tag(SidebarItem.labels)
             }

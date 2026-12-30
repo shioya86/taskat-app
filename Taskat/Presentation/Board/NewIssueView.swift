@@ -9,7 +9,7 @@ import SwiftUI
 
 /// Issue の追加画面。シートとして表示する。
 ///
-/// ステータスは選ばせない。新しい Issue は一番左の列に入る。
+/// ステータスは、選んだプロジェクトのものから選ぶ。
 struct NewIssueView: View {
     let viewModel: BoardViewModel
 
@@ -88,7 +88,7 @@ struct NewIssueView: View {
                     }
                 }
                 Picker("ステータス", selection: $statusID) {
-                    ForEach(viewModel.statuses) { status in
+                    ForEach(projectID.map(viewModel.statuses(in:)) ?? []) { status in
                         Text(status.name)
                             .tag(Optional(status.id))
                     }
@@ -177,9 +177,10 @@ struct NewIssueView: View {
                 selectedLabelIDs.insert(label.id)
             }
         }
-        // プロジェクトを選び直したら、選んでいたラベルを、同じ名前のラベルに替えるか外す。
+        // プロジェクトを選び直したら、選んでいたステータスとラベルを、そのプロジェクトのものに替える。
         .onChange(of: projectID) { _, newProjectID in
             if let newProjectID {
+                statusID = viewModel.statusID(matching: statusID, in: newProjectID)
                 selectedLabelIDs = viewModel.labels.carriedOver(selectedLabelIDs, to: newProjectID)
             }
         }

@@ -292,7 +292,7 @@ nonisolated struct ListDTO<Item: Encodable & Sendable>: Encodable, Sendable {
 /// Issue を DTO に変えるための、関連するデータのまとまり。
 nonisolated struct IssueContext: Sendable {
     let projects: [Project.ID: Project]
-    let statusList: StatusList
+    let statusLists: [Project.ID: StatusList]
     let labels: [IssueLabel.ID: IssueLabel]
     let commentCounts: [Issue.ID: Int]
 
@@ -304,6 +304,7 @@ nonisolated struct IssueContext: Sendable {
 
     func dto(for issue: Issue) -> IssueDTO {
         let project = projects[issue.projectID]
+        let statusList = statusLists[issue.projectID] ?? .defaults()
         let status = statusList.status(id: issue.statusID) ?? statusList.first
         let mismatches = issue.remoteMismatches(statusCategory: status.category)
         return IssueDTO(

@@ -61,8 +61,8 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// 指定された課題キーの Issue が見つからない。
     case issueKeyNotFound(String)
 
-    /// 指定された名前のステータスが見つからない。
-    case statusNameNotFound(String)
+    /// 指定された名前のステータスが見つからない。`available` は、使えるステータスの名前。
+    case statusNameNotFound(String, available: [String])
 
     /// 指定された名前のラベルが見つからない。
     case labelNameNotFound(String)

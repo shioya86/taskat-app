@@ -246,7 +246,7 @@ struct IssueDetailView: View {
                 }
             }
             Picker("ステータス", selection: statusBinding) {
-                ForEach(viewModel.statuses) { status in
+                ForEach(viewModel.statuses(in: issue.projectID)) { status in
                     Text(status.name).tag(status.id)
                 }
             }

@@ -22,9 +22,6 @@ enum SidebarItem: Hashable {
     /// レポート。期間内に完了した Issue を、プロジェクトかラベルごとに並べる。
     case report
 
-    /// ステータスの一覧。すべてのプロジェクトに共通のカンバンの列を編集する。
-    case statuses
-
     /// ラベルの一覧。すべてのプロジェクトに共通のラベルを編集する。
     case labels
 }

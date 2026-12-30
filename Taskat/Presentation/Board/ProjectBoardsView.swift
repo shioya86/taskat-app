@@ -99,7 +99,7 @@ struct ProjectBoardsView: View {
 
     private func setCollapsed(_ collapsed: Bool, columnKey: String) {
         var state = collapsedColumns
-        state.removeMissing(projects: viewModel.projects, statuses: viewModel.statuses)
+        state.removeMissing(projects: viewModel.projects, statuses: viewModel.allStatuses)
         state.set(columnKey, collapsed: collapsed)
         withAnimation { collapsedColumns = state }
     }

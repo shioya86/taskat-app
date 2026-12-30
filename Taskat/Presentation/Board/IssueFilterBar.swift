@@ -39,7 +39,9 @@ struct IssueFilterBar: View {
                 .foregroundStyle(.secondary)
             Toggle("優先度 高", isOn: $viewModel.issueFilter.isHighPriority)
             Toggle("期限が近い", isOn: $viewModel.issueFilter.isDueSoon)
-            labelButton
+            if viewModel.canFilterByLabel {
+                labelButton
+            }
         }
     }
 

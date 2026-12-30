@@ -7,7 +7,7 @@
 
 import Foundation
 
-/// アプリ全体で共通のステータスの一覧。
+/// 1 つのプロジェクトのステータスの一覧。ステータスはプロジェクトごとに持ち、ほかのプロジェクトとは共有しない。
 ///
 /// 一覧全体を見ないと判断できない規則（名前の重複の禁止、最低 1 つ残すこと、並び順）を守る。
 /// Issue が残っているステータスの削除で移動先を指定させる規則は、Issue を扱うユースケースが守る。
@@ -30,7 +30,7 @@ nonisolated struct StatusList: Equatable, Sendable {
         self.statuses = statuses
     }
 
-    /// 初回起動時に用意する初期値（To Do / In Progress / Done）。
+    /// プロジェクトを作ったときに用意する初期値（To Do / In Progress / Done）。
     static func defaults() -> StatusList {
         // 名前はどれも空でなく重複もしないので、エラーは起きない。
         try! StatusList([
@@ -56,6 +56,13 @@ nonisolated struct StatusList: Equatable, Sendable {
     func status(named name: String) -> Status? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return statuses.first { $0.name.isSameName(as: trimmed) }
+    }
+
+    /// 別のプロジェクトから移す Issue を入れるステータス。
+    ///
+    /// 同じ名前のものにする。なければ同じカテゴリの一番左、それもなければ一番左にする。
+    func counterpart(of status: Status) -> Status {
+        self.status(named: status.name) ?? statuses.first { $0.category == status.category } ?? first
     }
 
     /// ステータスを一番右に追加し、追加したステータスを返す。
@@ -135,5 +142,18 @@ nonisolated struct StatusList: Equatable, Sendable {
         if isDuplicate {
             throw DomainError.duplicateStatusName(name)
         }
+    }
+}
+
+/// プロジェクトごとのステータスの一覧から、Issue のステータスを探す。
+nonisolated extension Dictionary where Key == UUID, Value == StatusList {
+    /// Issue のステータス。見つからなければ `nil`。
+    func status(of issue: Issue) -> Status? {
+        self[issue.projectID]?.status(id: issue.statusID)
+    }
+
+    /// Issue のステータスのカテゴリ。ステータスが見つからなければ（通常は起きない）未着手として扱う。
+    func category(of issue: Issue) -> StatusCategory {
+        status(of: issue)?.category ?? .todo
     }
 }

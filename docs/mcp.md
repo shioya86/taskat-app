@@ -51,7 +51,7 @@ url = "http://127.0.0.1:47600/mcp"
 | `update_project` | 渡した項目だけを変える。キーは変えられない |
 | `archive_project`、`unarchive_project` | アーカイブする、アーカイブを解除する |
 | `reorder_projects` | 渡したキーの順にプロジェクトを並べる |
-| `delete_project` | プロジェクトを、所属する Issue、コメント、ラベルごと削除する |
+| `delete_project` | プロジェクトを、所属する Issue、コメント、ラベル、ステータスごと削除する |
 
 ### Issue
 
@@ -62,7 +62,7 @@ url = "http://127.0.0.1:47600/mcp"
 | `create_issue` | Issue を作る。`status` で作る列を指定できる（省くと一番左の列）。課題キーは自動で振られる |
 | `update_issue` | 渡した項目だけを変える。ステータスは変えない |
 | `move_issue` | 別のステータスの列へ移す、または列の中で並べ替える |
-| `change_issue_project` | 別のプロジェクトへ移す。課題キーが新しくなり、前の課題キーでは開けなくなる |
+| `change_issue_project` | 別のプロジェクトへ移す。移動先の、同じ名前の列に入る。課題キーが新しくなり、前の課題キーでは開けなくなる |
 | `delete_issue` | Issue を、コメントごと削除する |
 | `add_issue_link`、`remove_issue_link` | リンクを加える、外す |
 
@@ -87,9 +87,9 @@ url = "http://127.0.0.1:47600/mcp"
 
 | ツール | 内容 |
 |---|---|
-| `list_statuses` | ステータスの一覧を、カンバンの左から順に返す |
+| `list_statuses` | プロジェクトのステータスの一覧を、カンバンの左から順に返す。ステータスはプロジェクトごとに持つため、ステータスのツールはどれも `project` を指定する |
 | `create_status`、`update_status`、`delete_status` | ステータスを作る、変える、削除する。Issue が残っているステータスを削除するときは、移動先を指定する |
-| `reorder_statuses` | 渡した順に、ステータスを左から並べる |
+| `reorder_statuses` | 渡した順に、プロジェクトのステータスを左から並べる |
 | `list_labels` | ラベルの一覧を、説明（どんな Issue に付けるか）と一緒に返す |
 | `create_label`、`update_label`、`delete_label` | ラベルを作る、変える、削除する。作るときは、使うプロジェクトを `project` で指定する（`null` ならすべてのプロジェクト） |
 
@@ -118,7 +118,7 @@ url = "http://127.0.0.1:47600/mcp"
 
 Issue を作って進め、終えるまでの流れの例である。
 
-1. `list_projects` と `list_statuses` で、プロジェクトのキーとステータスの名前を確かめる。
+1. `list_projects` でプロジェクトのキーを、`list_statuses` でそのプロジェクトのステータスの名前を確かめる。
 2. `create_issue` で Issue を作る。`checklist` に区切りを並べておく。結果の課題キー（例：`WORK-12`）で、以後の操作を行う。
 3. 取りかかるときに、`move_issue` で進行中のカテゴリのステータスへ移す。
 4. 区切りを終えるごとに、`update_checklist_item` で項目の `state` を `done` にする。途中経過は `add_comment` で残す。

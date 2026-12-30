@@ -45,8 +45,6 @@ struct ContentView: View {
                             ProjectTimelineView(viewModel: viewModel)
                         } else if viewModel.isShowingReport {
                             ReportView(viewModel: viewModel)
-                        } else if viewModel.selectedItem == .statuses {
-                            sharedSettings(StatusListView(viewModel: viewModel))
                         } else if viewModel.selectedItem == .labels {
                             sharedSettings(LabelListView(viewModel: viewModel))
                         } else if viewModel.isShowingProjectBoards {
@@ -228,7 +226,7 @@ extension ContentView {
 
     private func resolutionMessage(for move: PendingResolutionMove) -> String {
         let issue = viewModel.issues.first { $0.id == move.issueID }
-        let status = viewModel.statuses.first { $0.id == move.statusID }
+        let status = viewModel.allStatuses.first { $0.id == move.statusID }
         return "「\(issue?.title ?? "")」を「\(status?.name ?? "")」へ移します。やり遂げたときは「完了」、やらないことにしたときは「修正しない」を選びます。"
     }
 
@@ -264,8 +262,6 @@ extension ContentView {
             Breadcrumb(section: "Issue", title: "タイムライン") { Image(systemName: "chart.bar.xaxis") }
         case .report:
             Breadcrumb(section: "Issue", title: "レポート") { Image(systemName: "doc.text.magnifyingglass") }
-        case .statuses:
-            Breadcrumb(section: "共通", title: "ステータス") { Image(systemName: "rectangle.split.3x1") }
         case .labels:
             Breadcrumb(section: "共通", title: "ラベル") { Image(systemName: "tag") }
         case nil:
@@ -305,11 +301,6 @@ extension ContentView {
                 Image(systemName: "doc.text.magnifyingglass")
                     .foregroundStyle(.secondary)
             }
-        case .statuses:
-            PageHeader(title: "ステータス", description: "すべてのプロジェクトのカンバンに共通の列です。上から順に、左から右へ並びます。行をドラッグすると並べ替えられます。") {
-                Image(systemName: "rectangle.split.3x1")
-                    .foregroundStyle(.secondary)
-            }
         case .labels:
             PageHeader(title: "ラベル", description: "Issue を分類するためのラベルです。プロジェクトごとに作ります。プロジェクトをまたいで使うものは「共通」に並びます。") {
                 Image(systemName: "tag")
@@ -320,7 +311,7 @@ extension ContentView {
         }
     }
 
-    /// ステータスとラベルの一覧を、読みやすい幅に収めて上寄せで置く。
+    /// ラベルの一覧を、読みやすい幅に収めて上寄せで置く。
     private func sharedSettings(_ content: some View) -> some View {
         content
             .frame(maxWidth: 640, maxHeight: .infinity, alignment: .top)

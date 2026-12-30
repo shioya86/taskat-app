@@ -65,11 +65,11 @@ nonisolated struct APIRouter: Sendable {
         Route(method: "POST", pattern: "/api/issues/{key}/comments") { router, request, parameters in try await router.addComment(request, parameters) },
         Route(method: "DELETE", pattern: "/api/issues/{key}/comments/{id}") { router, _, parameters in try await router.removeComment(parameters) },
 
-        Route(method: "GET", pattern: "/api/statuses") { router, _, _ in try await router.listStatuses() },
-        Route(method: "POST", pattern: "/api/statuses") { router, request, _ in try await router.createStatus(request) },
-        Route(method: "PUT", pattern: "/api/statuses/order") { router, request, _ in try await router.reorderStatuses(request) },
-        Route(method: "PATCH", pattern: "/api/statuses/{status}") { router, request, parameters in try await router.updateStatus(request, parameters) },
-        Route(method: "DELETE", pattern: "/api/statuses/{status}") { router, request, parameters in try await router.deleteStatus(request, parameters) },
+        Route(method: "GET", pattern: "/api/projects/{key}/statuses") { router, _, parameters in try await router.listStatuses(parameters) },
+        Route(method: "POST", pattern: "/api/projects/{key}/statuses") { router, request, parameters in try await router.createStatus(request, parameters) },
+        Route(method: "PUT", pattern: "/api/projects/{key}/statuses/order") { router, request, parameters in try await router.reorderStatuses(request, parameters) },
+        Route(method: "PATCH", pattern: "/api/projects/{key}/statuses/{status}") { router, request, parameters in try await router.updateStatus(request, parameters) },
+        Route(method: "DELETE", pattern: "/api/projects/{key}/statuses/{status}") { router, request, parameters in try await router.deleteStatus(request, parameters) },
 
         Route(method: "GET", pattern: "/api/labels") { router, _, _ in try await router.listLabels() },
         Route(method: "POST", pattern: "/api/labels") { router, request, _ in try await router.createLabel(request) },

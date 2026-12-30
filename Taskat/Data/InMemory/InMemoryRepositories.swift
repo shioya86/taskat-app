@@ -123,18 +123,22 @@ actor InMemoryCommentRepository: CommentRepository {
 }
 
 actor InMemoryStatusRepository: StatusRepository {
-    private var statusList: StatusList?
+    private var statusLists: [Project.ID: StatusList]
 
-    init(statusList: StatusList? = nil) {
-        self.statusList = statusList
+    init(statusLists: [Project.ID: StatusList] = [:]) {
+        self.statusLists = statusLists
     }
 
-    func fetch() -> StatusList? {
-        statusList
+    func fetchAll() -> [Project.ID: StatusList] {
+        statusLists
     }
 
-    func save(_ statusList: StatusList) {
-        self.statusList = statusList
+    func save(_ statusList: StatusList, projectID: Project.ID) {
+        statusLists[projectID] = statusList
+    }
+
+    func deleteAll(projectID: Project.ID) {
+        statusLists[projectID] = nil
     }
 }
 
@@ -164,7 +168,7 @@ extension UseCases {
         projects: [Project] = [],
         issues: [Issue] = [],
         comments: [IssueComment] = [],
-        statusList: StatusList? = nil,
+        statusLists: [Project.ID: StatusList] = [:],
         labels: [IssueLabel] = []
     ) -> UseCases {
         let lastIssueNumbers = Dictionary(issues.map { ($0.projectID, $0.key.number) }, uniquingKeysWith: max)
@@ -172,7 +176,7 @@ extension UseCases {
             projects: InMemoryProjectRepository(projects: projects, lastIssueNumbers: lastIssueNumbers),
             issues: InMemoryIssueRepository(issues: issues),
             comments: InMemoryCommentRepository(comments: comments),
-            statuses: InMemoryStatusRepository(statusList: statusList),
+            statuses: InMemoryStatusRepository(statusLists: statusLists),
             labels: InMemoryLabelRepository(labels: labels)
         )
     }
