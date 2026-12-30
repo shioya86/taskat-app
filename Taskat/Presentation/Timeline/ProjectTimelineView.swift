@@ -47,6 +47,8 @@ struct ProjectTimelineView: View {
             } description: {
                 Text("Issue に開始日か期限を付けると、ここに帯が並びます。")
             }
+            // 残りの高さいっぱいに広げる。広げないと、ページの背景が案内文の高さに縮むため。
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 0) {
                 legend

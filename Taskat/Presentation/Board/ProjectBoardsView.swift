@@ -72,6 +72,8 @@ struct ProjectBoardsView: View {
                 ? "カードの右上の旗を押すと、ここに並びます。"
                 : "サイドバーの「プロジェクト」の「＋」で作ると、ここにカンバンが並びます。")
         }
+        // 残りの高さいっぱいに広げる。広げないと、ページの背景が案内文の高さに縮むため。
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - 畳む
