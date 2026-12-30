@@ -22,6 +22,9 @@ struct ProjectTimelineView: View {
     @State private var scrollOffset: CGPoint = .zero
     @State private var scrollPosition = ScrollPosition()
 
+    /// 点から引き出している説明。続けて別の点に移ったとき、前のものが消えきるまで重ねて出すため、複数持つ。
+    @State private var callouts: [TimelineCallout] = []
+
     /// プロジェクトの帯の色。Issue の帯の色（期限切れの赤など）と取り違えないよう、プロジェクトの色は使わない。
     private static let projectBarColor = Color.primary.opacity(0.45)
 
@@ -174,13 +177,50 @@ struct ProjectTimelineView: View {
                 )
             } action: { _, offset in
                 scrollOffset = offset
+                // 点が動くと、引き出した線の元がずれるため、消す。
+                closeCallouts()
             }
             .onAppear {
                 // 今日の 1 週間前が、名前の列のすぐ右に来るようにする。
                 scrollPosition.scrollTo(x: max(grid.x(of: .now) - 7 * grid.dayWidth, 0))
             }
         }
+        .coordinateSpace(.named(Self.chartSpace))
+        .overlay {
+            GeometryReader { viewport in
+                ForEach(callouts) { callout in
+                    TimelineCalloutView(callout: callout, bounds: calloutBounds(in: viewport.size)) {
+                        callouts.removeAll { $0.id == callout.id }
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+        }
         .background(.background, ignoresSafeAreaEdges: [])
+    }
+
+    /// 方眼を表示している範囲の座標の名前。
+    private static let chartSpace = "timelineChart"
+
+    /// 説明を収める範囲。見出しと名前の列を除き、端に少し余白を取る。
+    private func calloutBounds(in size: CGSize) -> CGRect {
+        CGRect(x: labelWidth, y: headerHeight, width: max(size.width - labelWidth, 0), height: max(size.height - headerHeight, 0))
+            .insetBy(dx: 8, dy: 4)
+    }
+
+    /// 点にポインタが乗ったら説明を引き出し、離れたら消す。
+    private func hoverDue(_ due: (day: Date, texts: [String]), at anchor: CGPoint, isHovering: Bool) {
+        closeCallouts()
+        // 見出しや名前の列の下に隠れている点では出さない。
+        if isHovering, anchor.x > labelWidth, anchor.y > headerHeight {
+            callouts.append(TimelineCallout(anchor: anchor, day: due.day, texts: due.texts))
+        }
+    }
+
+    private func closeCallouts() {
+        for index in callouts.indices where !callouts[index].isClosing {
+            callouts[index].isClosing = true
+        }
     }
 
     private var columnSeparator: some View {
@@ -342,11 +382,13 @@ struct ProjectTimelineView: View {
                 )
             }
             ForEach(entry.checklistDues, id: \.day) { due in
-                ChecklistDueDot(status: DueStatus(dueDate: due.day))
-                    .help("\(due.day.dueDateText)\n\(due.texts.joined(separator: "\n"))")
-                    .frame(width: grid.dayWidth)
-                    .frame(maxHeight: .infinity)
-                    .offset(x: grid.x(of: due.day))
+                HoverableDueDot(status: DueStatus(dueDate: due.day), space: Self.chartSpace) { anchor, isHovering in
+                    hoverDue(due, at: anchor, isHovering: isHovering)
+                }
+                .accessibilityLabel("チェックリストの期限 \(due.day.dueDateText)：\(due.texts.joined(separator: "、"))")
+                .frame(width: grid.dayWidth)
+                .frame(maxHeight: .infinity)
+                .offset(x: grid.x(of: due.day))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -380,6 +422,7 @@ struct ProjectTimelineView: View {
         guard !section.isEmpty else {
             return
         }
+        closeCallouts()
         if expandedIDs.contains(section.id) {
             expandedIDs.remove(section.id)
         } else {
@@ -419,18 +462,34 @@ private struct ChecklistDueDot: View {
 
     var body: some View {
         Circle()
-            .fill(color)
+            .fill(status.dotColor)
             .frame(width: 9, height: 9)
             // 帯の上に重なっても見分けられるよう、背景の色で縁取る。
             .overlay { Circle().stroke(.background, lineWidth: 1.5) }
     }
+}
 
-    private var color: Color {
-        switch status {
-        case .overdue: .red
-        case .soon: .orange
-        case .later: .gray
-        }
+/// ポインタが乗ったことを、点の中心の位置と合わせて知らせる点。
+private struct HoverableDueDot: View {
+    let status: DueStatus
+
+    /// 位置を測る座標の名前。
+    let space: String
+
+    let onHover: (CGPoint, Bool) -> Void
+
+    @State private var center: CGPoint = .zero
+
+    var body: some View {
+        ChecklistDueDot(status: status)
+            // 小さい点に合わせやすいよう、少し外側から反応する。
+            .padding(5)
+            .contentShape(Circle())
+            .onGeometryChange(for: CGPoint.self) { geometry in
+                let frame = geometry.frame(in: .named(space))
+                return CGPoint(x: frame.midX, y: frame.midY)
+            } action: { center = $0 }
+            .onHover { onHover(center, $0) }
     }
 }
 
