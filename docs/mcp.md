@@ -70,7 +70,7 @@ url = "http://127.0.0.1:47600/mcp"
 | ツール | 内容 |
 |---|---|
 | `add_checklist_item` | チェックリストの末尾に項目を加える |
-| `update_checklist_item` | 項目の文、詳細、先に終わらせること、状態を変える |
+| `update_checklist_item` | 項目の文、詳細、先に終わらせること、期限、状態を変える |
 | `reorder_checklist` | 渡した id の順に項目を並べる |
 | `remove_checklist_item` | 項目を削除する |
 

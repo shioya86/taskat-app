@@ -285,6 +285,11 @@ final class BoardViewModel {
         statusList.status(id: issue.statusID)
     }
 
+    /// Issue が完了のカテゴリのステータスにあるかどうか。
+    func isDone(_ issue: Issue) -> Bool {
+        status(of: issue)?.category == .done
+    }
+
     /// Issue が期限切れかどうか。ステータスが見つからない場合は期限切れとしない。
     func isOverdue(_ issue: Issue) -> Bool {
         guard let status = status(of: issue) else {
@@ -1047,13 +1052,14 @@ final class BoardViewModel {
         performOnIssue { try await $0.reorderChecklist(ids, in: issueID) }
     }
 
-    /// チェックリストの項目の文、やることの詳細、先に終わらせることを変更する。規則に違反していれば `DomainError` を投げる。
+    /// チェックリストの項目の文、やることの詳細、先に終わらせること、期限を変更する。規則に違反していれば `DomainError` を投げる。
     func editChecklistItem(
         _ itemID: ChecklistItem.ID,
         in issueID: Issue.ID,
         text: String,
         note: String,
-        prerequisite: String
+        prerequisite: String,
+        dueDate: Date?
     ) async throws {
         let issue = try await serialized {
             try await self.useCases.issues.updateChecklistItem(
@@ -1061,7 +1067,8 @@ final class BoardViewModel {
                 in: issueID,
                 text: text,
                 note: note,
-                prerequisite: prerequisite
+                prerequisite: prerequisite,
+                dueDate: .some(dueDate)
             )
         }
         apply([issue])

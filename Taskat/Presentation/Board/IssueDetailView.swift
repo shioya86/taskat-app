@@ -304,6 +304,7 @@ struct IssueDetailView: View {
             }
             ChecklistTimelineView(
                 items: issue.checklist,
+                emphasizesDueDates: !viewModel.isDone(issue),
                 onSetState: { viewModel.setChecklistItemState($0, in: issue.id, to: $1) },
                 onAdd: { text in try await viewModel.addChecklistItem(to: issue.id, text: text) },
                 onRemove: { viewModel.removeChecklistItem($0, from: issue.id) },
@@ -326,13 +327,14 @@ struct IssueDetailView: View {
             ChecklistReorderView(viewModel: viewModel, issueID: issue.id)
         }
         .sheet(item: $editingChecklistItem) { item in
-            ChecklistItemEditView(item: item) { text, note, prerequisite in
+            ChecklistItemEditView(item: item, issueDueDate: issue.dueDate) { text, note, prerequisite, dueDate in
                 try await viewModel.editChecklistItem(
                     item.id,
                     in: issue.id,
                     text: text,
                     note: note,
-                    prerequisite: prerequisite
+                    prerequisite: prerequisite,
+                    dueDate: dueDate
                 )
             }
         }

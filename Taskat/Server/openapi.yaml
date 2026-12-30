@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.18.0
+  version: 0.19.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -537,6 +537,7 @@ paths:
                 text: { type: string, description: 項目の文。100 文字以内 }
                 note: { type: string, description: やることの詳細。2000 文字以内。省くと空 }
                 prerequisite: { type: string, description: 先に終わらせること。500 文字以内。省くと空 }
+                due_date: { type: [string, "null"], format: date, description: 期限（この日までに終える日付）。Issue の期限より後にはできない。省くと期限なし }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
       responses:
         "201": { description: 加えた後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
@@ -571,7 +572,7 @@ paths:
     patch:
       tags: [Issue]
       summary: チェックリストの項目を変更する
-      description: 指定した値だけを変える。text、note、prerequisite、is_done、state のどれか 1 つ以上を指定する。is_done と state は同時に指定できない。
+      description: 指定した値だけを変える。text、note、prerequisite、due_date、is_done、state のどれか 1 つ以上を指定する。is_done と state は同時に指定できない。
       operationId: updateChecklistItem
       parameters:
         - $ref: "#/components/parameters/IssueKey"
@@ -586,6 +587,7 @@ paths:
                 text: { type: string, description: 項目の文。100 文字以内 }
                 note: { type: string, description: やることの詳細。2000 文字以内。空にすると詳細なし }
                 prerequisite: { type: string, description: 先に終わらせること。500 文字以内。空にすると指定なし }
+                due_date: { type: [string, "null"], format: date, description: 期限（この日までに終える日付）。Issue の期限より後にはできない。null で外す }
                 is_done: { type: boolean, description: true で完了、false で未完了にする }
                 state: { type: string, enum: [open, done, cancelled], description: 状態。取りやめるときは cancelled を指定する }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
@@ -1172,7 +1174,7 @@ components:
         count: { type: integer }
     ChecklistItem:
       type: object
-      required: [id, text, is_done, state, note, prerequisite]
+      required: [id, text, is_done, state, note, prerequisite, due_date]
       properties:
         id: { type: string, format: uuid }
         text: { type: string, description: 項目の文。短い見出しとして書く }
@@ -1183,6 +1185,7 @@ components:
           description: 状態。`open` は未完了、`done` は完了、`cancelled` は取りやめ。取りやめた項目は、今の項目にも進み具合にも数えない
         note: { type: string, description: やることの詳細。空なら詳細なし }
         prerequisite: { type: string, description: 先に終わらせること（例：「#23 の後」）。文章で書き、アプリは解釈しない。空なら指定なし }
+        due_date: { type: [string, "null"], format: date, description: 期限（この日までに終える日付）。なければ null }
     Remote:
       type: object
       required: [service, external_id, url, status, category, title, synced_at, mismatches]

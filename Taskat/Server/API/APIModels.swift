@@ -152,6 +152,8 @@ nonisolated struct ChecklistItemDTO: Encodable, Sendable {
     let state: String
     let note: String
     let prerequisite: String
+    /// 期限（`YYYY-MM-DD`）。
+    let dueDate: String?
 
     init(_ item: ChecklistItem) {
         id = item.id
@@ -160,6 +162,23 @@ nonisolated struct ChecklistItemDTO: Encodable, Sendable {
         state = item.state.rawValue
         note = item.note
         prerequisite = item.prerequisite
+        dueDate = item.dueDate.map(IssueContext.formatDate)
+    }
+
+    // 期限がないときも項目を省かず、null を書き出す。
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(text, forKey: .text)
+        try container.encode(isDone, forKey: .isDone)
+        try container.encode(state, forKey: .state)
+        try container.encode(note, forKey: .note)
+        try container.encode(prerequisite, forKey: .prerequisite)
+        try container.encode(dueDate, forKey: .dueDate)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, text, isDone, state, note, prerequisite, dueDate
     }
 }
 

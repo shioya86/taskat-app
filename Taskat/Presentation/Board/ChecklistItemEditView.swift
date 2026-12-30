@@ -9,26 +9,39 @@ import SwiftUI
 
 /// チェックリストの項目の編集の画面。シートとして表示する。
 ///
-/// 項目の文、やることの詳細、先に終わらせることを変更する。完了の印は、この画面では変えない。
+/// 項目の文、やることの詳細、先に終わらせること、期限を変更する。完了の印は、この画面では変えない。
 struct ChecklistItemEditView: View {
     let item: ChecklistItem
 
+    /// Issue の期限。項目の期限は、これより後にできない。
+    let issueDueDate: Date?
+
     /// 「保存」が押されたときに呼ばれる。規則に違反していれば `DomainError` を投げる。
-    let onSave: (_ text: String, _ note: String, _ prerequisite: String) async throws -> Void
+    let onSave: (_ text: String, _ note: String, _ prerequisite: String, _ dueDate: Date?) async throws -> Void
 
     @Environment(\.dismiss) private var dismiss
 
     @State private var text: String
     @State private var note: String
     @State private var prerequisite: String
+    @State private var hasDueDate: Bool
+    @State private var dueDate: Date
     @State private var errorMessage: String?
 
-    init(item: ChecklistItem, onSave: @escaping (_ text: String, _ note: String, _ prerequisite: String) async throws -> Void) {
+    init(
+        item: ChecklistItem,
+        issueDueDate: Date?,
+        onSave: @escaping (_ text: String, _ note: String, _ prerequisite: String, _ dueDate: Date?) async throws -> Void
+    ) {
         self.item = item
+        self.issueDueDate = issueDueDate
         self.onSave = onSave
         _text = State(initialValue: item.text)
         _note = State(initialValue: item.note)
         _prerequisite = State(initialValue: item.prerequisite)
+        _hasDueDate = State(initialValue: item.dueDate != nil)
+        // 期限を付けるときの初めの日付は今日にする。Issue の期限が過ぎていれば、その日にする。
+        _dueDate = State(initialValue: item.dueDate ?? min(.now, issueDueDate ?? .now))
     }
 
     var body: some View {
@@ -60,6 +73,18 @@ struct ChecklistItemEditView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                Section {
+                    Toggle("期限を設定", isOn: $hasDueDate)
+                    if hasDueDate {
+                        DatePicker("期限", selection: $dueDate, displayedComponents: .date)
+                    }
+                } footer: {
+                    if let issueDueDate {
+                        Text("Issue の期限（\(issueDueDate.dueDateText)）より後にはできません。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             .formStyle(.grouped)
 
@@ -80,13 +105,13 @@ struct ChecklistItemEditView: View {
             }
             .padding(20)
         }
-        .frame(width: 480, height: 540)
+        .frame(width: 480, height: 620)
     }
 
     private func save() {
         Task {
             do {
-                try await onSave(text, note, prerequisite)
+                try await onSave(text, note, prerequisite, hasDueDate ? dueDate : nil)
                 dismiss()
             } catch {
                 errorMessage = error.displayMessage

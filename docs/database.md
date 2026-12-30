@@ -62,12 +62,12 @@ sqlite3 -readonly "$HOME/Library/Containers/com.shioya86.Taskat/Data/Library/App
 | `issues` | Issue | `project_id`、`project_key` と `number`（合わせて課題キー）、`title`、`body`、`status_id`、`initiative_id`、`priority`、`is_flagged`（すぐやる）、`start_date`、`due_date`、`resolution`、`completed_at`、`position`、`created_by` |
 | `issue_labels` | Issue に付いたラベル | `issue_id`、`label_id` |
 | `issue_links` | Issue のリンク | `issue_id`、`url`、`title`、`sort_order` |
-| `checklist_items` | チェックリストの項目 | `issue_id`、`text`、`state`、`note`、`prerequisite`、`sort_order` |
+| `checklist_items` | チェックリストの項目 | `issue_id`、`text`、`state`、`note`、`prerequisite`、`due_date`、`sort_order` |
 | `issue_remotes` | 同期の Issue の取り込み元と、最後に同期したときの状態 | `issue_id`、`service`、`external_id`、`url`、`status`、`category`、`title`、`synced_at` |
 | `comments` | コメント | `issue_id`、`body`、`created_at`、`created_by` |
 | `statuses` | ステータス | `name`、`category`、`sort_order` |
 | `labels` | ラベル | `name`、`color` |
 | `initiatives` | 取り組み | `name`、`body`、`target_date`、`archived_at` |
 
-表の形の版は `PRAGMA user_version` で読める。今の版は 1 である。
+表の形の版は `PRAGMA user_version` で読める。今の版は 2 である。
 Taskat の新しい版で、表の形が変わることがある。

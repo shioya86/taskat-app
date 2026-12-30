@@ -15,6 +15,11 @@ nonisolated extension DomainError {
         return formatter.string(from: date)
     }
 
+    /// 日付を、API と画面で使う形（例：`2026-12-31`）で書く。
+    private static func day(_ date: Date) -> String {
+        date.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+    }
+
     /// 利用者や AI エージェントに伝えるメッセージ。何が問題で、どうすればよいかを含める。
     ///
     /// 画面と API（REST、MCP）で同じ説明を返すため、Domain に置く。
@@ -74,6 +79,8 @@ nonisolated extension DomainError {
             "タイトルが長すぎます（\(length) / \(limit) 文字）。要点だけの短い文にしてください。"
         case .startDateAfterDueDate:
             "開始日は、期限と同じ日か、それより前にしてください。"
+        case .checklistDueDateAfterIssue(let text, let dueDate, let issueDueDate):
+            "チェックリストの項目「\(text)」の期限（\(Self.day(dueDate))）が、Issue の期限（\(Self.day(issueDueDate))）より後になります。項目の期限を Issue の期限以前にするか、Issue の期限を延ばしてください。"
         case .invalidFiscalQuarter(let quarter):
             "四半期は 1〜4 で指定してください（\(quarter) が指定されました）。第 1 四半期は 4〜6 月です。"
         case .invalidFiscalHalf(let half):

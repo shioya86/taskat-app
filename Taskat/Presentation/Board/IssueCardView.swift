@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// カンバン上の 1 枚のカード。課題キー、優先度、タイトル、取り組み、ラベル、説明の冒頭、期限を表示する。
+/// カンバン上の 1 枚のカード。課題キー、優先度、タイトル、取り組み、ラベル、説明の冒頭、チェックリストのまとめ、期限を表示する。
 struct IssueCardView: View {
     let issue: Issue
 
@@ -25,6 +25,9 @@ struct IssueCardView: View {
 
     /// 期限切れなら期限を赤く表示する。
     var isOverdue = false
+
+    /// 完了のカテゴリのステータスにあるか。完了していれば、項目の期限を目立たせない。
+    var isDone = false
 
     /// 完了理由。「修正しない」なら、印を付けてカードを薄く表示する。
     var resolution: IssueResolution?
@@ -90,28 +93,16 @@ struct IssueCardView: View {
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let next = issue.checklist.currentItem {
-                // チェックリストの今の項目（上から見て最初の未完了の項目）。どこまで進んでいるかを示す。
-                Label(next.text, systemImage: "arrow.turn.down.right")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .help("次：\(next.text)")
+            if !issue.checklist.isEmpty {
+                ChecklistSummaryView(items: issue.checklist, isIssueDone: isDone)
+                    .padding(.vertical, 2)
             }
-            if issue.dueDate != nil || !issue.checklist.isEmpty || commentCount > 0 {
+            if issue.dueDate != nil || commentCount > 0 {
                 HStack(spacing: 10) {
                     if let dueDate = issue.dueDate {
-                        Label(dueDate.dueDateText, systemImage: "calendar")
+                        Label("期限 \(dueDate.shortDueDateText)", systemImage: "calendar")
                             .foregroundStyle(isOverdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-                            .help(isOverdue ? "期限切れ" : "期限")
-                    }
-                    if !issue.checklist.isEmpty {
-                        // 取りやめた項目も、完了と同じく終わった項目として数える。
-                        let finished = issue.checklist.finishedCount
-                        Label("\(finished)/\(issue.checklist.count)", systemImage: "checklist")
-                            .foregroundStyle(.secondary)
-                            .help("チェックリスト（\(finished) / \(issue.checklist.count) 終了）")
+                            .help(dueDate.dueDateText)
                     }
                     if commentCount > 0 {
                         Label("\(commentCount)", systemImage: "text.bubble")
@@ -198,6 +189,15 @@ extension Date {
     /// 期限の表示用の文字列（例：2027-01-01）。利用者のタイムゾーンで日付を求める。
     var dueDateText: String {
         formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+    }
+
+    /// カード用の、月と日だけの期限（例：1/1）。半年より離れていれば、年がわからなくなるため、年も付ける（例：2027/8/15）。
+    var shortDueDateText: String {
+        let calendar = Calendar(identifier: .gregorian)
+        let parts = calendar.dateComponents([.year, .month, .day], from: self)
+        let monthAndDay = "\(parts.month ?? 0)/\(parts.day ?? 0)"
+        let days = calendar.dateComponents([.day], from: .now, to: self).day ?? 0
+        return abs(days) > 180 ? "\(parts.year ?? 0)/\(monthAndDay)" : monthAndDay
     }
 }
 

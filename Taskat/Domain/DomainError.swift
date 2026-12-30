@@ -94,6 +94,9 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// Issue の開始日が期限より後だった。
     case startDateAfterDueDate
 
+    /// 未完了のチェックリストの項目の期限が、Issue の期限より後だった。
+    case checklistDueDateAfterIssue(text: String, dueDate: Date, issueDueDate: Date)
+
     /// レポートの四半期の番号が 1〜4 でなかった。
     case invalidFiscalQuarter(Int)
 

@@ -298,7 +298,6 @@ nonisolated struct IssueUseCases: Sendable {
             if let dueDate = changes.dueDate {
                 issue.changeDueDate(to: dueDate)
             }
-            try issue.checkDateOrder()
             if let priority = changes.priority {
                 issue.changePriority(to: priority)
             }
@@ -336,19 +335,21 @@ nonisolated struct IssueUseCases: Sendable {
 
     /// チェックリストの末尾に項目を加える。
     ///
-    /// - Throws: 文が空、または長すぎるときは `DomainError`。
+    /// - Throws: 文が空、または長すぎる、期限が Issue の期限より後のときは `DomainError`。
     func addChecklistItem(
         to issueID: Issue.ID,
         text: String,
         note: String = "",
         prerequisite: String = "",
+        dueDate: Date? = nil,
         expectedUpdatedAt: Date? = nil
     ) async throws -> Issue {
-        let item = try ChecklistItem(text: text, note: note, prerequisite: prerequisite)
+        let item = try ChecklistItem(text: text, note: note, prerequisite: prerequisite, dueDate: dueDate)
         return try await modify(issueID, expectedUpdatedAt: expectedUpdatedAt) { $0.addChecklistItem(item) }
     }
 
     /// チェックリストの項目を変更する。`nil` を渡した値は変えない。
+    /// 期限（`dueDate`）は、`.some(nil)` を渡すと外す。
     /// 状態（`state`）は、完了の印（`isDone`）より優先する。
     ///
     /// - Throws: Issue や項目がない、文などが規則に違反している、ほかの操作で変更されていたときは `DomainError`。
@@ -359,6 +360,7 @@ nonisolated struct IssueUseCases: Sendable {
         text: String? = nil,
         note: String? = nil,
         prerequisite: String? = nil,
+        dueDate: Date?? = nil,
         isDone: Bool? = nil,
         state: ChecklistItemState? = nil,
         expectedUpdatedAt: Date? = nil
@@ -367,12 +369,13 @@ nonisolated struct IssueUseCases: Sendable {
             guard let item = issue.checklist.first(where: { $0.id == itemID }) else {
                 throw DomainError.checklistItemNotFound(id: itemID)
             }
-            if text != nil || note != nil || prerequisite != nil {
+            if text != nil || note != nil || prerequisite != nil || dueDate != nil {
                 try issue.editChecklistItem(
                     id: itemID,
                     text: text ?? item.text,
                     note: note ?? item.note,
-                    prerequisite: prerequisite ?? item.prerequisite
+                    prerequisite: prerequisite ?? item.prerequisite,
+                    dueDate: dueDate ?? item.dueDate
                 )
             }
             if let state {
@@ -528,6 +531,7 @@ nonisolated struct IssueUseCases: Sendable {
         var issue = try await find(issueID)
         try Self.checkNotModified(issue, expectedUpdatedAt: expectedUpdatedAt)
         try change(&issue)
+        try issue.checkDateOrder()
         try await issues.save([issue])
         return issue
     }

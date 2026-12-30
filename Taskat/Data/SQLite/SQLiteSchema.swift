@@ -14,7 +14,7 @@ import Foundation
 /// 表の形を変えたら、利用者向けの文書（`docs/database.md`）も直す。
 nonisolated enum SQLiteSchema {
     /// 版 1 から順に並べる。配列の n 番目（0 始まり）が、版 n から版 n + 1 への手順になる。
-    private static let migrations = [version1]
+    private static let migrations = [version1, version2]
 
     /// まだ実行していない手順を順に実行し、使える状態にする。
     ///
@@ -140,6 +140,11 @@ nonisolated enum SQLiteSchema {
         created_by TEXT
     );
     CREATE INDEX comments_issue_id ON comments(issue_id);
+    """
+
+    // チェックリストの項目に期限を足す。
+    private static let version2 = """
+    ALTER TABLE checklist_items ADD COLUMN due_date TEXT;
     """
 }
 

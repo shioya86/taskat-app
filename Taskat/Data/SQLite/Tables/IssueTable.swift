@@ -133,7 +133,8 @@ nonisolated extension SQLiteConnection {
                 text: row.text("text"),
                 state: StoredDataError.decode(row.text("state"), as: ChecklistItemState.self, field: "チェックリストの項目の状態"),
                 note: row.text("note"),
-                prerequisite: row.text("prerequisite")
+                prerequisite: row.text("prerequisite"),
+                dueDate: row.optionalDay("due_date")
             ))
         })
     }
@@ -142,10 +143,10 @@ nonisolated extension SQLiteConnection {
         try execute("DELETE FROM checklist_items WHERE issue_id = ?", [.id(issueID)])
         for (order, item) in checklist.enumerated() {
             try execute(
-                "INSERT INTO checklist_items (issue_id, sort_order, id, text, state, note, prerequisite) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO checklist_items (issue_id, sort_order, id, text, state, note, prerequisite, due_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     .id(issueID), .integer(order), .id(item.id), .text(item.text), .text(item.state.rawValue),
-                    .text(item.note), .text(item.prerequisite),
+                    .text(item.note), .text(item.prerequisite), .day(item.dueDate),
                 ]
             )
         }

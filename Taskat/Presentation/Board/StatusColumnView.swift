@@ -132,6 +132,7 @@ private struct DraggableIssueCard: View {
                 commentCount: viewModel.commentCount(of: issue),
                 isSelected: issue.id == viewModel.selectedIssueID,
                 isOverdue: issue.isOverdue(statusCategory: group.status.category),
+                isDone: group.status.category == .done,
                 resolution: issue.resolution(in: group.status.category),
                 needsReview: !issue.remoteMismatches(statusCategory: group.status.category).isEmpty,
                 onToggleFlag: { viewModel.setIssueFlagged(issue.id, !issue.isFlagged) },

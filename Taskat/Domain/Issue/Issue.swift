@@ -260,12 +260,22 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         updatedAt = .now
     }
 
-    /// 開始日が期限より後になっていないことを確かめる。どちらかがなければ確かめない。
+    /// 開始日と、未完了のチェックリストの項目の期限が、Issue の期限より後になっていないことを確かめる。
+    /// どちらかの日付がなければ確かめない。
     ///
     /// - Throws: 開始日が期限より後なら `DomainError.startDateAfterDueDate`。
+    ///   項目の期限が Issue の期限より後なら `DomainError.checklistDueDateAfterIssue`。
     func checkDateOrder() throws {
         if let startDate, let dueDate, startDate > dueDate {
             throw DomainError.startDateAfterDueDate
+        }
+        guard let dueDate else {
+            return
+        }
+        for item in checklist where item.isOpen {
+            if let itemDueDate = item.dueDate, itemDueDate > dueDate {
+                throw DomainError.checklistDueDateAfterIssue(text: item.text, dueDate: itemDueDate, issueDueDate: dueDate)
+            }
         }
     }
 
@@ -387,12 +397,12 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         updatedAt = .now
     }
 
-    /// チェックリストの項目の文、やることの詳細、先に終わらせることを変更する。状態は変えない。
+    /// チェックリストの項目の文、やることの詳細、先に終わらせること、期限を変更する。状態は変えない。
     /// 内容が変わらなければ何もしない。
     ///
     /// - Throws: 項目がなければ `DomainError.checklistItemNotFound`。
     ///   文などが規則に違反していれば、`ChecklistItem` の初期化と同じ `DomainError`。
-    mutating func editChecklistItem(id: ChecklistItem.ID, text: String, note: String, prerequisite: String) throws {
+    mutating func editChecklistItem(id: ChecklistItem.ID, text: String, note: String, prerequisite: String, dueDate: Date?) throws {
         guard let index = checklist.firstIndex(where: { $0.id == id }) else {
             throw DomainError.checklistItemNotFound(id: id)
         }
@@ -401,7 +411,8 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
             text: text,
             state: checklist[index].state,
             note: note,
-            prerequisite: prerequisite
+            prerequisite: prerequisite,
+            dueDate: dueDate
         )
         guard edited != checklist[index] else {
             return

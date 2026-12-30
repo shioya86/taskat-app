@@ -198,6 +198,7 @@ extension APIRouter {
             text: try body.requiredString("text"),
             note: try body.string("note") ?? "",
             prerequisite: try body.string("prerequisite") ?? "",
+            dueDate: try body.date("due_date"),
             expectedUpdatedAt: try body.dateTime("expected_updated_at")
         )
         return changed(try await issueResponse(updated, status: 201))
@@ -229,10 +230,12 @@ extension APIRouter {
         let text = try body.string("text")
         let note = try body.string("note")
         let prerequisite = try body.string("prerequisite")
+        // 期限は、送らなければ変えず、null なら外す。
+        let dueDate: Date?? = body.contains("due_date") ? .some(try body.date("due_date")) : nil
         let isDone = try body.bool("is_done")
         let state = try body.enumValue("state", as: ChecklistItemState.self)
-        guard text != nil || note != nil || prerequisite != nil || isDone != nil || state != nil else {
-            throw RequestError("text、note、prerequisite、is_done、state のどれかを指定してください。")
+        guard text != nil || note != nil || prerequisite != nil || dueDate != nil || isDone != nil || state != nil else {
+            throw RequestError("text、note、prerequisite、due_date、is_done、state のどれかを指定してください。")
         }
         guard isDone == nil || state == nil else {
             throw RequestError("is_done と state は同時に指定できません。取りやめるときは state に cancelled を指定してください。")
@@ -243,6 +246,7 @@ extension APIRouter {
             text: text,
             note: note,
             prerequisite: prerequisite,
+            dueDate: dueDate,
             isDone: isDone,
             state: state,
             expectedUpdatedAt: try body.dateTime("expected_updated_at")
