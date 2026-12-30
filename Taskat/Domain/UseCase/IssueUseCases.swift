@@ -13,6 +13,7 @@ import Foundation
 /// - 番号の採番（リポジトリに振らせる）
 /// - アーカイブしたプロジェクトへの追加と移動の拒否
 /// - 移動先のステータスが存在するかの確認（付けるラベルのうち、存在しないものは外す）
+/// - ほかのプロジェクトのラベルを付けることの拒否
 /// - 列内の順序の振り直し
 ///
 /// 変更した Issue を返す。呼び出す側は、手元に持っている Issue をこれで置き換える。
@@ -61,15 +62,15 @@ nonisolated struct IssueUseCases: Sendable {
             requiredInitiativeID = try await initiatives.find(reference).id
         }
 
-        var requiredLabelID: IssueLabel.ID?
+        // 別々のプロジェクトに同じ名前のラベルがあれば、どれが付いた Issue も返す。
+        var requiredLabelIDs: Set<IssueLabel.ID>?
         if let labelName = query.labelName {
             let trimmed = labelName.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let label = try await labels.fetchAll().first(where: {
-                $0.name.isSameName(as: trimmed)
-            }) else {
+            let matches = try await labels.fetchAll().filter { $0.name.isSameName(as: trimmed) }
+            guard !matches.isEmpty else {
                 throw DomainError.labelNameNotFound(trimmed)
             }
-            requiredLabelID = label.id
+            requiredLabelIDs = Set(matches.map(\.id))
         }
 
         let projectOrder = Dictionary(uniqueKeysWithValues: allProjects.enumerated().map { ($1.id, $0) })
@@ -78,7 +79,7 @@ nonisolated struct IssueUseCases: Sendable {
             .filter { issue in
                 projectIDs.contains(issue.projectID)
                     && statusIDs.contains(issue.statusID)
-                    && requiredLabelID.map { issue.labelIDs.contains($0) } ?? true
+                    && requiredLabelIDs.map { !issue.labelIDs.isDisjoint(with: $0) } ?? true
                     && requiredInitiativeID.map { issue.initiativeID == $0 } ?? true
                     && query.isFlagged.map { issue.isFlagged == $0 } ?? true
                     && query.isSynced.map { issue.isSynced == $0 } ?? true
@@ -136,7 +137,7 @@ nonisolated struct IssueUseCases: Sendable {
         guard !project.isArchived else {
             throw DomainError.projectArchived(name: project.name)
         }
-        let labelIDs = try await existingLabelIDs(labelIDs)
+        let labelIDs = try await usableLabelIDs(labelIDs, projectID: projectID)
         if let initiativeID {
             try await checkInitiativeExists(initiativeID)
         }
@@ -273,9 +274,12 @@ nonisolated struct IssueUseCases: Sendable {
     /// 付けるラベルのうち、存在しないものの id は外す。
     ///
     /// - Throws: Issue がない、タイトルが規則に違反している、完了のカテゴリでないのに完了理由を指定した、
-    ///   取り組みがない、開始日が期限より後になる、ほかの操作で変更されていたときは `DomainError`。
+    ///   取り組みがない、ほかのプロジェクトのラベルを指定した、開始日が期限より後になる、ほかの操作で変更されていたときは `DomainError`。
     func update(_ issueID: Issue.ID, with changes: IssueChanges, expectedUpdatedAt: Date? = nil) async throws -> Issue {
-        let labelIDs = try await changes.labelIDs.asyncMap(existingLabelIDs)
+        var labelIDs = changes.labelIDs
+        if let requested = labelIDs {
+            labelIDs = try await usableLabelIDs(requested, projectID: find(issueID).projectID)
+        }
         if case let .some(.some(initiativeID)) = changes.initiativeID,
            try await issues.fetch(id: issueID)?.initiativeID != initiativeID {
             // すでに入っている取り組みを指定し直すだけなら、アーカイブしていても受け付ける。
@@ -507,6 +511,7 @@ nonisolated struct IssueUseCases: Sendable {
     /// Issue を別のプロジェクトへ移す。ステータスは変えず、移動先の同じ列の末尾に入れる。
     ///
     /// 課題キーは、移動先のプロジェクトで新しく振る。前の課題キーでは開けなくなり、その番号は使い回さない。
+    /// 移す前のプロジェクトのラベルは、移動先に同じ名前のラベルがあればそれに替え、なければ外す。
     /// 移した Issue と、元の列で順序を振り直した Issue を返す。今と同じプロジェクトを渡したときは何も変えず、空の配列を返す。
     ///
     /// - Throws: Issue がなければ `DomainError.issueNotFound`、プロジェクトがなければ `DomainError.projectNotFound`、
@@ -532,8 +537,10 @@ nonisolated struct IssueUseCases: Sendable {
             .filter { $0.statusID == statusID && $0.id != issueID }
             .sorted { $0.position < $1.position }
         let position = try await issues.fetchAll(projectID: projectID).count { $0.statusID == statusID }
+        let labelIDs = try await labels.fetchAll().carriedOver(moving.labelIDs, to: projectID)
 
         let number = try await projects.nextIssueNumber(for: projectID)
+        moving.changeLabels(to: labelIDs)
         moving.changeProject(to: projectID, key: try IssueKey(projectKey: project.key, number: number))
         moving.updatePosition(position)
 
@@ -588,8 +595,6 @@ nonisolated struct IssueUseCases: Sendable {
         }
     }
 
-    /// 渡したラベルの id のうち、存在するものだけを返す。途中で消されたラベルは、黙って外す。
-    /// 取り組みが存在することを確かめる。
     /// Issue を入れられる取り組みかを確かめる。
     ///
     /// - Throws: 取り組みがなければ `DomainError.initiativeNotFound`、アーカイブしていれば `DomainError.initiativeArchived`。
@@ -602,11 +607,19 @@ nonisolated struct IssueUseCases: Sendable {
         }
     }
 
-    private func existingLabelIDs(_ labelIDs: Set<IssueLabel.ID>) async throws -> Set<IssueLabel.ID> {
+    /// 渡したラベルの id のうち、存在するものだけを返す。途中で消されたラベルは、黙って外す。
+    ///
+    /// - Throws: ほかのプロジェクトのラベルがあれば `DomainError.labelNotAvailable`。
+    private func usableLabelIDs(_ labelIDs: Set<IssueLabel.ID>, projectID: Project.ID) async throws -> Set<IssueLabel.ID> {
         guard !labelIDs.isEmpty else {
             return []
         }
-        return labelIDs.intersection(try await labels.fetchAll().map(\.id))
+        let requested = try await labels.fetchAll().filter { labelIDs.contains($0.id) }
+        if let label = requested.first(where: { !$0.isUsable(in: projectID) }) {
+            let project = try await projects.fetchAll().first { $0.id == projectID }
+            throw DomainError.labelNotAvailable(name: label.name, project: project?.name ?? "")
+        }
+        return Set(requested.map(\.id))
     }
 
     private func statusList() async throws -> StatusList {

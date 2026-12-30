@@ -183,7 +183,7 @@ struct ContentView: View {
             }
             Button("キャンセル", role: .cancel) {}
         } message: { change in
-            Text("課題キーが新しくなり、\(change.issue.key.description) では開けなくなります。")
+            Text(change.message)
         }
         .alert(
             "完了理由を選んでください",
@@ -349,7 +349,7 @@ extension ContentView {
                     .foregroundStyle(.secondary)
             }
         case .labels:
-            PageHeader(title: "ラベル", description: "Issue を分類するためのラベルです。すべてのプロジェクトで共通です。") {
+            PageHeader(title: "ラベル", description: "Issue を分類するためのラベルです。プロジェクトごとに作ります。プロジェクトをまたいで使うものは「共通」に並びます。") {
                 Image(systemName: "tag")
                     .foregroundStyle(.secondary)
             }

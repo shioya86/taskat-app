@@ -23,7 +23,7 @@ nonisolated enum APIError {
              .projectKeyNotFound, .issueKeyNotFound, .statusNameNotFound, .labelNameNotFound,
              .linkNotFound, .checklistItemNotFound, .commentNotFound, .initiativeNotFound, .initiativeNameNotFound:
             404
-        case .duplicateStatusName, .duplicateProjectKey, .duplicateLabelName, .duplicateLink, .duplicateInitiativeName,
+        case .duplicateStatusName, .duplicateProjectKey, .duplicateLabelName, .ambiguousLabelName, .duplicateLink, .duplicateInitiativeName,
              .lastStatusCannotBeRemoved, .statusHasIssues, .projectArchived, .issueModified:
             409
         default:

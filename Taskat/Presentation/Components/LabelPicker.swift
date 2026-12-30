@@ -9,26 +9,32 @@ import SwiftUI
 
 /// ラベルの札を並べ、押すたびに付け外しする。付けたラベルには印を付けて濃く表示する。
 ///
-/// Issue の追加画面と詳細パネルで使う。ラベルが 1 つもなければ、どこで追加できるかを案内する。
+/// Issue の追加画面と詳細パネルで使う。足りないラベルは、「ラベルを追加」でその場で作れる。
 struct LabelPicker: View {
-    /// 選べるラベル。名前順に並べたものを渡す。
+    /// 選べるラベル。Issue のプロジェクトで使えるものだけを、名前順に並べたものを渡す。
     let labels: [IssueLabel]
 
     @Binding var selection: Set<IssueLabel.ID>
 
+    /// 「ラベルを追加」が押されたときに呼ぶ。
+    let onAdd: () -> Void
+
     var body: some View {
-        if labels.isEmpty {
-            Text("ラベルはまだありません。サイドバーの「共通」▸「ラベル」で追加できます。")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        } else {
-            FlowLayout(spacing: 6) {
-                ForEach(labels) { label in
-                    chip(for: label)
-                }
+        FlowLayout(spacing: 6) {
+            ForEach(labels) { label in
+                chip(for: label)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: onAdd) {
+                Label("ラベルを追加", systemImage: "plus")
+                    .font(.callout)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 3)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func chip(for label: IssueLabel) -> some View {
@@ -52,6 +58,7 @@ struct LabelPicker: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .help(label.body)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

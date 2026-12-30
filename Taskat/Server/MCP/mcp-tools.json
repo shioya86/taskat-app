@@ -305,7 +305,7 @@
     {
       "name": "delete_project",
       "title": "プロジェクトの削除",
-      "description": "プロジェクトを削除する。所属する Issue と、そのコメントもすべて削除する。取り消せない。",
+      "description": "プロジェクトを削除する。所属する Issue とそのコメント、プロジェクトのラベルもすべて削除する。取り消せない。",
       "rest": {
         "method": "DELETE",
         "path": "/api/projects/{key}"
@@ -478,7 +478,7 @@
             "items": {
               "type": "string"
             },
-            "description": "付けるラベルの名前か id。"
+            "description": "付けるラベルの名前か id。Issue のプロジェクトのラベルか、すべてのプロジェクトで使うラベルに限る。どれを付けるかは、list_labels の body（説明）を見て選ぶ。"
           },
           "links": {
             "type": "array",
@@ -708,7 +708,7 @@
             "items": {
               "type": "string"
             },
-            "description": "付けるラベルの名前か id の一覧（丸ごと置き換える）。"
+            "description": "付けるラベルの名前か id の一覧（丸ごと置き換える）。Issue のプロジェクトのラベルか、すべてのプロジェクトで使うラベルに限る。どれを付けるかは、list_labels の body（説明）を見て選ぶ。"
           },
           "expected_updated_at": {
             "type": "string",
@@ -781,7 +781,7 @@
     {
       "name": "change_issue_project",
       "title": "Issue のプロジェクトの変更",
-      "description": "Issue を別のプロジェクトへ移す。ステータスは変えず、移動先の同じ列の末尾に入れる。コメント、チェックリスト、リンクなどは引き継ぐ。課題キーは移動先のプロジェクトで新しく振られ、前の課題キーでは開けなくなる。以後は、返された key を使う。アーカイブしたプロジェクトへは移せない。",
+      "description": "Issue を別のプロジェクトへ移す。ステータスは変えず、移動先の同じ列の末尾に入れる。コメント、チェックリスト、リンクなどは引き継ぐ。ラベルは、移動先に同じ名前のものがあればそれに替え、なければ外れる。課題キーは移動先のプロジェクトで新しく振られ、前の課題キーでは開けなくなる。以後は、返された key を使う。アーカイブしたプロジェクトへは移せない。",
       "rest": {
         "method": "PUT",
         "path": "/api/issues/{key}/project"
@@ -1336,7 +1336,7 @@
     {
       "name": "list_labels",
       "title": "ラベルの一覧",
-      "description": "ラベルの一覧を返す。",
+      "description": "ラベルの一覧を返す。body は、どんな Issue に付けるかの説明で、付けるラベルを選ぶときの参考にする。project は、ラベルが属するプロジェクトのキー。null なら、すべてのプロジェクトで使える。",
       "rest": {
         "method": "GET",
         "path": "/api/labels"
@@ -1353,7 +1353,7 @@
     {
       "name": "create_label",
       "title": "ラベルの作成",
-      "description": "ラベルを作る。",
+      "description": "ラベルを作る。ふつうは、使うプロジェクトのキーを project に渡す。",
       "rest": {
         "method": "POST",
         "path": "/api/labels"
@@ -1368,6 +1368,10 @@
             "type": "string",
             "description": "名前（20 文字以内）。"
           },
+          "body": {
+            "type": "string",
+            "description": "説明。どんな Issue に付けるかを書く。"
+          },
           "color": {
             "type": "string",
             "enum": [
@@ -1381,10 +1385,18 @@
               "gray"
             ],
             "description": "色。省くと gray。"
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ラベルを使うプロジェクトのキー（例：WORK）。プロジェクトをまたいで使うものだけ null にする。"
           }
         },
         "required": [
-          "name"
+          "name",
+          "project"
         ],
         "additionalProperties": false
       }
@@ -1392,7 +1404,7 @@
     {
       "name": "update_label",
       "title": "ラベルの変更",
-      "description": "ラベルの、渡した項目だけを変える。",
+      "description": "ラベルの、渡した項目だけを変える。project を変えると、使えなくなった Issue からラベルが外れ、戻しても付け直されない。",
       "rest": {
         "method": "PATCH",
         "path": "/api/labels/{label}"
@@ -1406,11 +1418,15 @@
         "properties": {
           "label": {
             "type": "string",
-            "description": "ラベルの名前か id。名前に / を含むときは id を指定する。"
+            "description": "ラベルの名前か id。同じ名前のラベルが複数のプロジェクトにあるときと、名前に / を含むときは、id を指定する。"
           },
           "name": {
             "type": "string",
             "description": "新しい名前（20 文字以内）。"
+          },
+          "body": {
+            "type": "string",
+            "description": "説明。どんな Issue に付けるかを書く。"
           },
           "color": {
             "type": "string",
@@ -1425,6 +1441,13 @@
               "gray"
             ],
             "description": "色。"
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ラベルを使うプロジェクトのキー。null なら、すべてのプロジェクトで使う。"
           }
         },
         "required": [
@@ -1450,7 +1473,7 @@
         "properties": {
           "label": {
             "type": "string",
-            "description": "ラベルの名前か id。名前に / を含むときは id を指定する。"
+            "description": "ラベルの名前か id。同じ名前のラベルが複数のプロジェクトにあるときと、名前に / を含むときは、id を指定する。"
           }
         },
         "required": [

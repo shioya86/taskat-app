@@ -51,7 +51,7 @@ url = "http://127.0.0.1:47600/mcp"
 | `update_project` | 渡した項目だけを変える。キーは変えられない |
 | `archive_project`、`unarchive_project` | アーカイブする、アーカイブを解除する |
 | `reorder_projects` | 渡したキーの順にプロジェクトを並べる |
-| `delete_project` | プロジェクトを、所属する Issue とコメントごと削除する |
+| `delete_project` | プロジェクトを、所属する Issue、コメント、ラベルごと削除する |
 
 ### Issue
 
@@ -90,8 +90,8 @@ url = "http://127.0.0.1:47600/mcp"
 | `list_statuses` | ステータスの一覧を、カンバンの左から順に返す |
 | `create_status`、`update_status`、`delete_status` | ステータスを作る、変える、削除する。Issue が残っているステータスを削除するときは、移動先を指定する |
 | `reorder_statuses` | 渡した順に、ステータスを左から並べる |
-| `list_labels` | ラベルの一覧を返す |
-| `create_label`、`update_label`、`delete_label` | ラベルを作る、変える、削除する |
+| `list_labels` | ラベルの一覧を、説明（どんな Issue に付けるか）と一緒に返す |
+| `create_label`、`update_label`、`delete_label` | ラベルを作る、変える、削除する。作るときは、使うプロジェクトを `project` で指定する（`null` ならすべてのプロジェクト） |
 
 ### 取り組み
 

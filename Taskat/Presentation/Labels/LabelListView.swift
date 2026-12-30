@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// ラベルの一覧の画面。サイドバーの「共通」▸「ラベル」で開く。ラベルの一覧を表示し、追加、編集、削除をする。
+/// ラベルの一覧の画面。サイドバーの「共通」▸「ラベル」で開く。ラベルを共通とプロジェクトごとに区切って並べ、追加、編集、削除をする。
 ///
 /// 各行の右端に、編集と削除のボタンを置く。慣れた人向けの近道として、右クリックのメニューとダブルクリックでも操作できる。
 struct LabelListView: View {
@@ -17,22 +17,18 @@ struct LabelListView: View {
 
     var body: some View {
         Form {
-            Section {
-                if viewModel.labels.isEmpty {
-                    Text("ラベルはまだありません。")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(viewModel.labels) { label in
-                        row(of: label)
-                    }
+            // 一覧が長くても見つけられるよう、追加のボタンは一番上に置く。
+            HStack {
+                Text(viewModel.labels.isEmpty ? "ラベルはまだありません。" : "\(viewModel.labels.count) 個のラベル")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("ラベルを追加") {
+                    isAddingLabel = true
                 }
-            } footer: {
-                HStack(alignment: .top) {
-                    Spacer()
-                    Button("ラベルを追加") {
-                        isAddingLabel = true
-                    }
-                }
+            }
+            section("共通（すべてのプロジェクト）", projectID: nil)
+            ForEach(viewModel.activeProjects + viewModel.archivedProjects) { project in
+                section(project.isArchived ? "\(project.name)（アーカイブ済み）" : project.name, projectID: project.id)
             }
         }
         .formStyle(.grouped)
@@ -56,10 +52,31 @@ struct LabelListView: View {
         }
     }
 
+    /// 1 つのプロジェクトのラベル（`nil` なら共通のラベル）の区切り。ラベルがなければ出さない。
+    @ViewBuilder
+    private func section(_ title: String, projectID: Project.ID?) -> some View {
+        let labels = viewModel.labels.filter { $0.projectID == projectID }
+        if !labels.isEmpty {
+            Section(title) {
+                ForEach(labels) { label in
+                    row(of: label)
+                }
+            }
+        }
+    }
+
     private func row(of label: IssueLabel) -> some View {
         HStack {
             Label {
-                Text(label.name)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label.name)
+                    if !label.body.isEmpty {
+                        Text(label.body)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
             } icon: {
                 Circle()
                     .fill(label.color.color)

@@ -54,7 +54,8 @@ nonisolated struct StatusDTO: Encodable, Sendable {
     }
 }
 
-nonisolated struct LabelDTO: Encodable, Sendable {
+/// Issue に付いたラベル。Issue の一覧が長くならないよう、説明などは省く。
+nonisolated struct LabelRefDTO: Encodable, Sendable {
     let id: UUID
     let name: String
     let color: String
@@ -63,6 +64,37 @@ nonisolated struct LabelDTO: Encodable, Sendable {
         id = label.id
         name = label.name
         color = label.color.rawValue
+    }
+}
+
+nonisolated struct LabelDTO: Encodable, Sendable {
+    let id: UUID
+    let name: String
+    let body: String
+    let color: String
+    /// 属するプロジェクトのキー。すべてのプロジェクトで使う共通のラベルなら null。
+    let project: String?
+
+    init(_ label: IssueLabel, projects: [Project.ID: Project]) {
+        id = label.id
+        name = label.name
+        body = label.body
+        color = label.color.rawValue
+        project = label.projectID.flatMap { projects[$0]?.key.rawValue }
+    }
+
+    // 共通のラベルでも項目を省かず、null を書き出す。
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(body, forKey: .body)
+        try container.encode(color, forKey: .color)
+        try container.encode(project, forKey: .project)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, body, color, project
     }
 }
 
@@ -229,7 +261,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     let dueDate: String?
     let isOverdue: Bool
     let position: Int
-    let labels: [LabelDTO]
+    let labels: [LabelRefDTO]
     /// 属する取り組み。取り組みに属さなければ null。
     let initiative: InitiativeRefDTO?
     let links: [LinkDTO]
@@ -351,7 +383,7 @@ nonisolated struct IssueContext: Sendable {
             position: issue.position,
             labels: issue.labelIDs.compactMap { labels[$0] }
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-                .map(LabelDTO.init),
+                .map(LabelRefDTO.init),
             initiative: issue.initiativeID.flatMap { initiatives[$0] }.map { InitiativeRefDTO(id: $0.id, name: $0.name) },
             links: issue.links.map(LinkDTO.init),
             checklist: issue.checklist.map(ChecklistItemDTO.init),

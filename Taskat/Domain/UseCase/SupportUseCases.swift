@@ -150,6 +150,9 @@ nonisolated struct StatusUseCases: Sendable {
 }
 
 /// ラベルに対する操作。
+///
+/// 1 つのプロジェクトで使えるラベル（そのプロジェクトのラベルと共通のラベル）の中で、名前が重複しないことを守る。
+/// 別々のプロジェクトのラベルどうしは、同じ名前でもよい。
 nonisolated struct LabelUseCases: Sendable {
     let labels: any LabelRepository
     let issues: any IssueRepository
@@ -163,41 +166,82 @@ nonisolated struct LabelUseCases: Sendable {
 
     /// id か名前でラベルを探す。名前の大文字と小文字は区別しない。
     ///
-    /// - Throws: ラベルがなければ `DomainError.labelNameNotFound`。
+    /// - Throws: ラベルがなければ `DomainError.labelNameNotFound`、同じ名前のラベルが複数あれば `DomainError.ambiguousLabelName`。
     func find(_ reference: String) async throws -> IssueLabel {
         let all = try await labels.fetchAll()
         if let id = UUID(uuidString: reference), let label = all.first(where: { $0.id == id }) {
             return label
         }
         let trimmed = reference.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let label = all.first(where: { $0.name.isSameName(as: trimmed) }) else {
+        let matches = all.filter { $0.name.isSameName(as: trimmed) }
+        guard let label = matches.first else {
+            throw DomainError.labelNameNotFound(trimmed)
+        }
+        guard matches.count == 1 else {
+            throw DomainError.ambiguousLabelName(label.name)
+        }
+        return label
+    }
+
+    /// 指定されたプロジェクトの Issue に付けるラベルを、id か名前で探す。
+    ///
+    /// 名前は、そのプロジェクトで使えるラベルから先に探す。
+    /// ほかのプロジェクトにしかなければそのラベルを返し、付けるときにユースケースが断る。
+    ///
+    /// - Throws: ラベルがなければ `DomainError.labelNameNotFound`。
+    func find(_ reference: String, usableIn projectID: Project.ID) async throws -> IssueLabel {
+        let trimmed = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        let all = try await list()
+        let matches = all.filter { $0.id == UUID(uuidString: trimmed) || $0.name.isSameName(as: trimmed) }
+        guard let label = matches.first(where: { $0.isUsable(in: projectID) }) ?? matches.first else {
             throw DomainError.labelNameNotFound(trimmed)
         }
         return label
     }
 
-    /// ラベルを作る。
+    /// ラベルを作る。`projectID` に `nil` を渡すと、すべてのプロジェクトで使う共通のラベルになる。
     ///
     /// - Throws: 名前が空、長すぎる、同じ名前のラベルがある（大文字と小文字は区別しない）ときは `DomainError`。
-    func create(name: String, color: PaletteColor) async throws -> IssueLabel {
-        let label = try IssueLabel(name: name, color: color)
+    func create(name: String, body: String = "", color: PaletteColor, projectID: Project.ID?) async throws -> IssueLabel {
+        let label = try IssueLabel(name: name, body: body, color: color, projectID: projectID)
         try await checkNoDuplicateName(of: label)
         try await labels.save(label)
         return label
     }
 
-    /// ラベルの名前と色をまとめて変更する。名前が規則に違反していれば、色も変更しない。
+    /// ラベルの名前、説明、色、属するプロジェクトをまとめて変更する。名前が規則に違反していれば、どれも変更しない。
+    ///
+    /// 属するプロジェクトを変えて使えなくなった Issue からは、ラベルを外す（Issue の更新日時は変えない）。
+    /// 変更後のラベルと、ラベルを外した Issue を返す。
     ///
     /// - Throws: ラベルがない、名前が空、長すぎる、ほかのラベルと同じ名前のときは `DomainError`。
-    func update(_ labelID: IssueLabel.ID, name: String, color: PaletteColor) async throws -> IssueLabel {
+    func update(
+        _ labelID: IssueLabel.ID,
+        name: String,
+        body: String,
+        color: PaletteColor,
+        projectID: Project.ID?
+    ) async throws -> (label: IssueLabel, changedIssues: [Issue]) {
         guard var label = try await labels.fetchAll().first(where: { $0.id == labelID }) else {
             throw DomainError.labelNotFound(id: labelID)
         }
         try label.rename(to: name)
+        label.body = body
         label.color = color
+        label.projectID = projectID
         try await checkNoDuplicateName(of: label)
-        try await labels.save(label)
-        return label
+        // 途中で失敗しても、使えないラベルが Issue に残らないよう、Issue から外してからラベルを保存する。
+        let updated = label
+        let changed = try await issues.fetchAll(labelID: labelID)
+            .filter { !updated.isUsable(in: $0.projectID) }
+            .map { issue in
+                var issue = issue
+                issue.detachLabel(id: labelID)
+                return issue
+            }
+        try await issues.save(changed)
+        try await labels.save(updated)
+        return (updated, changed)
     }
 
     /// ラベルを削除する。付いていた Issue からも外す（Issue の更新日時は変えない）。
@@ -217,10 +261,11 @@ nonisolated struct LabelUseCases: Sendable {
         return changed
     }
 
-    /// ほかのラベルに同じ名前（大文字と小文字は区別しない）がないことを確かめる。自分自身とは比べない。
+    /// 同じプロジェクトで使えるほかのラベルに、同じ名前（大文字と小文字は区別しない）がないことを確かめる。自分自身とは比べない。
     private func checkNoDuplicateName(of label: IssueLabel) async throws {
         let isDuplicate = try await labels.fetchAll().contains {
             $0.id != label.id && $0.name.isSameName(as: label.name)
+                && ($0.isShared || label.isShared || $0.projectID == label.projectID)
         }
         guard !isDuplicate else {
             throw DomainError.duplicateLabelName(label.name)
@@ -295,7 +340,7 @@ nonisolated struct UseCases: Sendable {
         labels: any LabelRepository,
         initiatives: any InitiativeRepository
     ) {
-        self.projects = ProjectUseCases(projects: projects, issues: issues, comments: comments)
+        self.projects = ProjectUseCases(projects: projects, issues: issues, comments: comments, labels: labels)
         self.issues = IssueUseCases(
             issues: issues, comments: comments, projects: projects, statuses: statuses, labels: labels, initiatives: initiatives
         )

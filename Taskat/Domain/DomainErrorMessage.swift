@@ -95,6 +95,11 @@ nonisolated extension DomainError {
             "「\(name)」という名前のラベルはすでにあります。別の名前にしてください。"
         case .labelNotFound:
             "ラベルが見つかりません。"
+        case .ambiguousLabelName(let name):
+            "「\(name)」という名前のラベルが、複数のプロジェクトにあります。名前の代わりに id で指定してください。"
+        case .labelNotAvailable(let name, let project):
+            "ラベル「\(name)」はほかのプロジェクトのラベルのため、プロジェクト「\(project)」の Issue には付けられません。"
+                + "プロジェクト「\(project)」にラベルを作るか、「\(name)」をすべてのプロジェクトで使うラベルに変えてください。"
         case .emptyInitiativeName:
             "取り組みの名前を入力してください。"
         case .initiativeNameTooLong(let length, let limit):

@@ -14,7 +14,7 @@ import Foundation
 /// 表の形を変えたら、利用者向けの文書（`docs/database.md`）も直す。
 nonisolated enum SQLiteSchema {
     /// 版 1 から順に並べる。配列の n 番目（0 始まり）が、版 n から版 n + 1 への手順になる。
-    private static let migrations = [version1, version2]
+    private static let migrations = [version1, version2, version3]
 
     /// まだ実行していない手順を順に実行し、使える状態にする。
     ///
@@ -145,6 +145,21 @@ nonisolated enum SQLiteSchema {
     // チェックリストの項目に期限を足す。
     private static let version2 = """
     ALTER TABLE checklist_items ADD COLUMN due_date TEXT;
+    """
+
+    // ラベルに説明を足し、プロジェクトの持ち物にする。project_id の NULL は、すべてのプロジェクトで使う共通のラベル。
+    // 今あるラベルのうち、1 つのプロジェクトの Issue にだけ付いているものは、そのプロジェクトのラベルにする。ほかは共通にする。
+    private static let version3 = """
+    ALTER TABLE labels ADD COLUMN body TEXT NOT NULL DEFAULT '';
+    ALTER TABLE labels ADD COLUMN project_id TEXT REFERENCES projects(id) ON DELETE CASCADE;
+    UPDATE labels SET project_id = (
+        SELECT MIN(issues.project_id)
+        FROM issue_labels
+        JOIN issues ON issues.id = issue_labels.issue_id
+        JOIN projects ON projects.id = issues.project_id
+        WHERE issue_labels.label_id = labels.id
+        HAVING COUNT(DISTINCT issues.project_id) = 1
+    );
     """
 }
 

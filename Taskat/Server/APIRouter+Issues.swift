@@ -68,7 +68,7 @@ extension APIRouter {
             dueDate: try body.date("due_date"),
             priority: priority,
             isFlagged: try body.bool("is_flagged") ?? false,
-            labelIDs: try await labelIDs(try body.stringArray("labels") ?? []),
+            labelIDs: try await labelIDs(try body.stringArray("labels") ?? [], usableIn: project.id),
             initiativeID: try await body.string("initiative").asyncMap { try await useCases.initiatives.find($0).id },
             links: try (body.links("links") ?? []).map { try ExternalLink(url: $0.url, title: $0.title) },
             checklist: try (body.stringArray("checklist") ?? []).map { try ChecklistItem(text: $0) },
@@ -129,7 +129,7 @@ extension APIRouter {
         changes.isFlagged = try body.bool("is_flagged")
         changes.resolution = try body.enumValue("resolution", as: IssueResolution.self)
         if let labels = try body.stringArray("labels") {
-            changes.labelIDs = try await labelIDs(labels)
+            changes.labelIDs = try await labelIDs(labels, usableIn: issue.projectID)
         }
         // null なら取り組みから外す。
         if body.contains("initiative") {
@@ -311,10 +311,10 @@ extension APIRouter {
     }
 
     /// ラベルの名前か id の一覧を、id の集合にする。
-    private func labelIDs(_ references: [String]) async throws -> Set<IssueLabel.ID> {
+    private func labelIDs(_ references: [String], usableIn projectID: Project.ID) async throws -> Set<IssueLabel.ID> {
         var ids = Set<IssueLabel.ID>()
         for reference in references {
-            ids.insert(try await useCases.labels.find(reference).id)
+            ids.insert(try await useCases.labels.find(reference, usableIn: projectID).id)
         }
         return ids
     }

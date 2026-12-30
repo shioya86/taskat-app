@@ -7,7 +7,7 @@
 
 import Foundation
 
-// 全プロジェクトで共通のもの（ステータス、ラベル、取り組み）の表の読み書きと、Domain のエンティティとの変換。
+// ステータス、ラベル、取り組みの表の読み書きと、Domain のエンティティとの変換。
 //
 // 意味を持つ値（カテゴリ、優先度など）が読めないときは、別の値に置き換えず `StoredDataError` を投げる。
 // 色とアイコンは見た目だけに使うため、読めなければ初期値で表示する。
@@ -45,17 +45,24 @@ nonisolated extension SQLiteConnection {
 nonisolated extension SQLiteConnection {
     func labels() throws -> [IssueLabel] {
         try query("SELECT * FROM labels") { row in
-            try IssueLabel(id: row.id("id"), name: row.text("name"), color: PaletteColor(rawValue: row.text("color")) ?? .gray)
+            try IssueLabel(
+                id: row.id("id"),
+                name: row.text("name"),
+                body: row.text("body"),
+                color: PaletteColor(rawValue: row.text("color")) ?? .gray,
+                projectID: row.optionalID("project_id")
+            )
         }
     }
 
     func saveLabel(_ label: IssueLabel) throws {
         try execute(
             """
-            INSERT INTO labels (id, name, color) VALUES (?, ?, ?)
-            ON CONFLICT (id) DO UPDATE SET name = excluded.name, color = excluded.color
+            INSERT INTO labels (id, name, body, color, project_id) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (id) DO UPDATE SET
+                name = excluded.name, body = excluded.body, color = excluded.color, project_id = excluded.project_id
             """,
-            [.id(label.id), .text(label.name), .text(label.color.rawValue)]
+            [.id(label.id), .text(label.name), .text(label.body), .text(label.color.rawValue), .id(label.projectID)]
         )
     }
 

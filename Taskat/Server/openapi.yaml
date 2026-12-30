@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.20.0
+  version: 0.21.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -17,7 +17,7 @@ info:
     - **Issue**：1 つの作業。`WORK-12` のような課題キーで指す。課題キーはアプリ全体で一意で、別のプロジェクトへ移したときだけ変わる。
     - **Status**：カンバンの列（例：To Do、In Progress、Done）。全プロジェクトで共通。
       名前は自由に付けられるため、完了したかどうかは `category`（`todo`、`inProgress`、`done`）で判断する。
-    - **Label**：Issue の分類。全プロジェクトで共通。1 つの Issue に複数付けられる。
+    - **Label**：Issue の分類。プロジェクトごとに持ち、そのプロジェクトの Issue にだけ付けられる。`project` が `null` のものは、すべてのプロジェクトで使う。1 つの Issue に複数付けられる。
     - **Comment**：Issue への作業メモ。
 
     ## 書き方の決まり
@@ -37,9 +37,9 @@ info:
 
     ## 主な規則
     - Issue のタイトルは 1 行、50 文字以内。プロジェクトのキーは英大文字で始まる 2〜10 文字の英大文字と数字。
-    - ラベルとステータスの名前は 20 文字以内で、重複させない（大文字と小文字は区別しない）。
+    - ラベルとステータスの名前は 20 文字以内で、重複させない（大文字と小文字は区別しない）。別々のプロジェクトのラベルどうしは、同じ名前でもよい。
     - 新しい Issue は、一番左のステータスの列の末尾に入る。アーカイブしたプロジェクトには Issue を追加できない。
-    - 削除は取り消せない。プロジェクトを削除すると、所属する Issue とコメントもすべて削除される。
+    - 削除は取り消せない。プロジェクトを削除すると、所属する Issue とコメント、プロジェクトのラベルもすべて削除される。
 servers:
   - url: http://127.0.0.1:47600
 tags:
@@ -304,7 +304,7 @@ paths:
                 due_date: { type: [string, "null"], format: date }
                 priority: { $ref: "#/components/schemas/PriorityInput" }
                 is_flagged: { type: boolean, description: 「すぐやる」の印。省くと付けない }
-                labels: { type: array, items: { type: string }, description: ラベルの名前か id }
+                labels: { type: array, items: { type: string }, description: ラベルの名前か id。Issue のプロジェクトのラベルか、すべてのプロジェクトで使うラベルに限る }
                 initiative: { type: string, description: 属する取り組みの名前か id。アーカイブした取り組みは指定できない }
                 links: { type: array, items: { $ref: "#/components/schemas/LinkInput" } }
                 checklist: { type: array, items: { type: string }, description: チェックリストの項目の文（100 文字以内） }
@@ -402,7 +402,7 @@ paths:
                 priority: { $ref: "#/components/schemas/PriorityInput" }
                 is_flagged: { type: boolean, description: 「すぐやる」の印 }
                 resolution: { $ref: "#/components/schemas/ResolutionInput" }
-                labels: { type: array, items: { type: string }, description: ラベルの名前か id }
+                labels: { type: array, items: { type: string }, description: ラベルの名前か id。Issue のプロジェクトのラベルか、すべてのプロジェクトで使うラベルに限る }
                 initiative: { type: [string, "null"], description: 属する取り組みの名前か id。`null` で取り組みから外す。アーカイブした取り組みには、新しく入れられない }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
             example: { title: 見積書を送る（再送）, due_date: null, expected_updated_at: "2026-12-27T12:00:00.000Z" }
@@ -488,6 +488,7 @@ paths:
       summary: Issue を別のプロジェクトへ移す
       description: |
         ステータスは変えず、移動先のプロジェクトの同じ列の末尾に入れる。コメント、チェックリスト、リンクなどは引き継ぐ。
+        ラベルは、移動先に同じ名前のものがあればそれに替え、なければ外す。すべてのプロジェクトで使うラベルは引き継ぐ。
         課題キーは、移動先のプロジェクトで新しく振る。前の課題キーでは開けなくなるため、以後は返した `key` を使う。
         今と同じプロジェクトを渡したときは、何も変えない。アーカイブしたプロジェクトへは移せない。
       operationId: changeIssueProject
@@ -798,7 +799,7 @@ paths:
     post:
       tags: [ステータスとラベル]
       summary: ラベルを作る
-      description: "`color` を省くと `gray` になる。"
+      description: "`color` を省くと `gray` になる。`project` は省けない。すべてのプロジェクトで使うときは `null` を送る。"
       operationId: createLabel
       requestBody:
         required: true
@@ -806,11 +807,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name]
+              required: [name, project]
               properties:
                 name: { type: string, description: 20 文字以内 }
+                body: { type: string, description: 説明。どんな Issue に付けるかを書く。ラベルを選ぶときの参考にする }
                 color: { $ref: "#/components/schemas/PaletteColor" }
-            example: { name: 調べもの, color: cyan }
+                project: { type: [string, "null"], description: ラベルを使うプロジェクトのキー。null ならすべてのプロジェクトで使う }
+            example: { name: 調べもの, color: cyan, project: WORK }
       responses:
         "201": { description: 作ったラベル, content: { application/json: { schema: { $ref: "#/components/schemas/Label" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -820,7 +823,9 @@ paths:
     patch:
       tags: [ステータスとラベル]
       summary: ラベルを変える
-      description: 送った項目だけを変える。
+      description: |
+        送った項目だけを変える。
+        `project` を変えると、使えなくなった Issue からラベルを外す（その Issue の `updated_at` は変わらない）。
       operationId: updateLabel
       parameters:
         - $ref: "#/components/parameters/LabelRef"
@@ -832,7 +837,9 @@ paths:
               type: object
               properties:
                 name: { type: string, description: 20 文字以内 }
+                body: { type: string, description: 説明。どんな Issue に付けるかを書く。ラベルを選ぶときの参考にする }
                 color: { $ref: "#/components/schemas/PaletteColor" }
+                project: { type: [string, "null"], description: ラベルを使うプロジェクトのキー。null ならすべてのプロジェクトで使う }
       responses:
         "200": { description: 変えた後のラベル, content: { application/json: { schema: { $ref: "#/components/schemas/Label" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -1029,7 +1036,7 @@ components:
       name: label
       in: path
       required: true
-      description: ラベルの名前か id。名前の大文字と小文字は区別しない。
+      description: ラベルの名前か id。名前の大文字と小文字は区別しない。同じ名前のラベルが複数のプロジェクトにあるときは、id で指定する。
       schema: { type: string }
     ItemID:
       name: id
@@ -1134,13 +1141,23 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         category: { $ref: "#/components/schemas/StatusCategory" }
-    Label:
+    LabelRef:
       type: object
+      description: Issue に付いたラベル。説明などは `GET /api/labels` で読む。
       required: [id, name, color]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         color: { $ref: "#/components/schemas/PaletteColor" }
+    Label:
+      type: object
+      required: [id, name, body, color, project]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        body: { type: string, description: 説明。どんな Issue に付けるか。なければ空 }
+        color: { $ref: "#/components/schemas/PaletteColor" }
+        project: { type: [string, "null"], description: 属するプロジェクトのキー。すべてのプロジェクトで使うラベルなら null }
     Initiative:
       type: object
       required: [id, name, body, target_date, issue_count, completed_issue_count, is_overdue, archived_at, created_at]
@@ -1272,7 +1289,7 @@ components:
           description: 期限（日付だけ）。`null` は期限なし。
         is_overdue: { type: boolean, description: 期限を過ぎていて、まだ完了していないか }
         position: { type: integer, description: 同じプロジェクトとステータスの組み合わせの中での順序（0 始まり） }
-        labels: { type: array, items: { $ref: "#/components/schemas/Label" } }
+        labels: { type: array, items: { $ref: "#/components/schemas/LabelRef" } }
         initiative:
           oneOf:
             - $ref: "#/components/schemas/InitiativeRef"

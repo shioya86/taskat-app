@@ -348,10 +348,11 @@ final class BoardViewModel {
     /// プロジェクトの削除の確認の本文。消える Issue の件数を示す。
     func projectDeletionMessage(for project: Project) -> String {
         let count = issueCount(in: project.id)
+        let labelMessage = labels.contains { $0.projectID == project.id } ? "このプロジェクトのラベルも削除されます。" : ""
         if count == 0 {
-            return "このプロジェクトには Issue がありません。この操作は取り消せません。"
+            return "このプロジェクトには Issue がありません。\(labelMessage)この操作は取り消せません。"
         }
-        return "所属する \(count) 件の Issue と、そのコメントもすべて削除されます。この操作は取り消せません。"
+        return "所属する \(count) 件の Issue と、そのコメントもすべて削除されます。\(labelMessage)この操作は取り消せません。"
     }
 
     /// Issue の追加画面で、初めに選んでおくステータス。列の見出しの追加のボタンから開いたときはその列、それ以外は一番左の列。
@@ -528,6 +529,7 @@ final class BoardViewModel {
             self.comments.removeAll { removedIssueIDs.contains($0.issueID) }
             self.issues.removeAll { $0.projectID == projectID }
             self.projects.removeAll { $0.id == projectID }
+            self.labels.removeAll { $0.projectID == projectID }
 
             if self.selectedItem == .project(projectID) {
                 self.selectedItem = .allIssues
@@ -724,24 +726,36 @@ final class BoardViewModel {
 
     // MARK: - ラベル
 
-    /// ラベルを追加する。
+    /// ラベルを追加し、追加したラベルを返す。`projectID` が `nil` なら、すべてのプロジェクトで使う共通のラベルにする。
     ///
     /// - Throws: Domain の規則に違反したら `DomainError`。
-    func addLabel(name: String, color: PaletteColor) async throws {
-        _ = try await serialized {
-            try await self.useCases.labels.create(name: name, color: color)
+    func addLabel(name: String, body: String, color: PaletteColor, projectID: Project.ID?) async throws -> IssueLabel {
+        let label = try await serialized {
+            try await self.useCases.labels.create(name: name, body: body, color: color, projectID: projectID)
         }
+        labels = try await useCases.labels.list()
+        return label
+    }
+
+    /// ラベルの名前、説明、色、属するプロジェクトをまとめて変更する。使えなくなった Issue からは、ラベルを外す。
+    ///
+    /// - Throws: 名前が空、長すぎる、ほかのラベルと同じ名前のときは `DomainError`。
+    func updateLabel(_ labelID: IssueLabel.ID, name: String, body: String, color: PaletteColor, projectID: Project.ID?) async throws {
+        let result = try await serialized {
+            try await self.useCases.labels.update(labelID, name: name, body: body, color: color, projectID: projectID)
+        }
+        apply(result.changedIssues)
         labels = try await useCases.labels.list()
     }
 
-    /// ラベルの名前と色をまとめて変更する。
-    ///
-    /// - Throws: 名前が空、長すぎる、ほかのラベルと同じ名前のときは `DomainError`。
-    func updateLabel(_ labelID: IssueLabel.ID, name: String, color: PaletteColor) async throws {
-        _ = try await serialized {
-            try await self.useCases.labels.update(labelID, name: name, color: color)
-        }
-        labels = try await useCases.labels.list()
+    /// 指定されたプロジェクトの Issue に付けられるラベル。
+    func labels(usableIn projectID: Project.ID) -> [IssueLabel] {
+        labels.filter { $0.isUsable(in: projectID) }
+    }
+
+    /// ラベルを指定されたプロジェクトのものにすると、ラベルが外れる Issue の件数。
+    func issueCount(withLabel labelID: IssueLabel.ID, outside projectID: Project.ID) -> Int {
+        issues.count { $0.labelIDs.contains(labelID) && $0.projectID != projectID }
     }
 
     /// ラベルを削除する。付いていた Issue からも外す。
@@ -888,7 +902,13 @@ final class BoardViewModel {
         guard projectID != issue.projectID, let project = projects.first(where: { $0.id == projectID }) else {
             return
         }
-        pendingProjectChange = PendingProjectChange(issue: issue, project: project)
+        let carriedOver = labels.carriedOver(issue.labelIDs, to: projectID)
+        let keptNames = labels.filter { carriedOver.contains($0.id) }.map(\.name)
+        pendingProjectChange = PendingProjectChange(
+            issue: issue,
+            project: project,
+            removedLabels: labels(of: issue).filter { label in !keptNames.contains { $0.isSameName(as: label.name) } }
+        )
     }
 
     /// Issue を別のプロジェクトへ移し、新しい課題キーを知らせる。
@@ -1215,6 +1235,18 @@ final class BoardViewModel {
 struct PendingProjectChange {
     let issue: Issue
     let project: Project
+
+    /// 移動先に同じ名前のラベルがなく、外れるラベル。
+    let removedLabels: [IssueLabel]
+
+    /// 確認の本文。
+    var message: String {
+        let keyMessage = "課題キーが新しくなり、\(issue.key) では開けなくなります。"
+        guard !removedLabels.isEmpty else {
+            return keyMessage
+        }
+        return keyMessage + "移動先にないラベル（\(removedLabels.map(\.name).joined(separator: "、"))）は外れます。"
+    }
 }
 
 // MARK: - IssueGroup

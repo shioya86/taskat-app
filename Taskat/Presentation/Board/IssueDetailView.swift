@@ -20,6 +20,8 @@ struct IssueDetailView: View {
     let onClose: () -> Void
 
     /// 入力中のタイトル。反映するまでは Issue のタイトルとは別に持つ。
+    /// ラベルの追加の画面を開いているか。
+    @State private var isAddingLabel = false
     @State private var titleDraft: String
 
     /// チェックリストの並べ替えの画面を開いているか。
@@ -298,7 +300,15 @@ struct IssueDetailView: View {
         }
 
         Section("ラベル") {
-            LabelPicker(labels: viewModel.labels, selection: labelsBinding)
+            LabelPicker(labels: viewModel.labels(usableIn: issue.projectID), selection: labelsBinding) {
+                isAddingLabel = true
+            }
+        }
+        .sheet(isPresented: $isAddingLabel) {
+            // 作ったラベルは、そのままこの Issue に付ける。
+            LabelFormView(viewModel: viewModel, addingTo: issue.projectID) { label in
+                viewModel.changeIssueLabels(issue.id, to: issue.labelIDs.union([label.id]))
+            }
         }
 
         linksSection

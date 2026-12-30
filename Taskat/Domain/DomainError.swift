@@ -118,6 +118,12 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// 指定された id のラベルが見つからない。
     case labelNotFound(id: UUID)
 
+    /// 名前だけでは、どのプロジェクトのラベルかが決まらない。
+    case ambiguousLabelName(String)
+
+    /// ほかのプロジェクトのラベルを、Issue に付けようとした。
+    case labelNotAvailable(name: String, project: String)
+
     /// 取り組みの名前が空（前後の空白を除いて 0 文字）だった。
     case emptyInitiativeName
 

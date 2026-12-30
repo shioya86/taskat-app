@@ -148,27 +148,45 @@ extension APIRouter {
     // MARK: - ラベル
 
     func listLabels() async throws -> HTTPResponse {
-        .json(200, ListDTO(try await useCases.labels.list().map(LabelDTO.init)))
+        let projects = try await projectsByID()
+        return .json(200, ListDTO(try await useCases.labels.list().map { LabelDTO($0, projects: projects) }))
     }
 
     func createLabel(_ request: HTTPRequest) async throws -> HTTPResponse {
         let body = try RequestBody(request.body)
+        // 省いただけで共通のラベルが増えないよう、どのプロジェクトのラベルかを必ず指定させる。
+        guard body.contains("project") else {
+            throw RequestError("project に、ラベルを使うプロジェクトのキーを指定してください。すべてのプロジェクトで使うときは null を指定してください。")
+        }
         let label = try await useCases.labels.create(
             name: try body.requiredString("name"),
-            color: try body.enumValue("color", as: PaletteColor.self) ?? .gray
+            body: try body.string("body") ?? "",
+            color: try body.enumValue("color", as: PaletteColor.self) ?? .gray,
+            projectID: try await labelProjectID(body)
         )
-        return changed(.json(201, LabelDTO(label)))
+        return changed(.json(201, LabelDTO(label, projects: try await projectsByID())))
     }
 
     func updateLabel(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
         let current = try await useCases.labels.find(parameters["label"] ?? "")
         let body = try RequestBody(request.body)
-        let label = try await useCases.labels.update(
+        let (label, _) = try await useCases.labels.update(
             current.id,
             name: try body.string("name") ?? current.name,
-            color: try body.enumValue("color", as: PaletteColor.self) ?? current.color
+            body: body.contains("body") ? try body.string("body") ?? "" : current.body,
+            color: try body.enumValue("color", as: PaletteColor.self) ?? current.color,
+            projectID: body.contains("project") ? try await labelProjectID(body) : current.projectID
         )
-        return changed(.json(200, LabelDTO(label)))
+        return changed(.json(200, LabelDTO(label, projects: try await projectsByID())))
+    }
+
+    /// ラベルが属するプロジェクト。`null` なら共通のラベルとして `nil` を返す。
+    private func labelProjectID(_ body: RequestBody) async throws -> Project.ID? {
+        try await body.string("project").asyncMap { try await useCases.projects.find(key: $0).id }
+    }
+
+    private func projectsByID() async throws -> [Project.ID: Project] {
+        Dictionary(uniqueKeysWithValues: try await useCases.projects.list().map { ($0.id, $0) })
     }
 
     func deleteLabel(_ parameters: Parameters) async throws -> HTTPResponse {
