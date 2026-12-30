@@ -54,7 +54,8 @@ nonisolated struct StatusDTO: Encodable, Sendable {
     }
 }
 
-nonisolated struct LabelDTO: Encodable, Sendable {
+/// Issue に付いたラベル。Issue の一覧が長くならないよう、説明などは省く。
+nonisolated struct LabelRefDTO: Encodable, Sendable {
     let id: UUID
     let name: String
     let color: String
@@ -66,58 +67,35 @@ nonisolated struct LabelDTO: Encodable, Sendable {
     }
 }
 
-nonisolated struct InitiativeDTO: Encodable, Sendable {
+nonisolated struct LabelDTO: Encodable, Sendable {
     let id: UUID
     let name: String
     let body: String
-    /// 目標の日付（YYYY-MM-DD）。決めていなければ null。
-    let targetDate: String?
-    /// 属する Issue の数。
-    let issueCount: Int
-    /// 属する Issue のうち、完了のカテゴリのステータスにあるものの数。
-    let completedIssueCount: Int
-    /// 目標の日付を過ぎていて、終わっていない Issue が残っているか。
-    let isOverdue: Bool
-    /// アーカイブした日時。アーカイブしていなければ null。
-    let archivedAt: Date?
-    let createdAt: Date
+    let color: String
+    /// 属するプロジェクトのキー。すべてのプロジェクトで使う共通のラベルなら null。
+    let project: String?
 
-    init(_ initiative: Initiative, progress: InitiativeProgress?) {
-        let progress = progress ?? InitiativeProgress(issueCount: 0, completedCount: 0)
-        id = initiative.id
-        name = initiative.name
-        body = initiative.body
-        targetDate = initiative.targetDate.map(IssueContext.formatDate)
-        issueCount = progress.issueCount
-        completedIssueCount = progress.completedCount
-        isOverdue = initiative.isOverdue(progress: progress)
-        archivedAt = initiative.archivedAt
-        createdAt = initiative.createdAt
+    init(_ label: IssueLabel, projects: [Project.ID: Project]) {
+        id = label.id
+        name = label.name
+        body = label.body
+        color = label.color.rawValue
+        project = label.projectID.flatMap { projects[$0]?.key.rawValue }
     }
 
-    // 目標の日付がないときも項目を省かず、null を書き出す。
+    // 共通のラベルでも項目を省かず、null を書き出す。
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
         try container.encode(name, forKey: .name)
         try container.encode(body, forKey: .body)
-        try container.encode(targetDate, forKey: .targetDate)
-        try container.encode(issueCount, forKey: .issueCount)
-        try container.encode(completedIssueCount, forKey: .completedIssueCount)
-        try container.encode(isOverdue, forKey: .isOverdue)
-        try container.encode(archivedAt, forKey: .archivedAt)
-        try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(color, forKey: .color)
+        try container.encode(project, forKey: .project)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, body, targetDate, issueCount, completedIssueCount, isOverdue, archivedAt, createdAt
+        case id, name, body, color, project
     }
-}
-
-/// Issue の中で示す取り組み。
-nonisolated struct InitiativeRefDTO: Encodable, Sendable {
-    let id: UUID
-    let name: String
 }
 
 nonisolated struct LinkDTO: Encodable, Sendable {
@@ -152,6 +130,8 @@ nonisolated struct ChecklistItemDTO: Encodable, Sendable {
     let state: String
     let note: String
     let prerequisite: String
+    /// 期限（`YYYY-MM-DD`）。
+    let dueDate: String?
 
     init(_ item: ChecklistItem) {
         id = item.id
@@ -160,6 +140,23 @@ nonisolated struct ChecklistItemDTO: Encodable, Sendable {
         state = item.state.rawValue
         note = item.note
         prerequisite = item.prerequisite
+        dueDate = item.dueDate.map(IssueContext.formatDate)
+    }
+
+    // 期限がないときも項目を省かず、null を書き出す。
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(text, forKey: .text)
+        try container.encode(isDone, forKey: .isDone)
+        try container.encode(state, forKey: .state)
+        try container.encode(note, forKey: .note)
+        try container.encode(prerequisite, forKey: .prerequisite)
+        try container.encode(dueDate, forKey: .dueDate)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, text, isDone, state, note, prerequisite, dueDate
     }
 }
 
@@ -210,9 +207,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
     let dueDate: String?
     let isOverdue: Bool
     let position: Int
-    let labels: [LabelDTO]
-    /// 属する取り組み。取り組みに属さなければ null。
-    let initiative: InitiativeRefDTO?
+    let labels: [LabelRefDTO]
     let links: [LinkDTO]
     let checklist: [ChecklistItemDTO]
     let commentCount: Int
@@ -241,7 +236,6 @@ nonisolated struct IssueDTO: Encodable, Sendable {
         try container.encode(isOverdue, forKey: .isOverdue)
         try container.encode(position, forKey: .position)
         try container.encode(labels, forKey: .labels)
-        try container.encode(initiative, forKey: .initiative)
         try container.encode(links, forKey: .links)
         try container.encode(checklist, forKey: .checklist)
         try container.encode(commentCount, forKey: .commentCount)
@@ -252,7 +246,7 @@ nonisolated struct IssueDTO: Encodable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, key, title, body, project, status, priority, isFlagged, resolution, completedAt, remote, needsReview, startDate, dueDate, isOverdue, position
-        case labels, initiative, links, checklist, commentCount, createdAt, createdBy, updatedAt
+        case labels, links, checklist, commentCount, createdAt, createdBy, updatedAt
     }
 }
 
@@ -298,12 +292,11 @@ nonisolated struct ListDTO<Item: Encodable & Sendable>: Encodable, Sendable {
 /// Issue を DTO に変えるための、関連するデータのまとまり。
 nonisolated struct IssueContext: Sendable {
     let projects: [Project.ID: Project]
-    let statusList: StatusList
+    let statusLists: [Project.ID: StatusList]
     let labels: [IssueLabel.ID: IssueLabel]
-    let initiatives: [Initiative.ID: Initiative]
     let commentCounts: [Issue.ID: Int]
 
-    /// 日付（Issue の期限、取り組みの目標の日付）を `YYYY-MM-DD` にする。日付は利用者の Mac の暦で保存しているため、その暦で書き出す。
+    /// 日付（期限など）を `YYYY-MM-DD` にする。日付は利用者の Mac の暦で保存しているため、その暦で書き出す。
     static func formatDate(_ date: Date) -> String {
         let components = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
@@ -311,6 +304,7 @@ nonisolated struct IssueContext: Sendable {
 
     func dto(for issue: Issue) -> IssueDTO {
         let project = projects[issue.projectID]
+        let statusList = statusLists[issue.projectID] ?? .defaults()
         let status = statusList.status(id: issue.statusID) ?? statusList.first
         let mismatches = issue.remoteMismatches(statusCategory: status.category)
         return IssueDTO(
@@ -332,8 +326,7 @@ nonisolated struct IssueContext: Sendable {
             position: issue.position,
             labels: issue.labelIDs.compactMap { labels[$0] }
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-                .map(LabelDTO.init),
-            initiative: issue.initiativeID.flatMap { initiatives[$0] }.map { InitiativeRefDTO(id: $0.id, name: $0.name) },
+                .map(LabelRefDTO.init),
             links: issue.links.map(LinkDTO.init),
             checklist: issue.checklist.map(ChecklistItemDTO.init),
             commentCount: commentCounts[issue.id] ?? 0,

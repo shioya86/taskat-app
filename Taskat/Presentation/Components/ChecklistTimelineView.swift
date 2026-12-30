@@ -12,11 +12,14 @@ import SwiftUI
 /// 項目を縦の線でつなぎ、完了した項目、今の項目（上から見て最初の未完了の項目）、まだの項目で見た目を変える。
 /// 色で塗るのは完了した項目だけで、今の項目は濃い輪郭と太字で示す。
 /// 丸を押すたびに、未完了、完了、取りやめの順に切り替える。削除は、確認のダイアログで確かめてから行う。
-/// 項目の文の下に、先に終わらせること（未完了の項目だけ）と、やることの詳細（枠に入れて 3 行まで）を表示する。
+/// 項目の文の下に、期限、先に終わらせること（未完了の項目だけ）、やることの詳細（枠に入れて 3 行まで）を表示する。
 /// 項目をダブルクリックするか、右クリックの「編集…」を選ぶと、`onEdit` が呼ばれる。
 /// 並べ替えは、この部品ではなく `ChecklistReorderView` で行う。
 struct ChecklistTimelineView: View {
     let items: [ChecklistItem]
+
+    /// 近い期限や過ぎた期限を色で目立たせるか。完了した Issue では `false` にする。
+    var emphasizesDueDates = true
 
     /// 丸や右クリックのメニューで、項目の状態を変える操作がされたときに呼ばれる。
     let onSetState: (_ itemID: ChecklistItem.ID, _ state: ChecklistItemState) -> Void
@@ -88,11 +91,16 @@ struct ChecklistTimelineView: View {
                         .strikethrough(item.isCancelled)
                         .foregroundStyle(item.isDone || isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 }
+                if let dueDate = item.dueDate {
+                    ChecklistDueLabel(dueDate: dueDate, isEmphasized: emphasizesDueDates && item.isOpen)
+                        .font(.caption)
+                }
                 if !item.prerequisite.isEmpty && item.isOpen {
                     // 先に終わらせることは、終わった項目では不要になるため、未完了の項目だけに出す。
+                    // 橙と赤は期限の近さを示すために使うため、ここでは色を付けない。
                     Label(item.prerequisite, systemImage: "hourglass")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.secondary)
                         .lineLimit(2)
                         .help("先に終わらせること：\(item.prerequisite)")
                 }

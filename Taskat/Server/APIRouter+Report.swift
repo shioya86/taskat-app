@@ -13,7 +13,11 @@ extension APIRouter {
         let period = try reportPeriod(request)
         // 指定がなければ「修正しない」も含める。
         let includeWontDo = request.query["include_wont_do"] == nil ? true : try boolQuery(request, "include_wont_do")
-        let report = try await useCases.reports.report(for: period, includeWontDo: includeWontDo)
+        let groupBy = request.query["group_by"] ?? ReportGrouping.project.rawValue
+        guard let grouping = ReportGrouping(rawValue: groupBy) else {
+            throw RequestError("group_by には project か label を指定してください。")
+        }
+        let report = try await useCases.reports.report(for: period, grouping: grouping, includeWontDo: includeWontDo)
         let projects = Dictionary(uniqueKeysWithValues: try await useCases.projects.list().map { ($0.id, $0) })
         return .json(200, ReportDTO(report, projects: projects))
     }
@@ -62,6 +66,9 @@ nonisolated struct ReportDTO: Encodable, Sendable {
     let from: String
     let to: String
     let includeWontDo: Bool
+    /// 何ごとにまとめたか（project か label）。
+    let groupBy: String
+    /// 含めた Issue の数。複数のまとまりに入った Issue も 1 件と数える。
     let issueCount: Int
     let groups: [ReportGroupDTO]
 
@@ -69,30 +76,63 @@ nonisolated struct ReportDTO: Encodable, Sendable {
         from = IssueContext.formatDate(report.firstDay)
         to = IssueContext.formatDate(report.lastDay)
         includeWontDo = report.includesWontDo
+        groupBy = report.grouping.rawValue
         issueCount = report.issueCount
         groups = report.groups.map { ReportGroupDTO($0, projects: projects) }
     }
 }
 
 nonisolated struct ReportGroupDTO: Encodable, Sendable {
-    /// 取り組み。取り組みのない Issue のまとまりなら null。
-    let initiative: InitiativeRefDTO?
+    /// プロジェクトごとのまとまりなら、そのプロジェクト。ラベルごとなら null。
+    let project: ProjectRefDTO?
+    /// ラベルごとのまとまりなら、そのラベル。プロジェクトごとのときと、ラベルのない Issue のまとまりでは null。
+    let label: ReportLabelDTO?
     let issues: [ReportIssueDTO]
 
     init(_ group: ReportGroup, projects: [Project.ID: Project]) {
-        initiative = group.initiative.map { InitiativeRefDTO(id: $0.id, name: $0.name) }
+        switch group.heading {
+        case .project(let heading):
+            project = ProjectRefDTO(key: heading.key.rawValue, name: heading.name)
+            label = nil
+        case .label(let heading):
+            project = nil
+            label = ReportLabelDTO(id: heading.id, name: heading.name, project: heading.projectID.flatMap { projects[$0]?.key.rawValue })
+        case .unlabeled:
+            project = nil
+            label = nil
+        }
         issues = group.issues.map { ReportIssueDTO($0, project: projects[$0.projectID]) }
     }
 
-    // 取り組みがないときも項目を省かず、null を書き出す。
+    // 値がないときも項目を省かず、null を書き出す。
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(initiative, forKey: .initiative)
+        try container.encode(project, forKey: .project)
+        try container.encode(label, forKey: .label)
         try container.encode(issues, forKey: .issues)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case initiative, issues
+        case project, label, issues
+    }
+}
+
+nonisolated struct ReportLabelDTO: Encodable, Sendable {
+    let id: UUID
+    let name: String
+    /// 属するプロジェクトのキー。すべてのプロジェクトで使うラベルなら null。
+    let project: String?
+
+    // 共通のラベルでも項目を省かず、null を書き出す。
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(project, forKey: .project)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, project
     }
 }
 

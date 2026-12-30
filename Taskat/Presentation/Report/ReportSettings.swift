@@ -43,6 +43,9 @@ struct ReportSettings: Equatable {
     var from = Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now
     var to = Date.now
 
+    /// 何ごとにまとめるか。
+    var grouping: ReportGrouping = .project
+
     /// 「修正しない」で終えた Issue を含めるか。
     var includesWontDo = true
 

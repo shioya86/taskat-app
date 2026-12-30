@@ -7,9 +7,9 @@
 
 import Foundation
 
-/// Issue の中のチェックリストの 1 項目。状態（未完了、完了、取りやめ）と、やることの詳細、先に終わらせることを持つ。
+/// Issue の中のチェックリストの 1 項目。状態（未完了、完了、取りやめ）と、やることの詳細、先に終わらせること、期限を持つ。
 ///
-/// サブタスクと違い、ステータスや期限は持たない。Issue の中の小さな手順を並べるために使う。
+/// サブタスクと違い、ステータス、優先度、ラベルは持たない。Issue の中の小さな手順を並べるために使う。
 nonisolated struct ChecklistItem: Identifiable, Equatable, Sendable {
     /// 項目の文の最大文字数。
     static let textLimit = 100
@@ -53,15 +53,20 @@ nonisolated struct ChecklistItem: Identifiable, Equatable, Sendable {
     /// 項目どうしのつながりは、画面や AI エージェントが文章として読むものとし、アプリは解釈しない。
     let prerequisite: String
 
+    /// 期限（この日までに終える日付）。その日の始まりの時刻で持つ。決めていなければ `nil`。
+    ///
+    /// 未完了の項目の期限は、Issue の期限より後にできない。この規則は `Issue` が守る。
+    let dueDate: Date?
+
     /// - Throws: 文が空なら `DomainError.emptyChecklistItem`、長すぎれば `DomainError.checklistItemTooLong`。
     ///   やることの詳細が長すぎれば `DomainError.checklistNoteTooLong`。
     ///   先に終わらせることが長すぎれば `DomainError.checklistPrerequisiteTooLong`。
-    init(id: UUID = UUID(), text: String, isDone: Bool = false, note: String = "", prerequisite: String = "") throws {
-        try self.init(id: id, text: text, state: isDone ? .done : .open, note: note, prerequisite: prerequisite)
+    init(id: UUID = UUID(), text: String, isDone: Bool = false, note: String = "", prerequisite: String = "", dueDate: Date? = nil) throws {
+        try self.init(id: id, text: text, state: isDone ? .done : .open, note: note, prerequisite: prerequisite, dueDate: dueDate)
     }
 
-    /// - Throws: `init(id:text:isDone:note:prerequisite:)` と同じ。
-    init(id: UUID = UUID(), text: String, state: ChecklistItemState, note: String = "", prerequisite: String = "") throws {
+    /// - Throws: `init(id:text:isDone:note:prerequisite:dueDate:)` と同じ。
+    init(id: UUID = UUID(), text: String, state: ChecklistItemState, note: String = "", prerequisite: String = "", dueDate: Date? = nil) throws {
         self.id = id
         self.text = try text.validatedText(
             limit: Self.textLimit,
@@ -75,6 +80,7 @@ nonisolated struct ChecklistItem: Identifiable, Equatable, Sendable {
             ifEmpty: nil,
             ifTooLong: DomainError.checklistPrerequisiteTooLong
         )
+        self.dueDate = dueDate.map { Calendar.current.startOfDay(for: $0) }
     }
 }
 
@@ -92,6 +98,19 @@ nonisolated extension Array where Element == ChecklistItem {
     /// 今の項目。上から見て最初の、まだ終わっていない（完了も取りやめもしていない）項目。
     var currentItem: ChecklistItem? {
         first(where: \.isOpen)
+    }
+
+    /// カードに出す項目。期限が近いか過ぎた未完了の項目があれば、期限が一番早いもの。なければ今の項目。
+    ///
+    /// 今の項目より後ろに、先に期限を迎える項目があっても、見落とさないようにするため。
+    func itemForCard(now: Date = .now) -> ChecklistItem? {
+        let urgent = filter { item in
+            guard item.isOpen, let dueDate = item.dueDate else {
+                return false
+            }
+            return DueStatus(dueDate: dueDate, now: now) != .later
+        }
+        return urgent.min { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) } ?? currentItem
     }
 
     /// 終わった（完了か取りやめの）項目の数。進み具合の表示に使う。

@@ -305,7 +305,7 @@
     {
       "name": "delete_project",
       "title": "プロジェクトの削除",
-      "description": "プロジェクトを削除する。所属する Issue と、そのコメントもすべて削除する。取り消せない。",
+      "description": "プロジェクトを削除する。所属する Issue とそのコメント、プロジェクトのラベルもすべて削除する。取り消せない。",
       "rest": {
         "method": "DELETE",
         "path": "/api/projects/{key}"
@@ -348,7 +348,7 @@
           },
           "status": {
             "type": "string",
-            "description": "ステータスの名前（例：In Progress）。使える名前は list_statuses で確かめる。"
+            "description": "ステータスの名前（例：In Progress）。project を省くと、どのプロジェクトでもこの名前の列にある Issue を返す。使える名前は list_statuses で確かめる。"
           },
           "category": {
             "type": "string",
@@ -362,6 +362,19 @@
           "label": {
             "type": "string",
             "description": "ラベルの名前。このラベルが付いた Issue に絞る。"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "description": "優先度。"
+          },
+          "due_soon": {
+            "type": "boolean",
+            "description": "期限が近いか。true なら、Issue の期限か、未完了のチェックリストの項目の期限が、3 日後までの Issue だけに絞る（過ぎたものも含む）。false なら、それ以外の Issue だけに絞る。完了した Issue は、近いとしない。"
           },
           "flagged": {
             "type": "boolean",
@@ -378,10 +391,6 @@
           "include_archived": {
             "type": "boolean",
             "description": "アーカイブしたプロジェクトの Issue も含めるか。"
-          },
-          "initiative": {
-            "type": "string",
-            "description": "取り組みの名前か id。この取り組みに属する Issue に絞る。"
           }
         },
         "additionalProperties": false
@@ -436,7 +445,7 @@
           },
           "status": {
             "type": "string",
-            "description": "作る列のステータスの名前か id。省くと一番左の列に作る。"
+            "description": "作る列のステータスの名前か id。そのプロジェクトのものに限る。省くと一番左の列に作る。"
           },
           "body": {
             "type": "string",
@@ -478,7 +487,7 @@
             "items": {
               "type": "string"
             },
-            "description": "付けるラベルの名前か id。"
+            "description": "付けるラベルの名前か id。Issue のプロジェクトのラベルか、すべてのプロジェクトで使うラベルに限る。どれを付けるかは、list_labels の body（説明）を見て選ぶ。"
           },
           "links": {
             "type": "array",
@@ -507,10 +516,6 @@
               "type": "string"
             },
             "description": "チェックリストの項目の文（各 100 文字以内）。"
-          },
-          "initiative": {
-            "type": "string",
-            "description": "属する取り組みの名前か id。"
           }
         },
         "required": [
@@ -523,7 +528,7 @@
     {
       "name": "import_issue",
       "title": "リモートの Issue の取り込み",
-      "description": "リモート（Jira、GitHub Issues など）の Issue を、同期の Issue として取り込む。まだ Taskat にないリモートの Issue を起票するときや、まとめて取り込み直すときに使う。すでにある同期の Issue の記録を課題キーで更新するときは update_remote を使う。service と external_id が同じ同期の Issue があれば、取り込み元のリモートの状態と同期した日時だけを更新し、Taskat の値（タイトル、ステータスなど）は変えない。なければ project に作る。タイトルは title、省けば remote_title を使い、ステータスは remote_category と同じカテゴリの一番左のステータスにする。完了かどうか（ステータスのカテゴリが done か）が Taskat とリモートで食い違うと needs_review が true になる。未着手と進行中の違いは食い違いとしない。食い違いは、利用者がリモートか Taskat のどちらかを直して揃える。揃えたあとでリモートの状態を記録し直すと、食い違いが消える。タイトルは比べない。",
+      "description": "リモート（Jira、GitHub Issues など）の Issue を、同期の Issue として取り込む。まだ Taskat にないリモートの Issue を起票するときや、まとめて取り込み直すときに使う。すでにある同期の Issue の記録を課題キーで更新するときは update_remote を使う。service と external_id が同じ同期の Issue があれば、取り込み元のリモートの状態と同期した日時だけを更新し、Taskat の値（タイトル、説明、ステータスなど）は変えない。なければ project に作る。リモートの説明を読めたら body に渡す。タイトルは title、省けば remote_title を使い、ステータスは remote_category と同じカテゴリの一番左のステータスにする。完了かどうか（ステータスのカテゴリが done か）が Taskat とリモートで食い違うと needs_review が true になる。未着手と進行中の違いは食い違いとしない。食い違いは、利用者がリモートか Taskat のどちらかを直して揃える。揃えたあとでリモートの状態を記録し直すと、食い違いが消える。タイトルは比べない。",
       "rest": {
         "method": "POST",
         "path": "/api/issues/import"
@@ -580,6 +585,10 @@
           "title": {
             "type": "string",
             "description": "新しく作るときの Taskat のタイトル（50 文字以内）。省くと remote_title を使う。remote_title が 50 文字を超えるときは指定する。"
+          },
+          "body": {
+            "type": "string",
+            "description": "新しく作るときの説明（Markdown 可）。リモートの説明をそのまま渡す。すでに同期の Issue があるときは使わない。"
           }
         }
       }
@@ -704,18 +713,11 @@
             "items": {
               "type": "string"
             },
-            "description": "付けるラベルの名前か id の一覧（丸ごと置き換える）。"
+            "description": "付けるラベルの名前か id の一覧（丸ごと置き換える）。Issue のプロジェクトのラベルか、すべてのプロジェクトで使うラベルに限る。どれを付けるかは、list_labels の body（説明）を見て選ぶ。"
           },
           "expected_updated_at": {
             "type": "string",
             "description": "get_issue などで読み込んだときの Issue の updated_at（ISO 8601）。その後にほかの操作で変更されていれば、何も変えずにエラーを返す。省くと確かめない。"
-          },
-          "initiative": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "属する取り組みの名前か id。null で取り組みから外す。"
           }
         },
         "required": [
@@ -727,7 +729,7 @@
     {
       "name": "move_issue",
       "title": "Issue の移動",
-      "description": "Issue を別のステータスの列へ移す、または列の中で並べ替える。status の列の、before の Issue の直前に入れる。before を省くと列の末尾に入れる。別のプロジェクトへは移せない。完了のカテゴリのステータスへ移すと、「すぐやる」の印（is_flagged）が外れ、完了理由（resolution）が付く。やらないことにしたときは resolution に wont_do を渡す。完了のカテゴリ以外から完了のカテゴリへ移すと、完了日時（completed_at）が記録される。完了のカテゴリ以外へ移すと、完了理由と完了日時は外れる。",
+      "description": "Issue を別のステータスの列へ移す、または列の中で並べ替える。status の列の、before の Issue の直前に入れる。before を省くと列の末尾に入れる。別のプロジェクトへ移すときは change_issue_project を使う。完了のカテゴリのステータスへ移すと、「すぐやる」の印（is_flagged）が外れ、完了理由（resolution）が付く。やらないことにしたときは resolution に wont_do を渡す。完了のカテゴリ以外から完了のカテゴリへ移すと、完了日時（completed_at）が記録される。完了のカテゴリ以外へ移すと、完了理由と完了日時は外れる。",
       "rest": {
         "method": "POST",
         "path": "/api/issues/{key}/move"
@@ -745,7 +747,7 @@
           },
           "status": {
             "type": "string",
-            "description": "移動先のステータスの名前か id。"
+            "description": "移動先のステータスの名前か id。Issue のプロジェクトのものに限る。使える名前は list_statuses で確かめる。"
           },
           "before": {
             "type": [
@@ -770,6 +772,41 @@
         "required": [
           "key",
           "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "change_issue_project",
+      "title": "Issue のプロジェクトの変更",
+      "description": "Issue を別のプロジェクトへ移す。移動先の、同じ名前のステータスの列の末尾に入れる。同じ名前がなければ同じカテゴリの一番左、それもなければ一番左の列に入れる。コメント、チェックリスト、リンクなどは引き継ぐ。ラベルは、移動先に同じ名前のものがあればそれに替え、なければ外れる。課題キーは移動先のプロジェクトで新しく振られ、前の課題キーでは開けなくなる。以後は、返された key を使う。アーカイブしたプロジェクトへは移せない。",
+      "rest": {
+        "method": "PUT",
+        "path": "/api/issues/{key}/project"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "課題キー（例：WORK-12）。"
+          },
+          "project": {
+            "type": "string",
+            "description": "移動先のプロジェクトのキー（例：HOME）。"
+          },
+          "expected_updated_at": {
+            "type": "string",
+            "description": "get_issue などで読み込んだときの Issue の updated_at（ISO 8601）。その後にほかの操作で変更されていれば、何も変えずにエラーを返す。省くと確かめない。"
+          }
+        },
+        "required": [
+          "key",
+          "project"
         ],
         "additionalProperties": false
       }
@@ -876,7 +913,7 @@
     {
       "name": "add_checklist_item",
       "title": "チェックリストの項目の追加",
-      "description": "Issue のチェックリストの末尾に項目を加える。項目の文（text）は短い見出しにし、詳細は note、先に終わらせることは prerequisite に書く。",
+      "description": "Issue のチェックリストの末尾に項目を加える。項目の文（text）は短い見出しにし、詳細は note、先に終わらせることは prerequisite に書く。終える日が決まっていれば due_date に書く。",
       "rest": {
         "method": "POST",
         "path": "/api/issues/{key}/checklist"
@@ -902,6 +939,10 @@
           "prerequisite": {
             "type": "string",
             "description": "先に終わらせること（例：「#23 の後」）。文章で書く。500 文字以内。省くと空。"
+          },
+          "due_date": {
+            "type": "string",
+            "description": "期限（この日までに終える日付、YYYY-MM-DD）。Issue の期限より後にはできない。省くと期限なし。"
           },
           "expected_updated_at": {
             "type": "string",
@@ -956,7 +997,7 @@
     {
       "name": "update_checklist_item",
       "title": "チェックリストの項目の変更",
-      "description": "チェックリストの項目を変更する。指定した値だけを変え、text、note、prerequisite、is_done、state のどれか 1 つ以上を指定する。やらないことにした項目は、削除せずに state を cancelled にする。項目の id は get_issue の checklist で確かめる。",
+      "description": "チェックリストの項目を変更する。指定した値だけを変え、text、note、prerequisite、due_date、is_done、state のどれか 1 つ以上を指定する。やらないことにした項目は、削除せずに state を cancelled にする。項目の id は get_issue の checklist で確かめる。",
       "rest": {
         "method": "PATCH",
         "path": "/api/issues/{key}/checklist/{id}"
@@ -987,6 +1028,13 @@
           "prerequisite": {
             "type": "string",
             "description": "先に終わらせること（例：「#23 の後」）。文章で書く。500 文字以内。空にすると指定なし。"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "期限（この日までに終える日付、YYYY-MM-DD）。Issue の期限より後にはできない。null で外す。"
           },
           "is_done": {
             "type": "boolean",
@@ -1137,27 +1185,35 @@
     {
       "name": "list_statuses",
       "title": "ステータスの一覧",
-      "description": "ステータス（カンバンの列）の一覧を、並び順で返す。各ステータスは、todo、inProgress、done のどれかのカテゴリに属する。",
+      "description": "プロジェクトのステータス（カンバンの列）の一覧を、並び順で返す。ステータスはプロジェクトごとに持つ。各ステータスは、todo、inProgress、done のどれかのカテゴリに属する。",
       "rest": {
         "method": "GET",
-        "path": "/api/statuses"
+        "path": "/api/projects/{project}/statuses"
       },
       "annotations": {
         "readOnlyHint": true
       },
       "inputSchema": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "project"
+        ]
       }
     },
     {
       "name": "create_status",
       "title": "ステータスの作成",
-      "description": "ステータスを作る。カンバンの一番右に列が増える。",
+      "description": "プロジェクトにステータスを作る。そのプロジェクトのカンバンの一番右に列が増える。ほかのプロジェクトは変わらない。",
       "rest": {
         "method": "POST",
-        "path": "/api/statuses"
+        "path": "/api/projects/{project}/statuses"
       },
       "annotations": {
         "destructiveHint": false
@@ -1165,6 +1221,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "project": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          },
           "name": {
             "type": "string",
             "description": "名前（20 文字以内）。"
@@ -1180,6 +1240,7 @@
           }
         },
         "required": [
+          "project",
           "name"
         ],
         "additionalProperties": false
@@ -1188,10 +1249,10 @@
     {
       "name": "update_status",
       "title": "ステータスの変更",
-      "description": "ステータスの、渡した項目だけを変える。カテゴリを done から別のカテゴリに変えると、そのステータスにある Issue の完了理由（resolution）と完了日時（completed_at）が外れる。別のカテゴリから done に変えると、そのステータスにある Issue に完了日時が記録される。",
+      "description": "プロジェクトのステータスの、渡した項目だけを変える。ほかのプロジェクトの同じ名前のステータスは変わらない。カテゴリを done から別のカテゴリに変えると、そのステータスにある Issue の完了理由（resolution）と完了日時（completed_at）が外れる。別のカテゴリから done に変えると、そのステータスにある Issue に完了日時が記録される。",
       "rest": {
         "method": "PATCH",
-        "path": "/api/statuses/{status}"
+        "path": "/api/projects/{project}/statuses/{status}"
       },
       "annotations": {
         "destructiveHint": true,
@@ -1200,6 +1261,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "project": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          },
           "status": {
             "type": "string",
             "description": "ステータスの名前か id。名前に / を含むときは id を指定する。"
@@ -1219,6 +1284,7 @@
           }
         },
         "required": [
+          "project",
           "status"
         ],
         "additionalProperties": false
@@ -1227,10 +1293,10 @@
     {
       "name": "reorder_statuses",
       "title": "ステータスの並べ替え",
-      "description": "渡した順に、ステータスを左から並べる。渡さなかったステータスは、その後ろに今の順で並ぶ。",
+      "description": "渡した順に、プロジェクトのステータスを左から並べる。渡さなかったステータスは、その後ろに今の順で並ぶ。",
       "rest": {
         "method": "PUT",
-        "path": "/api/statuses/order"
+        "path": "/api/projects/{project}/statuses/order"
       },
       "annotations": {
         "destructiveHint": true,
@@ -1239,6 +1305,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "project": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          },
           "statuses": {
             "type": "array",
             "items": {
@@ -1248,6 +1318,7 @@
           }
         },
         "required": [
+          "project",
           "statuses"
         ],
         "additionalProperties": false
@@ -1256,10 +1327,10 @@
     {
       "name": "delete_status",
       "title": "ステータスの削除",
-      "description": "ステータスを削除する。Issue が残っているときは、move_to で移動先を指定する。移した Issue は、移動先の列の末尾に元の順で入る。移動先が完了のカテゴリなら、「すぐやる」の印が外れる。最後の 1 つは削除できない。",
+      "description": "プロジェクトのステータスを削除する。Issue が残っているときは、move_to で移動先を指定する。移した Issue は、移動先の列の末尾に元の順で入る。移動先が完了のカテゴリなら、「すぐやる」の印が外れる。最後の 1 つは削除できない。",
       "rest": {
         "method": "DELETE",
-        "path": "/api/statuses/{status}"
+        "path": "/api/projects/{project}/statuses/{status}"
       },
       "annotations": {
         "destructiveHint": true,
@@ -1268,16 +1339,21 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "project": {
+            "type": "string",
+            "description": "プロジェクトのキー（例：WORK）。"
+          },
           "status": {
             "type": "string",
             "description": "ステータスの名前か id。名前に / を含むときは id を指定する。"
           },
           "move_to": {
             "type": "string",
-            "description": "残っている Issue の移動先のステータスの名前か id。"
+            "description": "残っている Issue の移動先の、同じプロジェクトのステータスの名前か id。"
           }
         },
         "required": [
+          "project",
           "status"
         ],
         "additionalProperties": false
@@ -1286,7 +1362,7 @@
     {
       "name": "list_labels",
       "title": "ラベルの一覧",
-      "description": "ラベルの一覧を返す。",
+      "description": "ラベルの一覧を返す。body は、どんな Issue に付けるかの説明で、付けるラベルを選ぶときの参考にする。project は、ラベルが属するプロジェクトのキー。null なら、すべてのプロジェクトで使える。",
       "rest": {
         "method": "GET",
         "path": "/api/labels"
@@ -1303,7 +1379,7 @@
     {
       "name": "create_label",
       "title": "ラベルの作成",
-      "description": "ラベルを作る。",
+      "description": "ラベルを作る。ふつうは、使うプロジェクトのキーを project に渡す。",
       "rest": {
         "method": "POST",
         "path": "/api/labels"
@@ -1318,6 +1394,10 @@
             "type": "string",
             "description": "名前（20 文字以内）。"
           },
+          "body": {
+            "type": "string",
+            "description": "説明。どんな Issue に付けるかを書く。"
+          },
           "color": {
             "type": "string",
             "enum": [
@@ -1331,10 +1411,18 @@
               "gray"
             ],
             "description": "色。省くと gray。"
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ラベルを使うプロジェクトのキー（例：WORK）。プロジェクトをまたいで使うものだけ null にする。"
           }
         },
         "required": [
-          "name"
+          "name",
+          "project"
         ],
         "additionalProperties": false
       }
@@ -1342,7 +1430,7 @@
     {
       "name": "update_label",
       "title": "ラベルの変更",
-      "description": "ラベルの、渡した項目だけを変える。",
+      "description": "ラベルの、渡した項目だけを変える。project を変えると、使えなくなった Issue からラベルが外れ、戻しても付け直されない。",
       "rest": {
         "method": "PATCH",
         "path": "/api/labels/{label}"
@@ -1356,11 +1444,15 @@
         "properties": {
           "label": {
             "type": "string",
-            "description": "ラベルの名前か id。名前に / を含むときは id を指定する。"
+            "description": "ラベルの名前か id。同じ名前のラベルが複数のプロジェクトにあるときと、名前に / を含むときは、id を指定する。"
           },
           "name": {
             "type": "string",
             "description": "新しい名前（20 文字以内）。"
+          },
+          "body": {
+            "type": "string",
+            "description": "説明。どんな Issue に付けるかを書く。"
           },
           "color": {
             "type": "string",
@@ -1375,6 +1467,13 @@
               "gray"
             ],
             "description": "色。"
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ラベルを使うプロジェクトのキー。null なら、すべてのプロジェクトで使う。"
           }
         },
         "required": [
@@ -1400,7 +1499,7 @@
         "properties": {
           "label": {
             "type": "string",
-            "description": "ラベルの名前か id。名前に / を含むときは id を指定する。"
+            "description": "ラベルの名前か id。同じ名前のラベルが複数のプロジェクトにあるときと、名前に / を含むときは、id を指定する。"
           }
         },
         "required": [
@@ -1410,186 +1509,9 @@
       }
     },
     {
-      "name": "list_initiatives",
-      "title": "取り組みの一覧",
-      "description": "取り組みを、作った順に返す。アーカイブした（終わった）取り組みは、include_archived に true を渡したときだけ含める。各取り組みには、目標の日付、属する Issue の数（issue_count）、そのうち完了のカテゴリのステータスにある数（completed_issue_count）を付ける。取り組みは、Issue がどの成果につながるかを表す入れ物で、アプリ全体で 1 組だけ持つ（プロジェクトには属さない）。Issue は、どのプロジェクトのものでも、取り組みに 1 つだけ属せる。",
-      "rest": {
-        "method": "GET",
-        "path": "/api/initiatives"
-      },
-      "annotations": {
-        "readOnlyHint": true
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "include_archived": {
-            "type": "boolean",
-            "description": "アーカイブした取り組みも含めるか。省くと含めない。"
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "create_initiative",
-      "title": "取り組みの作成",
-      "description": "取り組みを作る。名前は重複できない（大文字と小文字は区別しない）。Issue を取り組みに入れるには、create_issue か update_issue の initiative に名前か id を渡す。",
-      "rest": {
-        "method": "POST",
-        "path": "/api/initiatives"
-      },
-      "annotations": {
-        "destructiveHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "名前（50 文字以内）。"
-          },
-          "body": {
-            "type": "string",
-            "description": "説明。"
-          },
-          "target_date": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "目標の日付（例：2027-03-31）。"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "update_initiative",
-      "title": "取り組みの変更",
-      "description": "取り組みの、渡した項目だけを変える。",
-      "rest": {
-        "method": "PATCH",
-        "path": "/api/initiatives/{initiative}"
-      },
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "initiative": {
-            "type": "string",
-            "description": "取り組みの名前か id。名前に / を含むときは id を指定する。"
-          },
-          "name": {
-            "type": "string",
-            "description": "新しい名前（50 文字以内）。"
-          },
-          "body": {
-            "type": "string",
-            "description": "説明。"
-          },
-          "target_date": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "目標の日付（例：2027-03-31）。null で外す。"
-          }
-        },
-        "required": [
-          "initiative"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "delete_initiative",
-      "title": "取り組みの削除",
-      "description": "取り組みを削除する。属していた Issue は取り組みなしになる。Issue は削除しない。",
-      "rest": {
-        "method": "DELETE",
-        "path": "/api/initiatives/{initiative}"
-      },
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "initiative": {
-            "type": "string",
-            "description": "取り組みの名前か id。名前に / を含むときは id を指定する。"
-          }
-        },
-        "required": [
-          "initiative"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "archive_initiative",
-      "title": "取り組みのアーカイブ",
-      "description": "終わった取り組みをアーカイブして、一覧（list_initiatives）と選択肢から隠す。属する Issue はそのまま残り、レポートにも出る。アーカイブした取り組みには、新しく Issue を入れられない。",
-      "rest": {
-        "method": "POST",
-        "path": "/api/initiatives/{initiative}/archive"
-      },
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "initiative": {
-            "type": "string",
-            "description": "取り組みの名前か id。名前に / を含むときは id を指定する。"
-          }
-        },
-        "required": [
-          "initiative"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "unarchive_initiative",
-      "title": "取り組みのアーカイブの解除",
-      "description": "取り組みのアーカイブを解除する。",
-      "rest": {
-        "method": "POST",
-        "path": "/api/initiatives/{initiative}/unarchive"
-      },
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "initiative": {
-            "type": "string",
-            "description": "取り組みの名前か id。名前に / を含むときは id を指定する。"
-          }
-        },
-        "required": [
-          "initiative"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
       "name": "get_report",
       "title": "レポート",
-      "description": "期間内に完了した（完了のカテゴリのステータスに入った）Issue を、取り組みごとにまとめて返す。期末や週ごとに、どのタスクを完了させたかを報告する材料に使う。取り組みのない Issue のまとまりは最後に置く。「修正しない」で終えた Issue は resolution が wont_do になり、初めから含める（include_wont_do に false を渡すと外す）。週は月曜に始まり、年度は 4 月に始まる（第 1 四半期は 4〜6 月、上期は 4〜9 月）。",
+      "description": "期間内に完了した（完了のカテゴリのステータスに入った）Issue を、プロジェクトかラベルごと（group_by）にまとめて返す。期末や週ごとに、どのタスクを完了させたかを報告する材料に使う。複数のラベルが付いた Issue は、それぞれのまとまりに入る（issue_count では 1 件と数える）。ラベルのない Issue のまとまりは最後に置く。「修正しない」で終えた Issue は resolution が wont_do になり、初めから含める（include_wont_do に false を渡すと外す）。週は月曜に始まり、年度は 4 月に始まる（第 1 四半期は 4〜6 月、上期は 4〜9 月）。",
       "rest": {
         "method": "GET",
         "path": "/api/report"
@@ -1640,25 +1562,16 @@
           "include_wont_do": {
             "type": "boolean",
             "description": "「修正しない」で終えた Issue を含めるか。省くと含める。"
+          },
+          "group_by": {
+            "type": "string",
+            "enum": [
+              "project",
+              "label"
+            ],
+            "description": "何ごとにまとめるか。省くと project。"
           }
         },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "export_data",
-      "title": "データの書き出し",
-      "description": "Taskat に保存しているデータ（プロジェクト、ステータス、ラベル、取り組み、Issue、コメント）を、すべて 1 つの JSON にして返す。アプリのメニューの「書き出す…」で保存するファイルと同じ形式。バックアップに使う。アーカイブしたプロジェクトとその Issue も含める。参照は id で持つ。",
-      "rest": {
-        "method": "GET",
-        "path": "/api/export"
-      },
-      "annotations": {
-        "readOnlyHint": true
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {},
         "additionalProperties": false
       }
     }

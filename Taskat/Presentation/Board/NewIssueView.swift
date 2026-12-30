@@ -9,7 +9,7 @@ import SwiftUI
 
 /// Issue の追加画面。シートとして表示する。
 ///
-/// ステータスは選ばせない。新しい Issue は一番左の列に入る。
+/// ステータスは、選んだプロジェクトのものから選ぶ。
 struct NewIssueView: View {
     let viewModel: BoardViewModel
 
@@ -21,6 +21,7 @@ struct NewIssueView: View {
     @State private var hasDueDate = false
     @State private var dueDate = Date.now
     @State private var selectedLabelIDs: Set<IssueLabel.ID> = []
+    @State private var isAddingLabel = false
     @State private var priority: IssuePriority? = .default
     @State private var isFlagged = false
     @State private var links: [ExternalLink] = []
@@ -30,6 +31,11 @@ struct NewIssueView: View {
     /// タイトルの文字数。Domain と同じく、前後の空白を除いて数える。
     private var titleLength: Int {
         title.trimmingCharacters(in: .whitespacesAndNewlines).count
+    }
+
+    /// 選んでいるプロジェクトの Issue に付けられるラベル。
+    private var usableLabels: [IssueLabel] {
+        projectID.map(viewModel.labels(usableIn:)) ?? []
     }
 
     var body: some View {
@@ -68,6 +74,7 @@ struct NewIssueView: View {
         .onDisappear {
             viewModel.newIssueMode = .create
             viewModel.newIssueStatusID = nil
+            viewModel.newIssueProjectID = nil
         }
     }
 
@@ -81,7 +88,7 @@ struct NewIssueView: View {
                     }
                 }
                 Picker("ステータス", selection: $statusID) {
-                    ForEach(viewModel.statuses) { status in
+                    ForEach(projectID.map(viewModel.statuses(in:)) ?? []) { status in
                         Text(status.name)
                             .tag(Optional(status.id))
                     }
@@ -111,7 +118,9 @@ struct NewIssueView: View {
             }
 
             Section("ラベル") {
-                LabelPicker(labels: viewModel.labels, selection: $selectedLabelIDs)
+                LabelPicker(labels: usableLabels, selection: $selectedLabelIDs) {
+                    isAddingLabel = true
+                }
             }
 
             Section("チェックリスト") {
@@ -161,6 +170,18 @@ struct NewIssueView: View {
                     create()
                 }
                 .disabled(projectID == nil)
+            }
+        }
+        .sheet(isPresented: $isAddingLabel) {
+            LabelFormView(viewModel: viewModel, addingTo: projectID) { label in
+                selectedLabelIDs.insert(label.id)
+            }
+        }
+        // プロジェクトを選び直したら、選んでいたステータスとラベルを、そのプロジェクトのものに替える。
+        .onChange(of: projectID) { _, newProjectID in
+            if let newProjectID {
+                statusID = viewModel.statusID(matching: statusID, in: newProjectID)
+                selectedLabelIDs = viewModel.labels.carriedOver(selectedLabelIDs, to: newProjectID)
             }
         }
         .onAppear {

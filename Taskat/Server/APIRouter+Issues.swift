@@ -16,12 +16,20 @@ extension APIRouter {
         query.projectKey = request.query["project"]
         query.statusName = request.query["status"]
         query.labelName = request.query["label"]
-        query.initiative = request.query["initiative"]
         if let category = request.query["category"] {
             guard let value = StatusCategory(rawValue: category) else {
                 throw RequestError("category には todo、inProgress、done のどれかを指定してください。")
             }
             query.category = value
+        }
+        if let priority = request.query["priority"] {
+            guard let value = IssuePriority(rawValue: priority) else {
+                throw RequestError("priority には high、medium、low のどれかを指定してください。")
+            }
+            query.priority = value
+        }
+        if request.query["due_soon"] != nil {
+            query.isDueSoon = try boolQuery(request, "due_soon")
         }
         query.includeArchived = try boolQuery(request, "include_archived")
         // 指定がなければ絞り込まない。true なら印のある Issue だけ、false なら印のない Issue だけにする。
@@ -62,14 +70,13 @@ extension APIRouter {
         let issue = try await useCases.issues.create(
             projectID: project.id,
             title: try body.requiredString("title"),
-            statusID: try await body.string("status").asyncMap { try await useCases.statuses.find($0).id },
+            statusID: try await body.string("status").asyncMap { try await useCases.statuses.find($0, in: project.id).id },
             body: try body.string("body") ?? "",
             startDate: try body.date("start_date"),
             dueDate: try body.date("due_date"),
             priority: priority,
             isFlagged: try body.bool("is_flagged") ?? false,
-            labelIDs: try await labelIDs(try body.stringArray("labels") ?? []),
-            initiativeID: try await body.string("initiative").asyncMap { try await useCases.initiatives.find($0).id },
+            labelIDs: try await labelIDs(try body.stringArray("labels") ?? [], usableIn: project.id),
             links: try (body.links("links") ?? []).map { try ExternalLink(url: $0.url, title: $0.title) },
             checklist: try (body.stringArray("checklist") ?? []).map { try ChecklistItem(text: $0) },
             createdBy: request.creator
@@ -92,6 +99,7 @@ extension APIRouter {
             remote,
             intoProjectWithKey: try body.requiredString("project"),
             title: try body.string("title"),
+            body: try body.string("body") ?? "",
             createdBy: request.creator
         )
         return changed(try await issueResponse(result.issue, status: result.isNew ? 201 : 200))
@@ -128,13 +136,7 @@ extension APIRouter {
         changes.isFlagged = try body.bool("is_flagged")
         changes.resolution = try body.enumValue("resolution", as: IssueResolution.self)
         if let labels = try body.stringArray("labels") {
-            changes.labelIDs = try await labelIDs(labels)
-        }
-        // null なら取り組みから外す。
-        if body.contains("initiative") {
-            changes.initiativeID = .some(
-                try await body.string("initiative").asyncMap { try await useCases.initiatives.find($0).id }
-            )
+            changes.labelIDs = try await labelIDs(labels, usableIn: issue.projectID)
         }
         let updated = try await useCases.issues.update(
             issue.id,
@@ -153,7 +155,7 @@ extension APIRouter {
     func moveIssue(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
         let issue = try await issue(parameters)
         let body = try RequestBody(request.body)
-        let status = try await useCases.statuses.find(try body.requiredString("status"))
+        let status = try await useCases.statuses.find(try body.requiredString("status"), in: issue.projectID)
         let target = try await body.string("before").asyncMap { try await useCases.issues.find(key: $0) }
         _ = try await useCases.issues.move(
             issue.id,
@@ -163,6 +165,18 @@ extension APIRouter {
             expectedUpdatedAt: try body.dateTime("expected_updated_at")
         )
         return changed(try await issueResponse(try await useCases.issues.find(key: issue.key.description)))
+    }
+
+    func changeIssueProject(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let issue = try await issue(parameters)
+        let body = try RequestBody(request.body)
+        let project = try await useCases.projects.find(key: try body.requiredString("project"))
+        let updated = try await useCases.issues.changeProject(
+            of: issue.id,
+            to: project.id,
+            expectedUpdatedAt: try body.dateTime("expected_updated_at")
+        )
+        return changed(try await issueResponse(updated.first { $0.id == issue.id } ?? issue))
     }
 
     // MARK: - リンクとチェックリスト
@@ -197,6 +211,7 @@ extension APIRouter {
             text: try body.requiredString("text"),
             note: try body.string("note") ?? "",
             prerequisite: try body.string("prerequisite") ?? "",
+            dueDate: try body.date("due_date"),
             expectedUpdatedAt: try body.dateTime("expected_updated_at")
         )
         return changed(try await issueResponse(updated, status: 201))
@@ -228,10 +243,12 @@ extension APIRouter {
         let text = try body.string("text")
         let note = try body.string("note")
         let prerequisite = try body.string("prerequisite")
+        // 期限は、送らなければ変えず、null なら外す。
+        let dueDate: Date?? = body.contains("due_date") ? .some(try body.date("due_date")) : nil
         let isDone = try body.bool("is_done")
         let state = try body.enumValue("state", as: ChecklistItemState.self)
-        guard text != nil || note != nil || prerequisite != nil || isDone != nil || state != nil else {
-            throw RequestError("text、note、prerequisite、is_done、state のどれかを指定してください。")
+        guard text != nil || note != nil || prerequisite != nil || dueDate != nil || isDone != nil || state != nil else {
+            throw RequestError("text、note、prerequisite、due_date、is_done、state のどれかを指定してください。")
         }
         guard isDone == nil || state == nil else {
             throw RequestError("is_done と state は同時に指定できません。取りやめるときは state に cancelled を指定してください。")
@@ -242,6 +259,7 @@ extension APIRouter {
             text: text,
             note: note,
             prerequisite: prerequisite,
+            dueDate: dueDate,
             isDone: isDone,
             state: state,
             expectedUpdatedAt: try body.dateTime("expected_updated_at")
@@ -294,10 +312,10 @@ extension APIRouter {
     }
 
     /// ラベルの名前か id の一覧を、id の集合にする。
-    private func labelIDs(_ references: [String]) async throws -> Set<IssueLabel.ID> {
+    private func labelIDs(_ references: [String], usableIn projectID: Project.ID) async throws -> Set<IssueLabel.ID> {
         var ids = Set<IssueLabel.ID>()
         for reference in references {
-            ids.insert(try await useCases.labels.find(reference).id)
+            ids.insert(try await useCases.labels.find(reference, usableIn: projectID).id)
         }
         return ids
     }
@@ -308,13 +326,12 @@ extension APIRouter {
         return .json(status, try await issueContext(commentCounts: [issue.id: commentCount]).dto(for: issue))
     }
 
-    /// Issue を JSON にするときに使う、プロジェクト、ステータス、ラベル、取り組みの一覧。コメントの件数は、呼び出す側が数えて渡す。
+    /// Issue を JSON にするときに使う、プロジェクト、ステータス、ラベルの一覧。コメントの件数は、呼び出す側が数えて渡す。
     private func issueContext(commentCounts: [Issue.ID: Int]) async throws -> IssueContext {
         IssueContext(
             projects: Dictionary(uniqueKeysWithValues: try await useCases.projects.list().map { ($0.id, $0) }),
-            statusList: try await useCases.statuses.load(),
+            statusLists: try await useCases.statuses.load(),
             labels: Dictionary(uniqueKeysWithValues: try await useCases.labels.list().map { ($0.id, $0) }),
-            initiatives: Dictionary(uniqueKeysWithValues: try await useCases.initiatives.list().map { ($0.id, $0) }),
             commentCounts: commentCounts
         )
     }

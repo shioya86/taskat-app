@@ -61,8 +61,8 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// 指定された課題キーの Issue が見つからない。
     case issueKeyNotFound(String)
 
-    /// 指定された名前のステータスが見つからない。
-    case statusNameNotFound(String)
+    /// 指定された名前のステータスが見つからない。`available` は、使えるステータスの名前。
+    case statusNameNotFound(String, available: [String])
 
     /// 指定された名前のラベルが見つからない。
     case labelNameNotFound(String)
@@ -94,6 +94,9 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// Issue の開始日が期限より後だった。
     case startDateAfterDueDate
 
+    /// 未完了のチェックリストの項目の期限が、Issue の期限より後だった。
+    case checklistDueDateAfterIssue(text: String, dueDate: Date, issueDueDate: Date)
+
     /// レポートの四半期の番号が 1〜4 でなかった。
     case invalidFiscalQuarter(Int)
 
@@ -115,20 +118,11 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
     /// 指定された id のラベルが見つからない。
     case labelNotFound(id: UUID)
 
-    /// 取り組みの名前が空（前後の空白を除いて 0 文字）だった。
-    case emptyInitiativeName
+    /// 名前だけでは、どのプロジェクトのラベルかが決まらない。
+    case ambiguousLabelName(String)
 
-    /// 取り組みの名前が長すぎる。
-    case initiativeNameTooLong(length: Int, limit: Int)
-
-    /// 同じ名前の取り組みがすでにある。名前の比較では大文字と小文字を区別しない。
-    case duplicateInitiativeName(String)
-
-    /// 指定された id の取り組みが見つからない。
-    case initiativeNotFound(id: UUID)
-
-    /// 指定された名前の取り組みが見つからない。
-    case initiativeNameNotFound(String)
+    /// ほかのプロジェクトのラベルを、Issue に付けようとした。
+    case labelNotAvailable(name: String, project: String)
 
     /// 指定された id の Issue が見つからない。
     case issueNotFound(id: UUID)
@@ -174,13 +168,4 @@ nonisolated enum DomainError: Error, Equatable, Sendable {
 
     /// コメントの本文が長すぎる。
     case commentBodyTooLong(length: Int, limit: Int)
-
-    /// アーカイブした取り組みに、Issue を入れようとした。
-    case initiativeArchived(name: String)
-
-    /// 取り込もうとしたファイルが、Taskat の書き出しのファイルとして読めない。`reason` に読めない理由を入れる。
-    case invalidBackupFile(reason: String)
-
-    /// 取り込もうとしたファイルが、今のアプリより新しい形式の版で書き出されていた。
-    case unsupportedBackupFormatVersion(version: Int, supported: Int)
 }

@@ -10,17 +10,19 @@ import SwiftUI
 /// Issue が残っているステータスを削除する画面。Issue の移動先を選ばせる。シートとして表示する。
 struct StatusDeletionView: View {
     let viewModel: BoardViewModel
+    let projectID: Project.ID
     let status: Status
 
     @Environment(\.dismiss) private var dismiss
     @State private var destinationID: Status.ID?
     @State private var errorMessage: String?
 
-    init(viewModel: BoardViewModel, status: Status) {
+    init(viewModel: BoardViewModel, projectID: Project.ID, status: Status) {
         self.viewModel = viewModel
+        self.projectID = projectID
         self.status = status
         // 初期値は、削除するステータスの左隣。一番左なら右隣。
-        let others = viewModel.statuses
+        let others = viewModel.statuses(in: projectID)
         let index = others.firstIndex { $0.id == status.id } ?? 0
         let neighbor = index > 0 ? others[index - 1] : others.dropFirst().first
         _destinationID = State(initialValue: neighbor?.id)
@@ -74,13 +76,13 @@ struct StatusDeletionView: View {
 
     /// 移動先の候補。削除するステータス以外のすべて。
     private var destinations: [Status] {
-        viewModel.statuses.filter { $0.id != status.id }
+        viewModel.statuses(in: projectID).filter { $0.id != status.id }
     }
 
     private func delete() {
         Task {
             do {
-                try await viewModel.deleteStatus(status.id, movingIssuesTo: destinationID)
+                try await viewModel.deleteStatus(status.id, in: projectID, movingIssuesTo: destinationID)
                 dismiss()
             } catch {
                 errorMessage = error.displayMessage

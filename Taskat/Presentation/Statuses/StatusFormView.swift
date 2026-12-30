@@ -12,6 +12,7 @@ import SwiftUI
 /// `status` を渡すと編集、渡さなければ追加の画面になる。
 struct StatusFormView: View {
     let viewModel: BoardViewModel
+    let projectID: Project.ID
 
     /// 編集するステータス。`nil` なら新しく追加する。
     let status: Status?
@@ -21,8 +22,9 @@ struct StatusFormView: View {
     @State private var category: StatusCategory
     @State private var errorMessage: String?
 
-    init(viewModel: BoardViewModel, status: Status? = nil) {
+    init(viewModel: BoardViewModel, projectID: Project.ID, status: Status? = nil) {
         self.viewModel = viewModel
+        self.projectID = projectID
         self.status = status
         _name = State(initialValue: status?.name ?? "")
         _category = State(initialValue: status?.category ?? .inProgress)
@@ -108,9 +110,9 @@ struct StatusFormView: View {
         Task {
             do {
                 if let status {
-                    try await viewModel.updateStatus(status.id, name: name, category: category)
+                    try await viewModel.updateStatus(status.id, in: projectID, name: name, category: category)
                 } else {
-                    try await viewModel.addStatus(name: name, category: category)
+                    try await viewModel.addStatus(to: projectID, name: name, category: category)
                 }
                 dismiss()
             } catch {
@@ -121,5 +123,6 @@ struct StatusFormView: View {
 }
 
 #Preview {
-    StatusFormView(viewModel: .sample())
+    let viewModel = BoardViewModel.sample()
+    return StatusFormView(viewModel: viewModel, projectID: viewModel.projects[0].id)
 }

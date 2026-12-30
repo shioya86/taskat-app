@@ -96,79 +96,103 @@ extension APIRouter {
 
     // MARK: - ステータス
 
-    func listStatuses() async throws -> HTTPResponse {
-        .json(200, ListDTO(try await useCases.statuses.load().statuses.map(StatusDTO.init)))
+    func listStatuses(_ parameters: Parameters) async throws -> HTTPResponse {
+        let list = try await useCases.statuses.load(projectID: try await project(parameters).id)
+        return .json(200, ListDTO(list.statuses.map(StatusDTO.init)))
     }
 
-    func createStatus(_ request: HTTPRequest) async throws -> HTTPResponse {
+    func createStatus(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let project = try await project(parameters)
         let body = try RequestBody(request.body)
-        let name = try body.requiredString("name")
         let list = try await useCases.statuses.add(
-            name: name,
-            category: try body.enumValue("category", as: StatusCategory.self) ?? .inProgress
+            name: try body.requiredString("name"),
+            category: try body.enumValue("category", as: StatusCategory.self) ?? .inProgress,
+            to: project.id
         )
         let status = list.statuses.last ?? list.first
         return changed(.json(201, StatusDTO(status)))
     }
 
     func updateStatus(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
-        let current = try await useCases.statuses.find(parameters["status"] ?? "")
+        let project = try await project(parameters)
+        let current = try await useCases.statuses.find(parameters["status"] ?? "", in: project.id)
         let body = try RequestBody(request.body)
         let (list, _) = try await useCases.statuses.update(
             current.id,
+            in: project.id,
             name: try body.string("name") ?? current.name,
             category: try body.enumValue("category", as: StatusCategory.self) ?? current.category
         )
         return changed(.json(200, StatusDTO(list.status(id: current.id) ?? current)))
     }
 
-    func reorderStatuses(_ request: HTTPRequest) async throws -> HTTPResponse {
+    func reorderStatuses(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
+        let project = try await project(parameters)
         let body = try RequestBody(request.body)
         guard let references = try body.stringArray("statuses") else {
             throw RequestError("statuses にステータスの名前か id の配列を指定してください。")
         }
         var ids: [Status.ID] = []
         for reference in references {
-            ids.append(try await useCases.statuses.find(reference).id)
+            ids.append(try await useCases.statuses.find(reference, in: project.id).id)
         }
-        let list = try await useCases.statuses.reorder(ids)
+        let list = try await useCases.statuses.reorder(ids, in: project.id)
         return changed(.json(200, ListDTO(list.statuses.map(StatusDTO.init))))
     }
 
     func deleteStatus(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
-        let status = try await useCases.statuses.find(parameters["status"] ?? "")
+        let project = try await project(parameters)
+        let status = try await useCases.statuses.find(parameters["status"] ?? "", in: project.id)
         var destinationID: Status.ID?
         if let destination = request.query["move_to"] {
-            destinationID = try await useCases.statuses.find(destination).id
+            destinationID = try await useCases.statuses.find(destination, in: project.id).id
         }
-        _ = try await useCases.statuses.delete(status.id, movingIssuesTo: destinationID)
+        _ = try await useCases.statuses.delete(status.id, in: project.id, movingIssuesTo: destinationID)
         return changed(HTTPResponse(status: 204))
     }
 
     // MARK: - ラベル
 
     func listLabels() async throws -> HTTPResponse {
-        .json(200, ListDTO(try await useCases.labels.list().map(LabelDTO.init)))
+        let projects = try await projectsByID()
+        return .json(200, ListDTO(try await useCases.labels.list().map { LabelDTO($0, projects: projects) }))
     }
 
     func createLabel(_ request: HTTPRequest) async throws -> HTTPResponse {
         let body = try RequestBody(request.body)
+        // 省いただけで共通のラベルが増えないよう、どのプロジェクトのラベルかを必ず指定させる。
+        guard body.contains("project") else {
+            throw RequestError("project に、ラベルを使うプロジェクトのキーを指定してください。すべてのプロジェクトで使うときは null を指定してください。")
+        }
         let label = try await useCases.labels.create(
             name: try body.requiredString("name"),
-            color: try body.enumValue("color", as: PaletteColor.self) ?? .gray
+            body: try body.string("body") ?? "",
+            color: try body.enumValue("color", as: PaletteColor.self) ?? .gray,
+            projectID: try await labelProjectID(body)
         )
-        return changed(.json(201, LabelDTO(label)))
+        return changed(.json(201, LabelDTO(label, projects: try await projectsByID())))
     }
 
     func updateLabel(_ request: HTTPRequest, _ parameters: Parameters) async throws -> HTTPResponse {
         let current = try await useCases.labels.find(parameters["label"] ?? "")
         let body = try RequestBody(request.body)
-        let label = try await useCases.labels.update(
+        let (label, _) = try await useCases.labels.update(
             current.id,
             name: try body.string("name") ?? current.name,
-            color: try body.enumValue("color", as: PaletteColor.self) ?? current.color
+            body: body.contains("body") ? try body.string("body") ?? "" : current.body,
+            color: try body.enumValue("color", as: PaletteColor.self) ?? current.color,
+            projectID: body.contains("project") ? try await labelProjectID(body) : current.projectID
         )
-        return changed(.json(200, LabelDTO(label)))
+        return changed(.json(200, LabelDTO(label, projects: try await projectsByID())))
+    }
+
+    /// ラベルが属するプロジェクト。`null` なら共通のラベルとして `nil` を返す。
+    private func labelProjectID(_ body: RequestBody) async throws -> Project.ID? {
+        try await body.string("project").asyncMap { try await useCases.projects.find(key: $0).id }
+    }
+
+    private func projectsByID() async throws -> [Project.ID: Project] {
+        Dictionary(uniqueKeysWithValues: try await useCases.projects.list().map { ($0.id, $0) })
     }
 
     func deleteLabel(_ parameters: Parameters) async throws -> HTTPResponse {

@@ -9,10 +9,12 @@ import SwiftUI
 
 /// プロジェクトを開いたときに、カンバンの上に出す見出し。
 ///
-/// アイコン、名前、キー、説明、リンク、Issue の件数を並べ、右端に編集のボタンを置く。アーカイブと削除は、編集の画面の中にある。
+/// アイコン、名前、キー、説明、リンク、Issue の件数を並べ、右端に列の編集とプロジェクトの編集のボタンを置く。アーカイブと削除は、編集の画面の中にある。
 struct ProjectHeaderView: View {
     let project: Project
     let viewModel: BoardViewModel
+
+    @State private var isEditingStatuses = false
 
     var body: some View {
         PageHeader(title: project.name, description: project.body) {
@@ -27,6 +29,13 @@ struct ProjectHeaderView: View {
                     .foregroundStyle(.secondary)
             }
         } trailing: {
+            Button("列を編集") {
+                isEditingStatuses = true
+            }
+            .help("このプロジェクトのカンバンの列の追加、名前の変更、並べ替え、削除")
+            .sheet(isPresented: $isEditingStatuses) {
+                StatusListView(viewModel: viewModel, project: project)
+            }
             Button("編集") {
                 viewModel.editingProject = project
             }

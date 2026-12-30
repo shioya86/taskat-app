@@ -8,104 +8,169 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// カンバンの 1 列。見出し（ステータス名と件数）と、Issue のカードを縦に並べる。
+/// カンバンの 1 列。見出し（ステータス名と件数）と、1 つのプロジェクトの Issue のカードを縦に並べる。
 ///
-/// 「すべて」を選んでいるときは、カードをプロジェクトごとの見出しで区切る。
-/// カードはドラッグして、同じプロジェクトの範囲で別の列や別の位置へ移せる。
-/// ドラッグ中は、落とせるまとまりを色付きの枠で囲み、落とせないまとまりを薄く表示する。
+/// カードはドラッグして、同じプロジェクトの別の列や別の位置へ移せる。列の見出しや余白に落とすと、列の末尾に入る。
+/// ドラッグ中は、落とせる列を色付きの枠で囲み、落とせない列を薄く表示する。
 struct StatusColumnView: View {
-    let status: Status
+    let group: IssueGroup
     let viewModel: BoardViewModel
+    var width: CGFloat = 260
 
-    private var groups: [IssueGroup] {
-        viewModel.issueGroups(in: status)
-    }
+    /// 画面の高さいっぱいに広げ、列の中で縦にスクロールするか。`false` なら、中身に合わせた高さにし、
+    /// 終わった Issue は新しく終わったものだけを初めに出す。終わっていない Issue は、いつもすべて出す。
+    var fillsHeight = true
+
+    /// 畳んで、名前と件数だけの細い帯にするか。
+    var isCollapsed = false
+
+    /// 列を畳む、開くときに呼ぶ。
+    var onSetCollapsed: (Bool) -> Void = { _ in }
+
+    /// 畳んだ列の幅。
+    static let collapsedWidth: CGFloat = 36
+
+    /// 終わった Issue をすべて出しているか。
+    @State private var showsAllDone = false
+
+    /// 初めに出す、終わった Issue の数。
+    static let recentDoneCount = 5
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(status.name)
-                    .font(.headline)
-                Text("\(groups.reduce(0) { $0 + $1.issues.count })")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                // この列に Issue を作る。プロジェクトは、追加の画面で選ぶ。
-                Button {
-                    viewModel.beginAddingIssue(statusID: status.id)
-                } label: {
-                    // 列に対する主な操作なので、アクセントカラーで示して見つけやすくする。
-                    Image(systemName: "plus")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.tint)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .disabled(!viewModel.canAddIssue)
-                .help("「\(status.name)」に Issue を追加")
-                .accessibilityLabel("「\(status.name)」に Issue を追加")
-            }
-            .padding(.horizontal, 4)
-
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(groups) { group in
-                        groupSection(group)
-                    }
-                }
-                .frame(maxHeight: .infinity, alignment: .top)
+        let dropState = viewModel.dropState(for: group)
+        Group {
+            if isCollapsed {
+                collapsedBar
+            } else {
+                openColumn(showsHint: dropState == .allowed)
             }
         }
-        .padding(8)
-        .frame(width: 260)
         .frame(maxHeight: .infinity, alignment: .top)
         // 半透明の素材にして、背景のグラデーションがうっすら透けるようにする。
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
-    }
-
-    /// 1 つのまとまり（見出し、カード、末尾への落とし先）。ドラッグ中は、落とせるかどうかで見た目を変える。
-    private func groupSection(_ group: IssueGroup) -> some View {
-        let dropState = viewModel.dropState(for: group)
-        // プロジェクトを個別に表示しているときは、列の残りの余白全体を末尾への落とし先にする。
-        let fillsRemainingSpace = !viewModel.isGroupedByProject
-        return VStack(alignment: .leading, spacing: 8) {
-            if viewModel.isGroupedByProject {
-                groupHeader(group.project)
-            }
-            ForEach(group.issues) { issue in
-                DraggableIssueCard(issue: issue, group: group, viewModel: viewModel)
-            }
-            GroupEndDropArea(group: group, viewModel: viewModel, showsHint: dropState == .allowed)
-        }
-        .frame(maxHeight: fillsRemainingSpace ? .infinity : nil, alignment: .top)
-        .padding(4)
-        .background {
+        .overlay {
             if dropState == .allowed {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(.tint.opacity(0.08))
+                RoundedRectangle(cornerRadius: 10)
+                    // 畳んだ列には入る位置の線が出ないため、落とせる位置に来たら濃くして示す。
+                    .fill(.tint.opacity(isCollapsed && viewModel.dropIndicator == endIndicator ? 0.3 : 0.06))
                     .strokeBorder(.tint.opacity(0.6), lineWidth: 1.5)
+                    .allowsHitTesting(false)
             }
         }
         .opacity(dropState == .disallowed ? 0.35 : 1)
         .animation(.easeOut(duration: 0.15), value: dropState)
+        .contentShape(Rectangle())
+        // カードより外側（見出しや余白）に落としたら、列の末尾に入れる。
+        .onDrop(of: [.text], delegate: IssueDropDelegate(
+            viewModel: viewModel,
+            group: group,
+            indicatorForLocation: { _ in endIndicator }
+        ))
     }
 
-    private func groupHeader(_ project: Project) -> some View {
-        HStack(spacing: 6) {
-            project.iconImage
-                .font(.caption)
-            Text(project.name)
-                .font(.caption.bold())
-            Text(project.key.rawValue)
-                .font(.caption2.monospaced())
+    /// 列の末尾を指す、落とす位置。
+    private var endIndicator: DropIndicator {
+        .end(projectID: group.project.id, statusID: group.status.id)
+    }
+
+    /// 畳んだ列。押すと開く。中に急ぎのものがあることを忘れないよう、期限切れと 3 日以内の件数も出す。
+    private var collapsedBar: some View {
+        Button {
+            onSetCollapsed(false)
+        } label: {
+            Sideways {
+                HStack(spacing: 8) {
+                    Text(group.status.name)
+                        .font(.headline)
+                    Text("\(group.issues.count)")
+                        .foregroundStyle(.secondary)
+                    UrgentCountText(deadlines: group.deadlines)
+                }
+                .font(.subheadline)
+            }
+            .padding(.vertical, 12)
+            .frame(width: Self.collapsedWidth)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("「\(group.status.name)」を開く")
+        .accessibilityHint("列を開く")
+    }
+
+    private func openColumn(showsHint: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            if fillsHeight {
+                ScrollView(.vertical) {
+                    cards(showsHint: showsHint)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
+            } else {
+                cards(showsHint: showsHint)
+            }
+        }
+        .padding(8)
+        .frame(width: width)
+    }
+
+    private var header: some View {
+        HStack {
+            Text(group.status.name)
+                .font(.headline)
+                .lineLimit(1)
+            Text("\(group.issues.count)")
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Rectangle()
-                .fill(.separator)
-                .frame(height: 1)
+            Spacer()
+            Button {
+                onSetCollapsed(true)
+            } label: {
+                Image(systemName: "arrow.right.and.line.vertical.and.arrow.left")
+                    .font(.caption)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("「\(group.status.name)」を畳む")
+            .accessibilityLabel("「\(group.status.name)」を畳む")
+            // このプロジェクトのこの列に Issue を作る。
+            Button {
+                viewModel.beginAddingIssue(projectID: group.project.id, statusID: group.status.id)
+            } label: {
+                // 列に対する主な操作なので、アクセントカラーで示して見つけやすくする。
+                Image(systemName: "plus")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.tint)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .disabled(!viewModel.canAddIssue)
+            .help("「\(group.status.name)」に Issue を追加")
+            .accessibilityLabel("「\(group.status.name)」に Issue を追加")
         }
         .padding(.horizontal, 4)
-        .padding(.top, 4)
+    }
+
+    private func cards(showsHint: Bool) -> some View {
+        let recent = fillsHeight ? group : viewModel.recentDone(in: group, limit: Self.recentDoneCount)
+        let shown = showsAllDone ? group : recent
+        return VStack(alignment: .leading, spacing: 8) {
+            ForEach(shown.issues) { issue in
+                DraggableIssueCard(issue: issue, group: shown, viewModel: viewModel)
+            }
+            if recent.issues.count < group.issues.count {
+                Button(showsAllDone ? "新しく終わったものだけ表示" : "あと \(group.issues.count - recent.issues.count) 件") {
+                    showsAllDone.toggle()
+                }
+                .buttonStyle(.borderless)
+                .font(.callout)
+                .frame(maxWidth: .infinity)
+            }
+            GroupEndDropArea(group: group, viewModel: viewModel, showsHint: showsHint)
+        }
+        .padding(4)
     }
 }
 
@@ -128,13 +193,14 @@ private struct DraggableIssueCard: View {
             IssueCardView(
                 issue: issue,
                 labels: viewModel.labels(of: issue),
-                initiativeName: viewModel.initiative(of: issue)?.name,
                 commentCount: viewModel.commentCount(of: issue),
                 isSelected: issue.id == viewModel.selectedIssueID,
                 isOverdue: issue.isOverdue(statusCategory: group.status.category),
+                isDone: group.status.category == .done,
                 resolution: issue.resolution(in: group.status.category),
                 needsReview: !issue.remoteMismatches(statusCategory: group.status.category).isEmpty,
                 onToggleFlag: { viewModel.setIssueFlagged(issue.id, !issue.isFlagged) },
+                onCopyKey: { viewModel.copyKey(of: issue) },
                 onCopyForAI: { viewModel.copyInstructionForAI(issue) }
             )
         }
@@ -284,7 +350,7 @@ private struct DropIndicatorLine: View {
 
 #Preview {
     let viewModel = BoardViewModel.sample()
-    StatusColumnView(status: viewModel.statuses[0], viewModel: viewModel)
+    StatusColumnView(group: viewModel.projectBoards[0].groups[0], viewModel: viewModel)
         .frame(height: 400)
         .padding()
 }

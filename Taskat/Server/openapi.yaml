@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Taskat API
-  version: 0.16.0
+  version: 0.25.0
   description: |
     Taskat は、macOS で動くローカル完結のカンバン形式のタスク管理アプリである。
     この API で、Taskat のデータを読み書きできる。
@@ -14,10 +14,10 @@ info:
 
     ## データの見方
     - **Project**：Issue をまとめる単位。`WORK` のようなキー（英大文字で始まる 2〜10 文字の英大文字と数字）を持つ。
-    - **Issue**：1 つの作業。`WORK-12` のような課題キーで指す。課題キーはアプリ全体で一意で、変わらない。
-    - **Status**：カンバンの列（例：To Do、In Progress、Done）。全プロジェクトで共通。
+    - **Issue**：1 つの作業。`WORK-12` のような課題キーで指す。課題キーはアプリ全体で一意で、別のプロジェクトへ移したときだけ変わる。
+    - **Status**：カンバンの列（例：To Do、In Progress、Done）。プロジェクトごとに持ち、ほかのプロジェクトとは共有しない。
       名前は自由に付けられるため、完了したかどうかは `category`（`todo`、`inProgress`、`done`）で判断する。
-    - **Label**：Issue の分類。全プロジェクトで共通。1 つの Issue に複数付けられる。
+    - **Label**：Issue の分類。プロジェクトごとに持ち、そのプロジェクトの Issue にだけ付けられる。`project` が `null` のものは、すべてのプロジェクトで使う。1 つの Issue に複数付けられる。
     - **Comment**：Issue への作業メモ。
 
     ## 書き方の決まり
@@ -37,9 +37,9 @@ info:
 
     ## 主な規則
     - Issue のタイトルは 1 行、50 文字以内。プロジェクトのキーは英大文字で始まる 2〜10 文字の英大文字と数字。
-    - ラベルとステータスの名前は 20 文字以内で、重複させない（大文字と小文字は区別しない）。
+    - ラベルとステータスの名前は 20 文字以内で、重複させない（大文字と小文字は区別しない）。別々のプロジェクトのものどうしは、同じ名前でもよい。
     - 新しい Issue は、一番左のステータスの列の末尾に入る。アーカイブしたプロジェクトには Issue を追加できない。
-    - 削除は取り消せない。プロジェクトを削除すると、所属する Issue とコメントもすべて削除される。
+    - 削除は取り消せない。プロジェクトを削除すると、所属する Issue とコメント、プロジェクトのラベルもすべて削除される。
 servers:
   - url: http://127.0.0.1:47600
 tags:
@@ -47,9 +47,7 @@ tags:
   - name: プロジェクト
   - name: Issue
   - name: ステータスとラベル
-  - name: 取り組み
   - name: レポート
-  - name: データ
 paths:
   /api:
     get:
@@ -246,7 +244,7 @@ paths:
           schema: { type: string }
         - name: status
           in: query
-          description: ステータスの名前（例：`In Progress`）。
+          description: ステータスの名前（例：`In Progress`）。`project` を省くと、どのプロジェクトでもこの名前の列にある Issue を返す。
           schema: { type: string }
         - name: category
           in: query
@@ -257,10 +255,14 @@ paths:
           in: query
           description: ラベルの名前。このラベルが付いた Issue に絞る。
           schema: { type: string }
-        - name: initiative
+        - name: priority
           in: query
-          description: 取り組みの名前か id。この取り組みに属する Issue に絞る。
-          schema: { type: string }
+          description: 優先度。
+          schema: { type: string, enum: [high, medium, low] }
+        - name: due_soon
+          in: query
+          description: 期限が近いか。`true` なら、Issue の期限か、未完了のチェックリストの項目の期限が、3 日後までの Issue だけに絞る。過ぎたものも含む。`false` なら、それ以外の Issue だけに絞る。完了した Issue は、近いとしない。
+          schema: { type: boolean }
         - name: flagged
           in: query
           description: 「すぐやる」の印。`true` なら印のある Issue だけ、`false` なら印のない Issue だけに絞る。
@@ -299,14 +301,13 @@ paths:
               properties:
                 project: { type: string, description: プロジェクトのキー }
                 title: { type: string, description: 1 行、50 文字以内 }
-                status: { type: string, description: 作る列のステータスの名前か id。省くと一番左の列 }
+                status: { type: string, description: 作る列のステータスの名前か id。そのプロジェクトのものに限る。省くと一番左の列 }
                 body: { type: string, description: 説明（Markdown 可） }
                 start_date: { type: [string, "null"], format: date, description: 開始日。期限より後にはできない }
                 due_date: { type: [string, "null"], format: date }
                 priority: { $ref: "#/components/schemas/PriorityInput" }
                 is_flagged: { type: boolean, description: 「すぐやる」の印。省くと付けない }
-                labels: { type: array, items: { type: string }, description: ラベルの名前か id }
-                initiative: { type: string, description: 属する取り組みの名前か id。アーカイブした取り組みは指定できない }
+                labels: { type: array, items: { type: string }, description: ラベルの名前か id。Issue のプロジェクトのラベルか、すべてのプロジェクトで使うラベルに限る }
                 links: { type: array, items: { $ref: "#/components/schemas/LinkInput" } }
                 checklist: { type: array, items: { type: string }, description: チェックリストの項目の文（100 文字以内） }
             example:
@@ -331,7 +332,7 @@ paths:
         まだ Taskat にないリモートの Issue を起票するときや、リモートの Issue をまとめて取り込み直すときに使う。
         すでにある同期の Issue の記録を課題キーで更新するときは、`PUT /api/issues/{key}/remote` を使う。
         `service` と `external_id` が同じ同期の Issue があれば、取り込み元のリモートの状態と同期した日時だけを更新し、200 を返す。
-        Taskat の値（タイトル、ステータス、チェックリストなど）は変えず、`project` と `title` も使わない。
+        Taskat の値（タイトル、説明、ステータス、チェックリストなど）は変えず、`project`、`title`、`body` も使わない。
         なければ `project` に同期の Issue を作り、201 を返す。
         タイトルは `title`、省けば `remote_title` を使う。ステータスは、`remote_category` と同じカテゴリの一番左のステータスにする。
 
@@ -355,6 +356,7 @@ paths:
                 remote_category: { $ref: "#/components/schemas/StatusCategory" }
                 remote_title: { type: string, description: リモートのタイトル。500 文字以内 }
                 title: { type: string, description: 新しく作るときの Taskat のタイトル（50 文字以内）。省くと remote_title を使う。remote_title が 50 文字を超えるときは指定する }
+                body: { type: string, description: 新しく作るときの説明（Markdown 可）。省くと空 }
             example: { project: WORK, service: jira, external_id: PROJ-123, url: "https://example.atlassian.net/browse/PROJ-123", remote_status: In Review, remote_category: inProgress, remote_title: ログイン画面の文言を直す }
       responses:
         "200": { description: 更新した同期の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
@@ -402,8 +404,7 @@ paths:
                 priority: { $ref: "#/components/schemas/PriorityInput" }
                 is_flagged: { type: boolean, description: 「すぐやる」の印 }
                 resolution: { $ref: "#/components/schemas/ResolutionInput" }
-                labels: { type: array, items: { type: string }, description: ラベルの名前か id }
-                initiative: { type: [string, "null"], description: 属する取り組みの名前か id。`null` で取り組みから外す。アーカイブした取り組みには、新しく入れられない }
+                labels: { type: array, items: { type: string }, description: ラベルの名前か id。Issue のプロジェクトのラベルか、すべてのプロジェクトで使うラベルに限る }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
             example: { title: 見積書を送る（再送）, due_date: null, expected_updated_at: "2026-12-27T12:00:00.000Z" }
       responses:
@@ -457,7 +458,7 @@ paths:
       summary: Issue を別のステータスへ移す、または列の中で並べ替える
       description: |
         `status` の列の、`before` の Issue の直前に入れる。`before` を省くと列の末尾に入れる。
-        ステータスが変わったときだけ `updated_at` が変わる。別のプロジェクトへは移せない。
+        ステータスが変わったときだけ `updated_at` が変わる。別のプロジェクトへ移すときは `PUT /api/issues/{key}/project` を使う。
         完了のカテゴリのステータスへ移すと、「すぐやる」の印（`is_flagged`）が外れ、完了理由（`resolution`）が付く。
         `resolution` を省くと、今の完了理由を保ち、なければ `done` になる。完了のカテゴリ以外へ移すと、完了理由は外れる。
         完了のカテゴリ以外から完了のカテゴリへ移すと、完了日時（`completed_at`）が記録される。完了のカテゴリ以外へ移すと、完了日時は外れる。
@@ -472,11 +473,39 @@ paths:
               type: object
               required: [status]
               properties:
-                status: { type: string, description: 移動先のステータスの名前か id }
+                status: { type: string, description: 移動先のステータスの名前か id。Issue のプロジェクトのものに限る }
                 before: { type: [string, "null"], description: この課題キーの Issue の直前に入れる }
                 resolution: { $ref: "#/components/schemas/ResolutionInput" }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
             example: { status: In Progress }
+      responses:
+        "200": { description: 移した後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/issues/{key}/project:
+    put:
+      tags: [Issue]
+      summary: Issue を別のプロジェクトへ移す
+      description: |
+        移動先のプロジェクトの、同じ名前のステータスの列の末尾に入れる。同じ名前がなければ同じカテゴリの一番左、それもなければ一番左の列に入れる。コメント、チェックリスト、リンクなどは引き継ぐ。
+        ラベルは、移動先に同じ名前のものがあればそれに替え、なければ外す。すべてのプロジェクトで使うラベルは引き継ぐ。
+        課題キーは、移動先のプロジェクトで新しく振る。前の課題キーでは開けなくなるため、以後は返した `key` を使う。
+        今と同じプロジェクトを渡したときは、何も変えない。アーカイブしたプロジェクトへは移せない。
+      operationId: changeIssueProject
+      parameters:
+        - $ref: "#/components/parameters/IssueKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [project]
+              properties:
+                project: { type: string, description: 移動先のプロジェクトのキー }
+                expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
+            example: { project: HOME }
       responses:
         "200": { description: 移した後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -537,6 +566,7 @@ paths:
                 text: { type: string, description: 項目の文。100 文字以内 }
                 note: { type: string, description: やることの詳細。2000 文字以内。省くと空 }
                 prerequisite: { type: string, description: 先に終わらせること。500 文字以内。省くと空 }
+                due_date: { type: [string, "null"], format: date, description: 期限（この日までに終える日付）。Issue の期限より後にはできない。省くと期限なし }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
       responses:
         "201": { description: 加えた後の Issue, content: { application/json: { schema: { $ref: "#/components/schemas/Issue" } } } }
@@ -571,7 +601,7 @@ paths:
     patch:
       tags: [Issue]
       summary: チェックリストの項目を変更する
-      description: 指定した値だけを変える。text、note、prerequisite、is_done、state のどれか 1 つ以上を指定する。is_done と state は同時に指定できない。
+      description: 指定した値だけを変える。text、note、prerequisite、due_date、is_done、state のどれか 1 つ以上を指定する。is_done と state は同時に指定できない。
       operationId: updateChecklistItem
       parameters:
         - $ref: "#/components/parameters/IssueKey"
@@ -586,6 +616,7 @@ paths:
                 text: { type: string, description: 項目の文。100 文字以内 }
                 note: { type: string, description: やることの詳細。2000 文字以内。空にすると詳細なし }
                 prerequisite: { type: string, description: 先に終わらせること。500 文字以内。空にすると指定なし }
+                due_date: { type: [string, "null"], format: date, description: 期限（この日までに終える日付）。Issue の期限より後にはできない。null で外す }
                 is_done: { type: boolean, description: true で完了、false で未完了にする }
                 state: { type: string, enum: [open, done, cancelled], description: 状態。取りやめるときは cancelled を指定する }
                 expected_updated_at: { $ref: "#/components/schemas/ExpectedUpdatedAt" }
@@ -655,11 +686,13 @@ paths:
       responses:
         "204": { description: 削除した }
         "404": { $ref: "#/components/responses/NotFound" }
-  /api/statuses:
+  /api/projects/{key}/statuses:
+    parameters:
+      - $ref: "#/components/parameters/ProjectKey"
     get:
       tags: [ステータスとラベル]
-      summary: ステータスの一覧
-      description: カンバンの左から右の順で返す。
+      summary: プロジェクトのステータスの一覧
+      description: カンバンの左から右の順で返す。ステータスはプロジェクトごとに持つ。
       operationId: listStatuses
       responses:
         "200":
@@ -668,10 +701,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StatusList"
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       tags: [ステータスとラベル]
       summary: ステータスを作る
-      description: カンバンの一番右に列が増える。`category` を省くと `inProgress` になる。
+      description: そのプロジェクトのカンバンの一番右に列が増える。ほかのプロジェクトは変わらない。`category` を省くと `inProgress` になる。
       operationId: createStatus
       requestBody:
         required: true
@@ -687,9 +721,12 @@ paths:
       responses:
         "201": { description: 作ったステータス, content: { application/json: { schema: { $ref: "#/components/schemas/Status" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
-  /api/statuses/order:
+  /api/projects/{key}/statuses/order:
+    parameters:
+      - $ref: "#/components/parameters/ProjectKey"
     put:
       tags: [ステータスとラベル]
       summary: ステータスを並べ替える
@@ -709,7 +746,9 @@ paths:
         "200": { description: 並べ替えた後のステータス, content: { application/json: { schema: { $ref: "#/components/schemas/StatusList" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
-  /api/statuses/{status}:
+  /api/projects/{key}/statuses/{status}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectKey"
     patch:
       tags: [ステータスとラベル]
       summary: ステータスを変える
@@ -746,7 +785,7 @@ paths:
         - $ref: "#/components/parameters/StatusRef"
         - name: move_to
           in: query
-          description: Issue の移動先のステータスの名前か id
+          description: Issue の移動先の、同じプロジェクトのステータスの名前か id
           schema: { type: string }
       responses:
         "204": { description: 削除した }
@@ -769,7 +808,7 @@ paths:
     post:
       tags: [ステータスとラベル]
       summary: ラベルを作る
-      description: "`color` を省くと `gray` になる。"
+      description: "`color` を省くと `gray` になる。`project` は省けない。すべてのプロジェクトで使うときは `null` を送る。"
       operationId: createLabel
       requestBody:
         required: true
@@ -777,11 +816,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name]
+              required: [name, project]
               properties:
                 name: { type: string, description: 20 文字以内 }
+                body: { type: string, description: 説明。どんな Issue に付けるかを書く。ラベルを選ぶときの参考にする }
                 color: { $ref: "#/components/schemas/PaletteColor" }
-            example: { name: 調べもの, color: cyan }
+                project: { type: [string, "null"], description: ラベルを使うプロジェクトのキー。null ならすべてのプロジェクトで使う }
+            example: { name: 調べもの, color: cyan, project: WORK }
       responses:
         "201": { description: 作ったラベル, content: { application/json: { schema: { $ref: "#/components/schemas/Label" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -791,7 +832,9 @@ paths:
     patch:
       tags: [ステータスとラベル]
       summary: ラベルを変える
-      description: 送った項目だけを変える。
+      description: |
+        送った項目だけを変える。
+        `project` を変えると、使えなくなった Issue からラベルを外す（その Issue の `updated_at` は変わらない）。
       operationId: updateLabel
       parameters:
         - $ref: "#/components/parameters/LabelRef"
@@ -803,7 +846,9 @@ paths:
               type: object
               properties:
                 name: { type: string, description: 20 文字以内 }
+                body: { type: string, description: 説明。どんな Issue に付けるかを書く。ラベルを選ぶときの参考にする }
                 color: { $ref: "#/components/schemas/PaletteColor" }
+                project: { type: [string, "null"], description: ラベルを使うプロジェクトのキー。null ならすべてのプロジェクトで使う }
       responses:
         "200": { description: 変えた後のラベル, content: { application/json: { schema: { $ref: "#/components/schemas/Label" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -820,111 +865,15 @@ paths:
       responses:
         "204": { description: 削除した }
         "404": { $ref: "#/components/responses/NotFound" }
-  /api/initiatives:
-    get:
-      tags: [取り組み]
-      summary: 取り組みの一覧
-      description: 取り組みを、作った順で返す。各取り組みには、属する Issue の数と、そのうち完了のカテゴリのステータスにある数を付ける。アーカイブした取り組みは、`include_archived=true` のときだけ含める。
-      operationId: listInitiatives
-      parameters:
-        - $ref: "#/components/parameters/IncludeArchived"
-      responses:
-        "200":
-          description: 取り組みの一覧
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/InitiativeList"
-        "404": { $ref: "#/components/responses/NotFound" }
-    post:
-      tags: [取り組み]
-      summary: 取り組みを作る
-      description: |
-        取り組みは、Issue がどの成果につながるかを表す入れ物で、アプリ全体で 1 組だけ持つ（プロジェクトには属さない）。
-        Issue は、どのプロジェクトのものでも、取り組みに 1 つだけ属せる。名前は重複できない（大文字と小文字は区別しない）。
-      operationId: createInitiative
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string, description: 50 文字以内 }
-                body: { type: string, description: 説明 }
-                target_date: { type: [string, "null"], format: date, description: 目標の日付 }
-            example: { name: ログイン画面の改善, body: 問い合わせの多いログインまわりを直す, target_date: "2027-03-31" }
-      responses:
-        "201": { description: 作った取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "422": { $ref: "#/components/responses/Unprocessable" }
-  /api/initiatives/{initiative}:
-    patch:
-      tags: [取り組み]
-      summary: 取り組みを変える
-      description: 送った項目だけを変える。`target_date` に null を送ると、目標の日付を外す。
-      operationId: updateInitiative
-      parameters:
-        - $ref: "#/components/parameters/InitiativeRef"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                name: { type: string, description: 50 文字以内 }
-                body: { type: string, description: 説明 }
-                target_date: { type: [string, "null"], format: date, description: 目標の日付。null で外す }
-      responses:
-        "200": { description: 変えた後の取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "422": { $ref: "#/components/responses/Unprocessable" }
-    delete:
-      tags: [取り組み]
-      summary: 取り組みを削除する
-      description: 属していた Issue は、取り組みなしになる（その Issue の `updated_at` は変わらない）。Issue は削除しない。
-      operationId: deleteInitiative
-      parameters:
-        - $ref: "#/components/parameters/InitiativeRef"
-      responses:
-        "204": { description: 削除した }
-        "404": { $ref: "#/components/responses/NotFound" }
-  /api/initiatives/{initiative}/archive:
-    post:
-      tags: [取り組み]
-      summary: 取り組みをアーカイブする
-      description: "本文は不要だが、`Content-Type: application/json` は付ける。終わった取り組みを、一覧と選択肢から隠す。属する Issue はそのまま残り、レポートにも出る。アーカイブした取り組みには、新しく Issue を入れられない。"
-      operationId: archiveInitiative
-      parameters:
-        - $ref: "#/components/parameters/InitiativeRef"
-      responses:
-        "200": { description: アーカイブした後の取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
-        "404": { $ref: "#/components/responses/NotFound" }
-  /api/initiatives/{initiative}/unarchive:
-    post:
-      tags: [取り組み]
-      summary: 取り組みのアーカイブを解除する
-      description: "本文は不要だが、`Content-Type: application/json` は付ける。"
-      operationId: unarchiveInitiative
-      parameters:
-        - $ref: "#/components/parameters/InitiativeRef"
-      responses:
-        "200": { description: 解除した後の取り組み, content: { application/json: { schema: { $ref: "#/components/schemas/Initiative" } } } }
-        "404": { $ref: "#/components/responses/NotFound" }
   /api/report:
     get:
       tags: [レポート]
       summary: 期間内に完了した Issue のレポート
       description: |
-        期間内に完了した（完了のカテゴリのステータスに入った）Issue を、取り組みごとにまとめて返す。期末や週ごとの報告の材料に使う。
-        取り組みは目標の日付の近い順（日付のないものは最後に、作った順）に並べ、取り組みのない Issue のまとまりは最後に置く。Issue のない取り組みは含めない。
-        取り組みの中では、完了した順に並べる。アーカイブしたプロジェクトの Issue も含める。
+        期間内に完了した（完了のカテゴリのステータスに入った）Issue を、プロジェクトかラベルごと（`group_by`）にまとめて返す。期末や週ごとの報告の材料に使う。
+        プロジェクトは並び順、ラベルは名前の順に並べ、ラベルのない Issue のまとまりは最後に置く。Issue のないまとまりは含めない。
+        複数のラベルが付いた Issue は、それぞれのまとまりに入る。`issue_count` では 1 件と数える。
+        まとまりの中では、完了した順に並べる。アーカイブしたプロジェクトの Issue も含める。
         週は月曜に始まる。年度は 4 月に始まり、第 1 四半期は 4〜6 月、上期は 4〜9 月。
       operationId: getReport
       parameters:
@@ -952,6 +901,10 @@ paths:
           in: query
           description: period が custom のときの最後の日（この日を含む）
           schema: { type: string, format: date }
+        - name: group_by
+          in: query
+          description: 何ごとにまとめるか。project（プロジェクト）、label（ラベル）
+          schema: { type: string, enum: [project, label], default: project }
         - name: include_wont_do
           in: query
           description: 「修正しない」で終えた Issue を含めるか
@@ -965,23 +918,6 @@ paths:
                 $ref: "#/components/schemas/Report"
         "400": { $ref: "#/components/responses/BadRequest" }
         "422": { $ref: "#/components/responses/Unprocessable" }
-  /api/export:
-    get:
-      tags: [データ]
-      summary: データの書き出し
-      description: |
-        Taskat に保存しているデータを、すべて 1 つの JSON にして返す。アプリのメニューの「書き出す…」で保存するファイルと同じ形式。
-        アーカイブしたプロジェクトとその Issue も含める。バックアップに使う。
-        参照（Issue のプロジェクト、ステータス、ラベル、取り組み、コメントの Issue）は id で持つ。
-        ファイルの形を変えるときは format_version を上げる。
-      operationId: exportData
-      responses:
-        "200":
-          description: 書き出したデータ
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/BackupFile"
 components:
   parameters:
     IncludeArchived:
@@ -1007,17 +943,11 @@ components:
       required: true
       description: ステータスの名前か id。名前の大文字と小文字は区別しない。
       schema: { type: string }
-    InitiativeRef:
-      name: initiative
-      in: path
-      required: true
-      description: 取り組みの名前か id。名前の大文字と小文字は区別しない。
-      schema: { type: string }
     LabelRef:
       name: label
       in: path
       required: true
-      description: ラベルの名前か id。名前の大文字と小文字は区別しない。
+      description: ラベルの名前か id。名前の大文字と小文字は区別しない。同じ名前のラベルが複数のプロジェクトにあるときは、id で指定する。
       schema: { type: string }
     ItemID:
       name: id
@@ -1122,171 +1052,52 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         category: { $ref: "#/components/schemas/StatusCategory" }
-    Label:
+    LabelRef:
       type: object
+      description: Issue に付いたラベル。説明などは `GET /api/labels` で読む。
       required: [id, name, color]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         color: { $ref: "#/components/schemas/PaletteColor" }
-    Initiative:
+    Label:
       type: object
-      required: [id, name, body, target_date, issue_count, completed_issue_count, is_overdue, archived_at, created_at]
+      required: [id, name, body, color, project]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
-        body: { type: string, description: 説明 }
-        target_date: { type: [string, "null"], format: date, description: 目標の日付。決めていなければ null }
-        issue_count: { type: integer, description: 属する Issue の数（アーカイブしたプロジェクトの Issue も数える） }
-        completed_issue_count: { type: integer, description: 属する Issue のうち、完了のカテゴリのステータスにある数（「修正しない」も含む） }
-        is_overdue: { type: boolean, description: 目標の日付を過ぎていて、終わっていない Issue が残っているか }
-        archived_at: { type: [string, "null"], format: date-time, description: アーカイブした日時。アーカイブしていなければ null }
-        created_at: { type: string, format: date-time }
-    InitiativeRef:
-      type: object
-      required: [id, name]
-      properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
-    BackupFile:
-      type: object
-      required: [format, format_version, exported_at, app_version, statuses, labels, initiatives, projects, issues, comments]
-      properties:
-        format: { type: string, enum: [taskat-backup], description: Taskat の書き出しのファイルであることを表す }
-        format_version: { type: integer, description: ファイルの形式の版。今は 1 }
-        exported_at: { type: string, format: date-time }
-        app_version: { type: string, description: 書き出したアプリの版 }
-        statuses:
-          type: array
-          description: ステータス。カンバンの左から右の順
-          items:
-            type: object
-            required: [id, name, category]
-            properties:
-              id: { type: string, format: uuid }
-              name: { type: string }
-              category: { type: string, enum: [todo, inProgress, done] }
-        labels:
-          type: array
-          items:
-            type: object
-            required: [id, name, color]
-            properties:
-              id: { type: string, format: uuid }
-              name: { type: string }
-              color: { type: string }
-        initiatives:
-          type: array
-          items:
-            type: object
-            required: [id, name, body, created_at]
-            properties:
-              id: { type: string, format: uuid }
-              name: { type: string }
-              body: { type: string }
-              target_date: { type: string, format: date-time }
-              archived_at: { type: string, format: date-time, description: アーカイブした日時。ないときはアーカイブしていない }
-              created_at: { type: string, format: date-time }
-        projects:
-          type: array
-          description: プロジェクト。サイドバーの並び順
-          items:
-            type: object
-            required: [id, key, name, body, links, color, icon, created_at, last_issue_number]
-            properties:
-              id: { type: string, format: uuid }
-              key: { type: string }
-              name: { type: string }
-              body: { type: string }
-              links: { type: array, items: { $ref: "#/components/schemas/BackupLink" } }
-              color: { type: string }
-              icon: { type: string }
-              archived_at: { type: string, format: date-time }
-              created_at: { type: string, format: date-time }
-              last_issue_number: { type: integer, description: これまでに振った課題の番号の最大値。消した Issue の番号を使い回さないために持つ }
-        issues:
-          type: array
-          items:
-            type: object
-            required: [id, project_id, number, title, body, status_id, is_flagged, position, label_ids, links, checklist, created_at, updated_at]
-            properties:
-              id: { type: string, format: uuid }
-              project_id: { type: string, format: uuid }
-              number: { type: integer, description: 課題の番号。課題キーは、プロジェクトのキーとこの番号からなる }
-              title: { type: string }
-              body: { type: string }
-              status_id: { type: string, format: uuid }
-              start_date: { type: string, format: date-time }
-              due_date: { type: string, format: date-time }
-              priority: { type: string, enum: [low, medium, high] }
-              is_flagged: { type: boolean }
-              resolution: { type: string, enum: [done, wont_do] }
-              completed_at: { type: string, format: date-time }
-              remote:
-                type: object
-                required: [service, external_id, url, status, category, title, synced_at]
-                properties:
-                  service: { type: string }
-                  external_id: { type: string }
-                  url: { type: string }
-                  status: { type: string }
-                  category: { type: string, enum: [todo, inProgress, done] }
-                  title: { type: string }
-                  synced_at: { type: string, format: date-time }
-              position: { type: integer, description: 同じプロジェクトとステータスの中での並び順 }
-              label_ids: { type: array, items: { type: string, format: uuid } }
-              initiative_id: { type: string, format: uuid }
-              links: { type: array, items: { $ref: "#/components/schemas/BackupLink" } }
-              checklist:
-                type: array
-                items:
-                  type: object
-                  required: [id, text, state, note, prerequisite]
-                  properties:
-                    id: { type: string, format: uuid }
-                    text: { type: string }
-                    state: { type: string, enum: [open, done, cancelled] }
-                    note: { type: string }
-                    prerequisite: { type: string }
-              created_at: { type: string, format: date-time }
-              created_by: { type: string, enum: [app, rest, mcp] }
-              updated_at: { type: string, format: date-time }
-        comments:
-          type: array
-          items:
-            type: object
-            required: [id, issue_id, body, created_at]
-            properties:
-              id: { type: string, format: uuid }
-              issue_id: { type: string, format: uuid }
-              body: { type: string }
-              created_at: { type: string, format: date-time }
-              created_by: { type: string, enum: [app, rest, mcp] }
-    BackupLink:
-      type: object
-      required: [id, url]
-      properties:
-        id: { type: string, format: uuid }
-        url: { type: string }
-        title: { type: string }
+        body: { type: string, description: 説明。どんな Issue に付けるか。なければ空 }
+        color: { $ref: "#/components/schemas/PaletteColor" }
+        project: { type: [string, "null"], description: 属するプロジェクトのキー。すべてのプロジェクトで使うラベルなら null }
     Report:
       type: object
-      required: [from, to, include_wont_do, issue_count, groups]
+      required: [from, to, include_wont_do, group_by, issue_count, groups]
       properties:
         from: { type: string, format: date, description: 期間の最初の日（含む） }
         to: { type: string, format: date, description: 期間の最後の日（含む） }
         include_wont_do: { type: boolean, description: 「修正しない」で終えた Issue を含めているか }
-        issue_count: { type: integer, description: 含めた Issue の数 }
+        group_by: { type: string, enum: [project, label], description: 何ごとにまとめたか }
+        issue_count: { type: integer, description: 含めた Issue の数。複数のまとまりに入った Issue も 1 件と数える }
         groups: { type: array, items: { $ref: "#/components/schemas/ReportGroup" } }
     ReportGroup:
       type: object
-      required: [initiative, issues]
+      required: [project, label, issues]
       properties:
-        initiative:
-          oneOf:
-            - $ref: "#/components/schemas/InitiativeRef"
-            - type: "null"
-          description: 取り組み。取り組みのない Issue のまとまりは `null`
+        project:
+          type: [object, "null"]
+          required: [key, name]
+          properties:
+            key: { type: string }
+            name: { type: string }
+          description: プロジェクトごとのまとまりなら、そのプロジェクト。ラベルごとなら `null`
+        label:
+          type: [object, "null"]
+          required: [id, name, project]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            project: { type: [string, "null"], description: 属するプロジェクトのキー。すべてのプロジェクトで使うラベルなら null }
+          description: ラベルごとのまとまりなら、そのラベル。プロジェクトごとのときと、ラベルのない Issue のまとまりでは `null`
         issues: { type: array, items: { $ref: "#/components/schemas/ReportIssue" } }
     ReportIssue:
       type: object
@@ -1302,15 +1113,9 @@ components:
             name: { type: string }
         completed_at: { type: string, format: date-time }
         resolution: { type: string, enum: [done, wont_do], description: 完了理由 }
-    InitiativeList:
-      type: object
-      required: [items, count]
-      properties:
-        items: { type: array, items: { $ref: "#/components/schemas/Initiative" } }
-        count: { type: integer }
     ChecklistItem:
       type: object
-      required: [id, text, is_done, state, note, prerequisite]
+      required: [id, text, is_done, state, note, prerequisite, due_date]
       properties:
         id: { type: string, format: uuid }
         text: { type: string, description: 項目の文。短い見出しとして書く }
@@ -1321,6 +1126,7 @@ components:
           description: 状態。`open` は未完了、`done` は完了、`cancelled` は取りやめ。取りやめた項目は、今の項目にも進み具合にも数えない
         note: { type: string, description: やることの詳細。空なら詳細なし }
         prerequisite: { type: string, description: 先に終わらせること（例：「#23 の後」）。文章で書き、アプリは解釈しない。空なら指定なし }
+        due_date: { type: [string, "null"], format: date, description: 期限（この日までに終える日付）。なければ null }
     Remote:
       type: object
       required: [service, external_id, url, status, category, title, synced_at, mismatches]
@@ -1338,7 +1144,7 @@ components:
           description: Taskat の値とリモートの値が食い違っている項目。今は完了かどうか（`status`）だけを比べる
     Issue:
       type: object
-      required: [id, key, title, body, project, status, start_date, due_date, priority, is_flagged, resolution, completed_at, remote, needs_review, is_overdue, position, labels, initiative, links, checklist, comment_count, created_at, created_by, updated_at]
+      required: [id, key, title, body, project, status, start_date, due_date, priority, is_flagged, resolution, completed_at, remote, needs_review, is_overdue, position, labels, links, checklist, comment_count, created_at, created_by, updated_at]
       properties:
         id: { type: string, format: uuid }
         key: { type: string, description: 課題キー（例：`WORK-12`） }
@@ -1380,12 +1186,7 @@ components:
           description: 期限（日付だけ）。`null` は期限なし。
         is_overdue: { type: boolean, description: 期限を過ぎていて、まだ完了していないか }
         position: { type: integer, description: 同じプロジェクトとステータスの組み合わせの中での順序（0 始まり） }
-        labels: { type: array, items: { $ref: "#/components/schemas/Label" } }
-        initiative:
-          oneOf:
-            - $ref: "#/components/schemas/InitiativeRef"
-            - type: "null"
-          description: 属する取り組み。取り組みに属さなければ `null`。
+        labels: { type: array, items: { $ref: "#/components/schemas/LabelRef" } }
         links: { type: array, items: { $ref: "#/components/schemas/Link" } }
         checklist: { type: array, items: { $ref: "#/components/schemas/ChecklistItem" } }
         comment_count: { type: integer }

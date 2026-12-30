@@ -19,10 +19,10 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     let id: UUID
 
     /// 所属するプロジェクト。
-    let projectID: UUID
+    private(set) var projectID: UUID
 
-    /// 課題キー。番号はリポジトリが保存時に振る。
-    let key: IssueKey
+    /// 課題キー。番号はリポジトリが保存時に振る。別のプロジェクトへ移すと変わる。
+    private(set) var key: IssueKey
 
     /// タイトル。前後の空白を取り除いた値を保持する。
     private(set) var title: String
@@ -80,9 +80,6 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// ラベルが存在するかは、ラベルを付ける側（ユースケース）が確認する。
     private(set) var labelIDs: Set<UUID>
 
-    /// 属する取り組みの id。取り組みに属さなければ `nil`。
-    private(set) var initiativeID: UUID?
-
     /// 関連リンク。追加した順に並べる。同じ URL は 1 回だけ持てる。
     private(set) var links: [ExternalLink]
 
@@ -95,7 +92,7 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
     /// どこから作ったか。記録を始める前に作った Issue は `nil`。
     let createdBy: Creator?
 
-    /// 最終更新日時。タイトル、説明、ステータス、完了理由、開始日、期限、優先度、「すぐやる」の印、ラベル、リンク、チェックリストを変更すると更新される。
+    /// 最終更新日時。プロジェクト、タイトル、説明、ステータス、完了理由、開始日、期限、優先度、「すぐやる」の印、ラベル、リンク、チェックリストを変更すると更新される。
     /// 変更用のメソッドに今と同じ値を渡したときは更新しない。
     private(set) var updatedAt: Date
 
@@ -119,7 +116,6 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         remote: RemoteSource? = nil,
         position: Int = 0,
         labelIDs: Set<UUID> = [],
-        initiativeID: UUID? = nil,
         links: [ExternalLink] = [],
         checklist: [ChecklistItem] = [],
         createdAt: Date = .now,
@@ -141,7 +137,6 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.remote = remote
         self.position = position
         self.labelIDs = labelIDs
-        self.initiativeID = initiativeID
         try ExternalLink.checkNoDuplicates(links)
         self.links = links
         self.checklist = checklist
@@ -149,6 +144,17 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         self.createdBy = createdBy
         self.updatedAt = updatedAt ?? createdAt
         try checkDateOrder()
+    }
+
+    /// 別のプロジェクトへ移す。課題キーは、移動先のプロジェクトで振った新しいものに替える。
+    /// 移動先のプロジェクトが存在するかは、呼び出す側が確認する。
+    mutating func changeProject(to newProjectID: UUID, key newKey: IssueKey) {
+        guard newProjectID != projectID else {
+            return
+        }
+        projectID = newProjectID
+        key = newKey
+        updatedAt = .now
     }
 
     /// タイトルを変更する。
@@ -260,12 +266,22 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         updatedAt = .now
     }
 
-    /// 開始日が期限より後になっていないことを確かめる。どちらかがなければ確かめない。
+    /// 開始日と、未完了のチェックリストの項目の期限が、Issue の期限より後になっていないことを確かめる。
+    /// どちらかの日付がなければ確かめない。
     ///
     /// - Throws: 開始日が期限より後なら `DomainError.startDateAfterDueDate`。
+    ///   項目の期限が Issue の期限より後なら `DomainError.checklistDueDateAfterIssue`。
     func checkDateOrder() throws {
         if let startDate, let dueDate, startDate > dueDate {
             throw DomainError.startDateAfterDueDate
+        }
+        guard let dueDate else {
+            return
+        }
+        for item in checklist where item.isOpen {
+            if let itemDueDate = item.dueDate, itemDueDate > dueDate {
+                throw DomainError.checklistDueDateAfterIssue(text: item.text, dueDate: itemDueDate, issueDueDate: dueDate)
+            }
         }
     }
 
@@ -304,22 +320,6 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         }
         labelIDs = newLabelIDs
         updatedAt = .now
-    }
-
-    /// 属する取り組みを変更する。`nil` を渡すと取り組みから外す。取り組みが存在するかは、呼び出す側が確認する。
-    mutating func changeInitiative(to newInitiativeID: UUID?) {
-        guard newInitiativeID != initiativeID else {
-            return
-        }
-        initiativeID = newInitiativeID
-        updatedAt = .now
-    }
-
-    /// 取り組みから外す。取り組み自体を削除したときに使う。
-    ///
-    /// 利用者がこの Issue を編集したわけではないため、更新日時は変えない。
-    mutating func detachInitiative() {
-        initiativeID = nil
     }
 
     /// ラベルを外す。ラベル自体を削除したときに使う。
@@ -387,12 +387,12 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
         updatedAt = .now
     }
 
-    /// チェックリストの項目の文、やることの詳細、先に終わらせることを変更する。状態は変えない。
+    /// チェックリストの項目の文、やることの詳細、先に終わらせること、期限を変更する。状態は変えない。
     /// 内容が変わらなければ何もしない。
     ///
     /// - Throws: 項目がなければ `DomainError.checklistItemNotFound`。
     ///   文などが規則に違反していれば、`ChecklistItem` の初期化と同じ `DomainError`。
-    mutating func editChecklistItem(id: ChecklistItem.ID, text: String, note: String, prerequisite: String) throws {
+    mutating func editChecklistItem(id: ChecklistItem.ID, text: String, note: String, prerequisite: String, dueDate: Date?) throws {
         guard let index = checklist.firstIndex(where: { $0.id == id }) else {
             throw DomainError.checklistItemNotFound(id: id)
         }
@@ -401,7 +401,8 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
             text: text,
             state: checklist[index].state,
             note: note,
-            prerequisite: prerequisite
+            prerequisite: prerequisite,
+            dueDate: dueDate
         )
         guard edited != checklist[index] else {
             return
@@ -424,6 +425,17 @@ nonisolated struct Issue: Identifiable, Equatable, Sendable {
             return false
         }
         return dueDate < Self.startOfDay(now)
+    }
+
+    /// 期限が近いかどうか。Issue の期限か、未完了のチェックリストの項目の期限が、3 日後までなら近いとする。過ぎたものも含む。
+    ///
+    /// ステータスのカテゴリが `done` なら、近いとしない。
+    func isDueSoon(statusCategory: StatusCategory, now: Date = .now) -> Bool {
+        guard statusCategory != .done else {
+            return false
+        }
+        let dueDates = [dueDate].compactMap(\.self) + checklist.filter(\.isOpen).compactMap(\.dueDate)
+        return dueDates.contains { DueStatus(dueDate: $0, now: now) != .later }
     }
 
     private static func startOfDay(_ date: Date) -> Date {

@@ -54,6 +54,7 @@ nonisolated struct APIRouter: Sendable {
         Route(method: "DELETE", pattern: "/api/issues/{key}") { router, _, parameters in try await router.deleteIssue(parameters) },
         Route(method: "PUT", pattern: "/api/issues/{key}/remote") { router, request, parameters in try await router.updateRemote(request, parameters) },
         Route(method: "POST", pattern: "/api/issues/{key}/move") { router, request, parameters in try await router.moveIssue(request, parameters) },
+        Route(method: "PUT", pattern: "/api/issues/{key}/project") { router, request, parameters in try await router.changeIssueProject(request, parameters) },
         Route(method: "POST", pattern: "/api/issues/{key}/links") { router, request, parameters in try await router.addLink(request, parameters) },
         Route(method: "DELETE", pattern: "/api/issues/{key}/links/{id}") { router, request, parameters in try await router.removeLink(request, parameters) },
         Route(method: "POST", pattern: "/api/issues/{key}/checklist") { router, request, parameters in try await router.addChecklistItem(request, parameters) },
@@ -64,27 +65,19 @@ nonisolated struct APIRouter: Sendable {
         Route(method: "POST", pattern: "/api/issues/{key}/comments") { router, request, parameters in try await router.addComment(request, parameters) },
         Route(method: "DELETE", pattern: "/api/issues/{key}/comments/{id}") { router, _, parameters in try await router.removeComment(parameters) },
 
-        Route(method: "GET", pattern: "/api/statuses") { router, _, _ in try await router.listStatuses() },
-        Route(method: "POST", pattern: "/api/statuses") { router, request, _ in try await router.createStatus(request) },
-        Route(method: "PUT", pattern: "/api/statuses/order") { router, request, _ in try await router.reorderStatuses(request) },
-        Route(method: "PATCH", pattern: "/api/statuses/{status}") { router, request, parameters in try await router.updateStatus(request, parameters) },
-        Route(method: "DELETE", pattern: "/api/statuses/{status}") { router, request, parameters in try await router.deleteStatus(request, parameters) },
+        Route(method: "GET", pattern: "/api/projects/{key}/statuses") { router, _, parameters in try await router.listStatuses(parameters) },
+        Route(method: "POST", pattern: "/api/projects/{key}/statuses") { router, request, parameters in try await router.createStatus(request, parameters) },
+        Route(method: "PUT", pattern: "/api/projects/{key}/statuses/order") { router, request, parameters in try await router.reorderStatuses(request, parameters) },
+        Route(method: "PATCH", pattern: "/api/projects/{key}/statuses/{status}") { router, request, parameters in try await router.updateStatus(request, parameters) },
+        Route(method: "DELETE", pattern: "/api/projects/{key}/statuses/{status}") { router, request, parameters in try await router.deleteStatus(request, parameters) },
 
         Route(method: "GET", pattern: "/api/labels") { router, _, _ in try await router.listLabels() },
         Route(method: "POST", pattern: "/api/labels") { router, request, _ in try await router.createLabel(request) },
         Route(method: "PATCH", pattern: "/api/labels/{label}") { router, request, parameters in try await router.updateLabel(request, parameters) },
         Route(method: "DELETE", pattern: "/api/labels/{label}") { router, _, parameters in try await router.deleteLabel(parameters) },
 
-        Route(method: "GET", pattern: "/api/initiatives") { router, request, _ in try await router.listInitiatives(request) },
-        Route(method: "POST", pattern: "/api/initiatives") { router, request, _ in try await router.createInitiative(request) },
-        Route(method: "PATCH", pattern: "/api/initiatives/{initiative}") { router, request, parameters in try await router.updateInitiative(request, parameters) },
-        Route(method: "DELETE", pattern: "/api/initiatives/{initiative}") { router, _, parameters in try await router.deleteInitiative(parameters) },
-        Route(method: "POST", pattern: "/api/initiatives/{initiative}/archive") { router, _, parameters in try await router.archiveInitiative(parameters, archived: true) },
-        Route(method: "POST", pattern: "/api/initiatives/{initiative}/unarchive") { router, _, parameters in try await router.archiveInitiative(parameters, archived: false) },
 
         Route(method: "GET", pattern: "/api/report") { router, request, _ in try await router.getReport(request) },
-
-        Route(method: "GET", pattern: "/api/export") { router, _, _ in try await router.exportData() },
     ]
 
     func route(_ request: HTTPRequest) async -> HTTPResponse {

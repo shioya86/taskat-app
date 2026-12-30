@@ -15,6 +15,11 @@ nonisolated extension DomainError {
         return formatter.string(from: date)
     }
 
+    /// 日付を、API と画面で使う形（例：`2026-12-31`）で書く。
+    private static func day(_ date: Date) -> String {
+        date.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+    }
+
     /// 利用者や AI エージェントに伝えるメッセージ。何が問題で、どうすればよいかを含める。
     ///
     /// 画面と API（REST、MCP）で同じ説明を返すため、Domain に置く。
@@ -56,8 +61,8 @@ nonisolated extension DomainError {
             "キー「\(key)」のプロジェクトはありません。"
         case .issueKeyNotFound(let key):
             "課題キー「\(key)」の Issue はありません。"
-        case .statusNameNotFound(let name):
-            "「\(name)」という名前のステータスはありません。"
+        case .statusNameNotFound(let name, let available):
+            "「\(name)」という名前のステータスはありません。使える名前：\(available.joined(separator: "、"))"
         case .labelNameNotFound(let name):
             "「\(name)」という名前のラベルはありません。"
         case .projectNotFound:
@@ -74,6 +79,8 @@ nonisolated extension DomainError {
             "タイトルが長すぎます（\(length) / \(limit) 文字）。要点だけの短い文にしてください。"
         case .startDateAfterDueDate:
             "開始日は、期限と同じ日か、それより前にしてください。"
+        case .checklistDueDateAfterIssue(let text, let dueDate, let issueDueDate):
+            "チェックリストの項目「\(text)」の期限（\(Self.day(dueDate))）が、Issue の期限（\(Self.day(issueDueDate))）より後になります。項目の期限を Issue の期限以前にするか、Issue の期限を延ばしてください。"
         case .invalidFiscalQuarter(let quarter):
             "四半期は 1〜4 で指定してください（\(quarter) が指定されました）。第 1 四半期は 4〜6 月です。"
         case .invalidFiscalHalf(let half):
@@ -88,16 +95,11 @@ nonisolated extension DomainError {
             "「\(name)」という名前のラベルはすでにあります。別の名前にしてください。"
         case .labelNotFound:
             "ラベルが見つかりません。"
-        case .emptyInitiativeName:
-            "取り組みの名前を入力してください。"
-        case .initiativeNameTooLong(let length, let limit):
-            "取り組みの名前が長すぎます（\(length) / \(limit) 文字）。短い名前にしてください。"
-        case .duplicateInitiativeName(let name):
-            "「\(name)」という名前の取り組みはすでにあります。別の名前にしてください。"
-        case .initiativeNotFound:
-            "取り組みが見つかりません。"
-        case .initiativeNameNotFound(let name):
-            "「\(name)」という名前の取り組みはありません。"
+        case .ambiguousLabelName(let name):
+            "「\(name)」という名前のラベルが、複数のプロジェクトにあります。名前の代わりに id で指定してください。"
+        case .labelNotAvailable(let name, let project):
+            "ラベル「\(name)」はほかのプロジェクトのラベルのため、プロジェクト「\(project)」の Issue には付けられません。"
+                + "プロジェクト「\(project)」にラベルを作るか、「\(name)」をすべてのプロジェクトで使うラベルに変えてください。"
         case .issueNotFound:
             "Issue が見つかりません。"
         case .invalidLinkURL:
@@ -128,12 +130,6 @@ nonisolated extension DomainError {
             "コメントを入力してください。"
         case .commentBodyTooLong(let length, let limit):
             "コメントが長すぎます（\(length) / \(limit) 文字）。"
-        case .initiativeArchived(let name):
-            "取り組み「\(name)」はアーカイブされているため、Issue を入れられません。入れるには、先にアーカイブを解除してください。"
-        case .invalidBackupFile(let reason):
-            "Taskat の書き出しのファイルとして読めません。\(reason)"
-        case .unsupportedBackupFormatVersion(let version, let supported):
-            "このファイルは、今の Taskat より新しい版で書き出されたため、読み込めません（ファイルの形式の版 \(version)、読める版 \(supported) まで）。Taskat を新しい版にしてから読み込んでください。"
         }
     }
 }

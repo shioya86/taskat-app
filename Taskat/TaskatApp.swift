@@ -59,18 +59,6 @@ struct TaskatApp: App {
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(container.startupError != nil)
             }
-            // データの書き出しと読み込みは、「ファイル」のメニューの、保存の項目の並びに置く。
-            CommandGroup(replacing: .saveItem) {
-                Button("書き出す…") {
-                    DataExporter.export(viewModel: viewModel)
-                }
-                .disabled(container.startupError != nil)
-
-                Button("読み込む…") {
-                    DataImporter.importData(viewModel: viewModel)
-                }
-                .disabled(container.startupError != nil)
-            }
         }
 
         // 設定ウィンドウ。メニューの「Taskat ▸ 設定…」と ⌘, は、SwiftUI が自動で用意する。
@@ -86,7 +74,7 @@ struct TaskatApp: App {
 
 /// アプリの部品を組み立てて持つ（コンポジションルート）。
 ///
-/// データを SwiftData に保存するユースケースを作り、画面の ViewModel と、AI や外部ツール向けのサーバーに渡す。
+/// データを SQLite に保存するユースケースを作り、画面の ViewModel と、AI や外部ツール向けのサーバーに渡す。
 /// サーバーは、ウィンドウを開くのを待たずにアプリの起動と同時に立ち上げる。
 ///
 /// 保存先を開けなかったときは、空のデータで動かすと、データが消えたように見えたり、残らない変更を受け付けたりする。

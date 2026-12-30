@@ -19,7 +19,9 @@ final class BoardViewModel {
     @ObservationIgnored private let useCases: UseCases
 
     private(set) var projects: [Project] = []
-    private(set) var statusList: StatusList
+
+    /// プロジェクトごとのステータスの一覧。
+    private(set) var statusLists: [Project.ID: StatusList] = [:]
     private(set) var issues: [Issue] = []
 
     /// ラベルの一覧。名前順に並べて持つ。
@@ -28,20 +30,21 @@ final class BoardViewModel {
     /// すべての Issue のコメント。
     private(set) var comments: [IssueComment] = []
 
-    /// 取り組みの一覧。作った順に並べて持つ。
-    private(set) var initiatives: [Initiative] = []
-
     /// 保存や読み込みに失敗したときのメッセージ。画面に知らせたら `nil` に戻す。
     var errorMessage: String?
 
-    /// サイドバーで選択中の項目。切り替えると、Issue の選択は解除する。
+    /// サイドバーで選択中の項目。切り替えると、Issue の選択と絞り込みは解除する。
     var selectedItem: SidebarItem? = .allIssues {
         didSet {
             if selectedItem != oldValue {
                 selectedIssueID = nil
+                issueFilter = IssueFilter()
             }
         }
     }
+
+    /// カンバンの絞り込み。隠れた Issue に気付かないことを防ぐため、サイドバーで別の項目を選ぶと外す。
+    var issueFilter = IssueFilter()
 
     /// カンバンで選択中の Issue。選択中は詳細パネルを開く。
     var selectedIssueID: Issue.ID?
@@ -56,6 +59,9 @@ final class BoardViewModel {
     /// ⌘N やメニューから開いたときは `nil` で、一番左の列にする。画面を閉じると `nil` に戻す。
     var newIssueStatusID: Status.ID?
 
+    /// Issue の追加画面で、初めに選んでおくプロジェクト。列の見出しの追加のボタンから開いたときだけ入る。
+    var newIssueProjectID: Project.ID?
+
     /// プロジェクトの追加画面を表示しているか。
     var isAddingProject = false
 
@@ -68,20 +74,14 @@ final class BoardViewModel {
     /// 削除の確認を表示している Issue。`nil` なら確認を表示しない。
     var issuePendingDeletion: Issue?
 
+    /// 別のプロジェクトへ移してよいかを確認中の移動。課題キーが変わるため、移す前に確認する。
+    var pendingProjectChange: PendingProjectChange?
+
     /// 画面の下に短く出す知らせ。`nil` なら出さない。出してから少し経つと `nil` に戻す。
     private(set) var toastMessage: String?
 
     /// 最後に出した知らせの番号。続けて出したとき、前の知らせを消す処理が新しい知らせを消さないようにする。
     @ObservationIgnored private var toastSerial = 0
-
-    /// 取り組みの追加画面を表示しているか。
-    var isAddingInitiative = false
-
-    /// 編集画面で編集中の取り組み。`nil` なら編集画面を表示しない。
-    var editingInitiative: Initiative?
-
-    /// 削除の確認を表示している取り組み。`nil` なら確認を表示しない。
-    var initiativePendingDeletion: Initiative?
 
     /// 完了理由を選ぶ画面を表示している移動。`nil` なら表示しない。
     var pendingResolutionMove: PendingResolutionMove?
@@ -110,35 +110,32 @@ final class BoardViewModel {
     /// - Parameter snapshot: 初めから表示するデータ。プレビューで、読み込みを待たずに表示するために渡す。
     init(useCases: UseCases, snapshot: Snapshot? = nil) {
         self.useCases = useCases
-        self.statusList = snapshot?.statusList ?? .defaults()
         if let snapshot {
             projects = snapshot.projects
+            statusLists = snapshot.statusLists
             issues = snapshot.issues
             labels = snapshot.labels
             comments = snapshot.comments
-            initiatives = snapshot.initiatives
         }
     }
 
     /// 初めから表示するデータ。
     struct Snapshot {
         var projects: [Project]
-        var statusList: StatusList
+        var statusLists: [Project.ID: StatusList]
         var issues: [Issue]
         var labels: [IssueLabel]
         var comments: [IssueComment]
-        var initiatives: [Initiative] = []
     }
 
     /// すべてのデータを読み込む。アプリの起動時に呼ぶ。
     func load() async {
         do {
-            statusList = try await useCases.statuses.load()
+            statusLists = try await useCases.statuses.load()
             projects = try await useCases.projects.list()
             issues = try await useCases.issues.list()
             labels = try await useCases.labels.list()
             comments = try await useCases.comments.list()
-            initiatives = try await useCases.initiatives.list()
         } catch {
             report(error)
         }
@@ -155,12 +152,10 @@ final class BoardViewModel {
             "すぐやる"
         case .project(let id):
             projects.first { $0.id == id }?.name
-        case .initiatives:
-            "取り組み"
+        case .timeline:
+            "タイムライン"
         case .report:
             "レポート"
-        case .statuses:
-            "ステータス"
         case .labels:
             "ラベル"
         case nil:
@@ -220,19 +215,24 @@ final class BoardViewModel {
         }
     }
 
-    /// カンバンの列。左から右の順。
-    var statuses: [Status] {
-        statusList.statuses
+    /// プロジェクトのカンバンの列。左から右の順。
+    func statuses(in projectID: Project.ID) -> [Status] {
+        statusLists[projectID]?.statuses ?? []
     }
 
-    /// カンバンの列の中を、プロジェクトごとの見出しで区切って表示するか。「すべて」と「すぐやる」を選んでいるときに区切る。
-    var isGroupedByProject: Bool {
+    /// すべてのプロジェクトのステータス。並び順は決めない。
+    var allStatuses: [Status] {
+        statusLists.values.flatMap(\.statuses)
+    }
+
+    /// プロジェクトごとのカンバンを縦に並べて表示するか。「すべて」と「すぐやる」を選んでいるときに並べる。
+    var isShowingProjectBoards: Bool {
         selectedItem == .allIssues || selectedItem == .flagged
     }
 
-    /// カンバンの代わりに、取り組みの一覧を表示しているか。
-    var isShowingInitiatives: Bool {
-        selectedItem == .initiatives
+    /// カンバンの代わりに、タイムラインを表示しているか。
+    var isShowingTimeline: Bool {
+        selectedItem == .timeline
     }
 
     /// カンバンの代わりに、レポートを表示しているか。
@@ -240,27 +240,80 @@ final class BoardViewModel {
         selectedItem == .report
     }
 
-    /// カンバンの代わりに、すべてのプロジェクトに共通の項目（ステータス、ラベル）の一覧を表示しているか。
-    var isShowingSharedSettings: Bool {
-        selectedItem == .statuses || selectedItem == .labels
-    }
-
-    /// 指定されたステータスの列に表示する Issue を、プロジェクトごとにまとめたもの。
-    ///
-    /// サイドバーの選択に合うプロジェクトを、サイドバーの並び順で返す。
-    /// Issue が 1 件もないプロジェクトも含める（見出しだけを表示する）。各まとまりの Issue は列内の順序で並べる。
-    func issueGroups(in status: Status) -> [IssueGroup] {
+    /// サイドバーの選択に合うプロジェクトのカンバン。サイドバーの並び順で返す。Issue のないプロジェクトも含める。
+    var projectBoards: [ProjectBoard] {
         visibleProjects.map { project in
-            IssueGroup(project: project, status: status, issues: cellIssues(projectID: project.id, statusID: status.id))
+            let groups = statuses(in: project.id).map { status in
+                IssueGroup(project: project, status: status, issues: cellIssues(projectID: project.id, statusID: status.id))
+            }
+            return ProjectBoard(project: project, groups: groups)
         }
     }
 
+    /// 開いているカンバンの Issue のうち、絞り込みで隠れているもの。
+    var hiddenIssues: [Issue] {
+        issueFilter.isActive ? boardIssues.filter { !matchesFilter($0) } : []
+    }
+
+    /// ラベルで絞り込めるか。ラベルはプロジェクトごとに持つため、すべてのプロジェクトが並ぶ「すべて」では絞り込まない。
+    var canFilterByLabel: Bool {
+        selectedItem != .allIssues
+    }
+
+    /// 絞り込みで選べるラベル。開いているカンバンのプロジェクトで使えるものだけを、名前順に並べる。
+    var filterLabels: [IssueLabel] {
+        labels.filter { label in visibleProjects.contains { label.isUsable(in: $0.id) } }
+    }
+
+    private func matchesFilter(_ issue: Issue) -> Bool {
+        guard issueFilter.isActive, let status = status(of: issue) else {
+            return true
+        }
+        return issueFilter.matches(issue, statusCategory: status.category)
+    }
+
+    /// 作ったばかりの Issue が絞り込みで隠れるなら、絞り込みを外す。作ったものが見えず、作れなかったと思わせないため。
+    private func revealInBoard(_ issue: Issue) {
+        if !matchesFilter(issue) {
+            issueFilter = IssueFilter()
+        }
+    }
+
+    /// 「すべて」の一番上に出す、近いか過ぎた期限。期限の早い順に並べる。「すべて」のほかでは空にする。
+    var urgentDeadlines: [UrgentDeadline] {
+        guard selectedItem == .allIssues else {
+            return []
+        }
+        // 絞り込んでも消えないよう、絞り込む前の Issue から集める。
+        return boardIssues
+            .filter { !isDone($0) }
+            .flatMap { UrgentDeadline.all(in: $0) }
+            .sorted { $0.dueDate < $1.dueDate }
+    }
+
+    /// 終わった Issue の列を、新しく終わった `limit` 件に絞ったもの。並び順は変えない。完了のカテゴリでない列は絞らない。
+    ///
+    /// 要確認の Issue は、リモートではまだ終わっていないかもしれないため、件数によらず残す。
+    func recentDone(in group: IssueGroup, limit: Int) -> IssueGroup {
+        guard group.status.category == .done, group.issues.count > limit else {
+            return group
+        }
+        let recentIDs = Set(
+            group.issues
+                .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+                .prefix(limit)
+                .map(\.id)
+        )
+        let issues = group.issues.filter { recentIDs.contains($0.id) || !remoteMismatches(of: $0).isEmpty }
+        return IssueGroup(project: group.project, status: group.status, issues: issues)
+    }
+
     /// 指定されたプロジェクトとステータスの組み合わせの Issue を、列内の順序で返す。
-    /// 「すぐやる」を選んでいるときは、印のある Issue だけを返す。
+    /// 「すぐやる」を選んでいるときは、印のある Issue だけを返す。絞り込んでいれば、条件に合うものだけにする。
     private func cellIssues(projectID: Project.ID, statusID: Status.ID) -> [Issue] {
         issues
             .filter { $0.projectID == projectID && $0.statusID == statusID }
-            .filter { selectedItem != .flagged || $0.isFlagged }
+            .filter { (selectedItem != .flagged || $0.isFlagged) && matchesFilter($0) }
             .sorted { $0.position < $1.position }
     }
 
@@ -275,14 +328,19 @@ final class BoardViewModel {
         case .project(let id):
             // アーカイブしたプロジェクトも、サイドバーの「アーカイブ済み」から選べば表示する。
             projects.filter { $0.id == id }
-        case .initiatives, .report, .statuses, .labels, nil:
+        case .timeline, .report, .labels, nil:
             []
         }
     }
 
     /// Issue が属するステータス。
     func status(of issue: Issue) -> Status? {
-        statusList.status(id: issue.statusID)
+        statusLists.status(of: issue)
+    }
+
+    /// Issue が完了のカテゴリのステータスにあるかどうか。
+    func isDone(_ issue: Issue) -> Bool {
+        status(of: issue)?.category == .done
     }
 
     /// Issue が期限切れかどうか。ステータスが見つからない場合は期限切れとしない。
@@ -302,8 +360,12 @@ final class BoardViewModel {
 
     /// Issue の追加画面で、初めから選んでおくプロジェクト。
     ///
+    /// カンバンの列の「＋」から開いたときは、そのカンバンのプロジェクト。
     /// サイドバーでアーカイブしていないプロジェクトを選んでいればそのプロジェクト、それ以外は一番上のプロジェクト。
     var defaultProjectIDForNewIssue: Project.ID? {
+        if let newIssueProjectID, activeProjects.contains(where: { $0.id == newIssueProjectID }) {
+            return newIssueProjectID
+        }
         if case .project(let id) = selectedItem, activeProjects.contains(where: { $0.id == id }) {
             return id
         }
@@ -340,19 +402,33 @@ final class BoardViewModel {
     /// プロジェクトの削除の確認の本文。消える Issue の件数を示す。
     func projectDeletionMessage(for project: Project) -> String {
         let count = issueCount(in: project.id)
+        let labelMessage = labels.contains { $0.projectID == project.id } ? "このプロジェクトのラベルも削除されます。" : ""
         if count == 0 {
-            return "このプロジェクトには Issue がありません。この操作は取り消せません。"
+            return "このプロジェクトには Issue がありません。\(labelMessage)この操作は取り消せません。"
         }
-        return "所属する \(count) 件の Issue と、そのコメントもすべて削除されます。この操作は取り消せません。"
+        return "所属する \(count) 件の Issue と、そのコメントもすべて削除されます。\(labelMessage)この操作は取り消せません。"
     }
 
     /// Issue の追加画面で、初めに選んでおくステータス。列の見出しの追加のボタンから開いたときはその列、それ以外は一番左の列。
-    var defaultStatusIDForNewIssue: Status.ID {
-        newIssueStatusID ?? statusList.first.id
+    var defaultStatusIDForNewIssue: Status.ID? {
+        newIssueStatusID ?? defaultProjectIDForNewIssue.flatMap { statusLists[$0]?.first.id }
     }
 
-    /// 列の見出しの追加のボタンから、その列のステータスを選んだ状態で、Issue の追加画面を開く。
-    func beginAddingIssue(statusID: Status.ID) {
+    /// Issue の追加画面でプロジェクトを選び直したときに、選んでおくステータス。
+    /// 選んでいたものと同じ名前か、同じカテゴリのものにする。すでにそのプロジェクトのものなら変えない。
+    func statusID(matching statusID: Status.ID?, in projectID: Project.ID) -> Status.ID? {
+        guard let list = statusLists[projectID] else {
+            return nil
+        }
+        guard let status = allStatuses.first(where: { $0.id == statusID }) else {
+            return list.first.id
+        }
+        return list.status(id: status.id)?.id ?? list.counterpart(of: status).id
+    }
+
+    /// 列の見出しの追加のボタンから、そのプロジェクトと列を選んだ状態で、Issue の追加画面を開く。
+    func beginAddingIssue(projectID: Project.ID, statusID: Status.ID) {
+        newIssueProjectID = projectID
         newIssueStatusID = statusID
         isAddingIssue = true
     }
@@ -398,6 +474,7 @@ final class BoardViewModel {
         if case .project(let id) = selectedItem, id != projectID {
             selectedItem = .project(projectID)
         }
+        revealInBoard(issue)
         selectedIssueID = issue.id
     }
 
@@ -414,7 +491,8 @@ final class BoardViewModel {
         remoteStatus: String,
         category: StatusCategory,
         remoteTitle: String,
-        title: String?
+        title: String?,
+        body: String
     ) async throws -> Bool {
         guard let project = projects.first(where: { $0.id == projectID }) else {
             throw DomainError.projectNotFound(id: projectID)
@@ -432,6 +510,7 @@ final class BoardViewModel {
                 remote,
                 intoProjectWithKey: project.key.rawValue,
                 title: title,
+                body: body,
                 createdBy: .app
             )
         }
@@ -441,6 +520,7 @@ final class BoardViewModel {
         if case .project(let id) = selectedItem, id != result.issue.projectID {
             selectedItem = .project(result.issue.projectID)
         }
+        revealInBoard(result.issue)
         selectedIssueID = result.issue.id
         return result.isNew
     }
@@ -456,6 +536,13 @@ final class BoardViewModel {
         showToast("\(issue.key.description) の指示をコピーしました")
     }
 
+    /// 課題キー（例：WORK-12）をコピーする。
+    func copyKey(of issue: Issue) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(issue.key.description, forType: .string)
+        showToast("\(issue.key.description) をコピーしました")
+    }
+
     /// 画面の下に知らせを出し、2 秒後に消す。
     private func showToast(_ message: String) {
         toastSerial += 1
@@ -469,33 +556,6 @@ final class BoardViewModel {
                 toastMessage = nil
             }
         }
-    }
-
-    // MARK: - 書き出し
-
-    /// 保存しているデータをすべて、書き出しのファイルの形式（JSON）にする。
-    func exportedData() async throws -> Data {
-        let data = try await serialized {
-            try await self.useCases.backup.export()
-        }
-        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-        return try BackupFile(data, appVersion: appVersion).encoded()
-    }
-
-    /// 書き出しのファイルを読み、中身を確かめる。保存しているデータは変えない。
-    func readBackup(_ fileData: Data) throws -> BackupData {
-        try useCases.backup.read(fileData)
-    }
-
-    /// 保存しているデータを、すべて `data` で置き換え、画面のデータを読み直す。
-    func restore(_ data: BackupData) async throws {
-        try await serialized {
-            try await self.useCases.backup.restore(data)
-        }
-        // 置き換える前に選んでいたものは、なくなっていることがあるため外す。
-        selectedIssueID = nil
-        selectedItem = .allIssues
-        await load()
     }
 
     // MARK: - プロジェクト
@@ -514,6 +574,7 @@ final class BoardViewModel {
         let project = try await serialized {
             try await self.useCases.projects.create(name: name, key: key, body: body, links: links, color: color, icon: icon)
         }
+        statusLists[project.id] = try await useCases.statuses.load(projectID: project.id)
         projects = try await useCases.projects.list()
         selectedItem = .project(project.id)
     }
@@ -545,6 +606,7 @@ final class BoardViewModel {
             self.comments.removeAll { removedIssueIDs.contains($0.issueID) }
             self.issues.removeAll { $0.projectID == projectID }
             self.projects.removeAll { $0.id == projectID }
+            self.labels.removeAll { $0.projectID == projectID }
 
             if self.selectedItem == .project(projectID) {
                 self.selectedItem = .allIssues
@@ -592,133 +654,13 @@ final class BoardViewModel {
         issues.count { $0.projectID == projectID }
     }
 
-    // MARK: - 取り組み
+    // MARK: - タイムライン
 
-    /// 取り組みを追加する。
-    ///
-    /// - Throws: 名前が空、長すぎる、ほかの取り組みと同じ名前のときは `DomainError`。
-    func addInitiative(name: String, body: String, targetDate: Date?) async throws {
-        _ = try await serialized {
-            try await self.useCases.initiatives.create(name: name, body: body, targetDate: targetDate)
+    /// タイムラインに並べるプロジェクト。アーカイブしたものは含めない。
+    var timelineProjects: [TimelineProject] {
+        activeProjects.map { project in
+            TimelineProject(project: project, issues: issues.filter { $0.projectID == project.id })
         }
-        initiatives = try await useCases.initiatives.list()
-    }
-
-    /// 取り組みの名前、説明、目標の日付をまとめて変更する。`targetDate` に `nil` を渡すと、目標の日付を外す。
-    ///
-    /// - Throws: 名前が空、長すぎる、ほかの取り組みと同じ名前のときは `DomainError`。
-    func updateInitiative(_ initiativeID: Initiative.ID, name: String, body: String, targetDate: Date?) async throws {
-        let initiative = try await serialized {
-            try await self.useCases.initiatives.update(initiativeID, name: name, body: body, targetDate: .some(targetDate))
-        }
-        if let index = initiatives.firstIndex(where: { $0.id == initiativeID }) {
-            initiatives[index] = initiative
-        }
-    }
-
-    /// 取り組みを削除する。属していた Issue は、取り組みなしになる。
-    func deleteInitiative(_ initiativeID: Initiative.ID) {
-        perform {
-            let changed = try await self.useCases.initiatives.delete(initiativeID)
-            self.apply(changed)
-            self.initiatives.removeAll { $0.id == initiativeID }
-        }
-    }
-
-    /// 取り組みをアーカイブする。属する Issue はそのまま残す。
-    func archiveInitiative(_ initiativeID: Initiative.ID) {
-        changeInitiative(initiativeID) { try await $0.archive(initiativeID) }
-    }
-
-    /// 取り組みのアーカイブを解除する。
-    func unarchiveInitiative(_ initiativeID: Initiative.ID) {
-        changeInitiative(initiativeID) { try await $0.unarchive(initiativeID) }
-    }
-
-    private func changeInitiative(_ initiativeID: Initiative.ID, _ change: @escaping (InitiativeUseCases) async throws -> Initiative) {
-        perform {
-            let initiative = try await change(self.useCases.initiatives)
-            if let index = self.initiatives.firstIndex(where: { $0.id == initiativeID }) {
-                self.initiatives[index] = initiative
-            }
-        }
-    }
-
-    /// アーカイブしていない取り組みを、一覧に並べる順で返す。目標の日付の近い順に並べ、日付のないものは最後に作った順で並べる。
-    var sortedInitiatives: [Initiative] {
-        initiatives.filter { !$0.isArchived }.sorted(by: Initiative.isOrderedBefore)
-    }
-
-    /// アーカイブした取り組みを、一覧に並べる順で返す。
-    var archivedInitiatives: [Initiative] {
-        initiatives.filter(\.isArchived).sorted(by: Initiative.isOrderedBefore)
-    }
-
-    /// Issue の取り組みの選択肢。アーカイブしていない取り組みに加え、その Issue がアーカイブした取り組みに入っていれば、それも含める。
-    func initiativeChoices(for issue: Issue) -> [Initiative] {
-        let current = initiatives.filter { $0.isArchived && $0.id == issue.initiativeID }
-        return sortedInitiatives + current
-    }
-
-    /// 取り組みの進み具合。アーカイブしたプロジェクトの Issue も数える。
-    func progress(of initiative: Initiative) -> InitiativeProgress {
-        initiative.progress(of: issues)
-    }
-
-    /// ガントチャートに描く、取り組みの帯。
-    ///
-    /// 属する Issue のいちばん早い開始日（開始日がなければ作成日）から、いちばん遅い期限まで。
-    /// 期限のある Issue が 1 つもなければ、今日までの終わりの決まっていない帯にする。Issue がなければ、取り組みを作った日から描く。
-    func timelineSpan(of initiative: Initiative) -> TimelineSpan {
-        let own = issues.filter { $0.initiativeID == initiative.id }
-        let start = own.map { $0.startDate ?? $0.createdAt }.min() ?? initiative.createdAt
-        if let end = own.compactMap(\.dueDate).max() {
-            return TimelineSpan(start: start, end: end, isOpenEnded: false)
-        }
-        return TimelineSpan(start: start, end: .now, isOpenEnded: true)
-    }
-
-    /// ガントチャートに描く、Issue の帯。
-    ///
-    /// 開始日（なければ作成日）から期限まで。期限がなければ、終わった Issue は完了日まで、終わっていない Issue は今日までの終わりの決まっていない帯にする。
-    func timelineSpan(of issue: Issue) -> TimelineSpan {
-        let start = issue.startDate ?? issue.createdAt
-        if let dueDate = issue.dueDate {
-            return TimelineSpan(start: start, end: dueDate, isOpenEnded: false)
-        }
-        if let completedAt = issue.completedAt {
-            return TimelineSpan(start: start, end: completedAt, isOpenEnded: false)
-        }
-        return TimelineSpan(start: start, end: .now, isOpenEnded: true)
-    }
-
-    /// 取り組みに属する、終わっていない Issue。カンバンの列の順（左から右）、列の中の順に並べる。
-    func remainingIssues(in initiative: Initiative) -> [Issue] {
-        let order = Dictionary(uniqueKeysWithValues: statuses.enumerated().map { ($1.id, $0) })
-        return issues
-            .filter { $0.initiativeID == initiative.id && $0.completedAt == nil }
-            .sorted { lhs, rhs in
-                let l = order[lhs.statusID] ?? .max
-                let r = order[rhs.statusID] ?? .max
-                return l != r ? l < r : lhs.position < rhs.position
-            }
-    }
-
-    /// 取り組みに属する、終わった Issue。新しく終わった順に並べる。
-    func completedIssues(in initiative: Initiative) -> [Issue] {
-        issues
-            .filter { $0.initiativeID == initiative.id && $0.completedAt != nil }
-            .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
-    }
-
-    /// 取り組みに属する Issue の件数。アーカイブしたプロジェクトの Issue も数える。
-    func issueCount(inInitiative initiativeID: Initiative.ID) -> Int {
-        issues.count { $0.initiativeID == initiativeID }
-    }
-
-    /// Issue が属する取り組み。属していなければ `nil`。
-    func initiative(of issue: Issue) -> Initiative? {
-        issue.initiativeID.flatMap { id in initiatives.first { $0.id == id } }
     }
 
     // MARK: - レポート
@@ -732,8 +674,10 @@ final class BoardViewModel {
         Result {
             try Report(
                 period: reportSettings.period,
+                grouping: reportSettings.grouping,
                 issues: issues,
-                initiatives: initiatives,
+                projects: projects,
+                labels: labels,
                 includeWontDo: reportSettings.includesWontDo
             )
         }
@@ -741,24 +685,45 @@ final class BoardViewModel {
 
     // MARK: - ラベル
 
-    /// ラベルを追加する。
+    /// ラベルを追加し、追加したラベルを返す。`projectID` が `nil` なら、すべてのプロジェクトで使う共通のラベルにする。
     ///
     /// - Throws: Domain の規則に違反したら `DomainError`。
-    func addLabel(name: String, color: PaletteColor) async throws {
-        _ = try await serialized {
-            try await self.useCases.labels.create(name: name, color: color)
+    func addLabel(name: String, body: String, color: PaletteColor, projectID: Project.ID?) async throws -> IssueLabel {
+        let label = try await serialized {
+            try await self.useCases.labels.create(name: name, body: body, color: color, projectID: projectID)
         }
+        labels = try await useCases.labels.list()
+        return label
+    }
+
+    /// ラベルの名前、説明、色、属するプロジェクトをまとめて変更する。使えなくなった Issue からは、ラベルを外す。
+    ///
+    /// - Throws: 名前が空、長すぎる、ほかのラベルと同じ名前のときは `DomainError`。
+    func updateLabel(_ labelID: IssueLabel.ID, name: String, body: String, color: PaletteColor, projectID: Project.ID?) async throws {
+        let result = try await serialized {
+            try await self.useCases.labels.update(labelID, name: name, body: body, color: color, projectID: projectID)
+        }
+        apply(result.changedIssues)
         labels = try await useCases.labels.list()
     }
 
-    /// ラベルの名前と色をまとめて変更する。
-    ///
-    /// - Throws: 名前が空、長すぎる、ほかのラベルと同じ名前のときは `DomainError`。
-    func updateLabel(_ labelID: IssueLabel.ID, name: String, color: PaletteColor) async throws {
-        _ = try await serialized {
-            try await self.useCases.labels.update(labelID, name: name, color: color)
+    /// ラベルの名前。別々のプロジェクトに同じ名前のラベルがあれば、プロジェクトの名前を添える（例：「バグ修正（開発）」）。
+    func distinctName(of label: IssueLabel) -> String {
+        guard labels.contains(where: { $0.id != label.id && $0.name.isSameName(as: label.name) }),
+              let project = projects.first(where: { $0.id == label.projectID }) else {
+            return label.name
         }
-        labels = try await useCases.labels.list()
+        return "\(label.name)（\(project.name)）"
+    }
+
+    /// 指定されたプロジェクトの Issue に付けられるラベル。
+    func labels(usableIn projectID: Project.ID) -> [IssueLabel] {
+        labels.filter { $0.isUsable(in: projectID) }
+    }
+
+    /// ラベルを指定されたプロジェクトのものにすると、ラベルが外れる Issue の件数。
+    func issueCount(withLabel labelID: IssueLabel.ID, outside projectID: Project.ID) -> Int {
+        issues.count { $0.labelIDs.contains(labelID) && $0.projectID != projectID }
     }
 
     /// ラベルを削除する。付いていた Issue からも外す。
@@ -767,6 +732,7 @@ final class BoardViewModel {
             let changed = try await self.useCases.labels.delete(labelID)
             self.apply(changed)
             self.labels.removeAll { $0.id == labelID }
+            self.issueFilter.labelIDs.remove(labelID)
         }
     }
 
@@ -777,51 +743,51 @@ final class BoardViewModel {
 
     // MARK: - ステータス
 
-    /// ステータスを一番右に追加する。
+    /// ステータスを、プロジェクトのカンバンの一番右に追加する。
     ///
-    /// - Throws: 名前が空、長すぎる、ほかのステータスと同じ名前のときは `DomainError`。
-    func addStatus(name: String, category: StatusCategory) async throws {
-        statusList = try await serialized {
-            try await self.useCases.statuses.add(name: name, category: category)
+    /// - Throws: 名前が空、長すぎる、同じプロジェクトのほかのステータスと同じ名前のときは `DomainError`。
+    func addStatus(to projectID: Project.ID, name: String, category: StatusCategory) async throws {
+        statusLists[projectID] = try await serialized {
+            try await self.useCases.statuses.add(name: name, category: category, to: projectID)
         }
     }
 
     /// ステータスの名前とカテゴリをまとめて変更する。完了のカテゴリから変えたときは、Issue の完了理由が外れる。
     ///
-    /// - Throws: 名前が空、長すぎる、ほかのステータスと同じ名前のときは `DomainError`。
-    func updateStatus(_ statusID: Status.ID, name: String, category: StatusCategory) async throws {
+    /// - Throws: 名前が空、長すぎる、同じプロジェクトのほかのステータスと同じ名前のときは `DomainError`。
+    func updateStatus(_ statusID: Status.ID, in projectID: Project.ID, name: String, category: StatusCategory) async throws {
         let result = try await serialized {
-            try await self.useCases.statuses.update(statusID, name: name, category: category)
+            try await self.useCases.statuses.update(statusID, in: projectID, name: name, category: category)
         }
-        statusList = result.statusList
+        statusLists[projectID] = result.statusList
         apply(result.changedIssues)
     }
 
-    /// ステータスの一覧で、並び順を変える。カンバンの列も同じ順に並ぶ。
+    /// プロジェクトのステータスの並び順を変える。カンバンの列も同じ順に並ぶ。
     ///
     /// 引数の意味は SwiftUI の `onMove` と同じ。ドラッグした行がすぐに動くよう、手元の並び順を先に変えてから保存する。
-    func moveStatuses(fromOffsets source: IndexSet, toOffset destination: Int) {
-        var ordered = statusList.statuses
+    func moveStatuses(in projectID: Project.ID, fromOffsets source: IndexSet, toOffset destination: Int) {
+        var ordered = statuses(in: projectID)
         ordered.move(fromOffsets: source, toOffset: destination)
         if let reordered = try? StatusList(ordered) {
-            statusList = reordered
+            statusLists[projectID] = reordered
         }
 
         let order = ordered.map(\.id)
         perform {
-            self.statusList = try await self.useCases.statuses.reorder(order)
+            self.statusLists[projectID] = try await self.useCases.statuses.reorder(order, in: projectID)
         }
     }
 
-    /// ステータスを削除する。Issue が残っていれば、`destinationID` のステータスの列へ移す。
+    /// ステータスを削除する。Issue が残っていれば、同じプロジェクトの `destinationID` のステータスの列へ移す。
     ///
     /// - Throws: 最後の 1 つ、Issue が残っているのに移動先がないときは `DomainError`。
-    func deleteStatus(_ statusID: Status.ID, movingIssuesTo destinationID: Status.ID?) async throws {
+    func deleteStatus(_ statusID: Status.ID, in projectID: Project.ID, movingIssuesTo destinationID: Status.ID?) async throws {
         let result = try await serialized {
-            try await self.useCases.statuses.delete(statusID, movingIssuesTo: destinationID)
+            try await self.useCases.statuses.delete(statusID, in: projectID, movingIssuesTo: destinationID)
         }
         withAnimation {
-            statusList = result.statusList
+            statusLists[projectID] = result.statusList
             apply(result.movedIssues)
         }
     }
@@ -892,6 +858,50 @@ final class BoardViewModel {
             withAnimation {
                 self.apply(changed)
             }
+        }
+    }
+
+    /// Issue の移動先に選べるプロジェクト。アーカイブしたものは、今そこに属しているときだけ含める。
+    func projectChoices(for issue: Issue) -> [Project] {
+        projects.filter { !$0.isArchived || $0.id == issue.projectID }
+    }
+
+    /// Issue を別のプロジェクトへ移してよいかの確認を始める。
+    func requestProjectChange(of issue: Issue, to projectID: Project.ID) {
+        guard projectID != issue.projectID, let project = projects.first(where: { $0.id == projectID }) else {
+            return
+        }
+        let carriedOver = labels.carriedOver(issue.labelIDs, to: projectID)
+        let keptNames = labels.filter { carriedOver.contains($0.id) }.map(\.name)
+        var newStatus: Status?
+        if let status = status(of: issue), let destination = statusLists[projectID]?.counterpart(of: status),
+           !destination.name.isSameName(as: status.name) {
+            newStatus = destination
+        }
+        pendingProjectChange = PendingProjectChange(
+            issue: issue,
+            project: project,
+            newStatus: newStatus,
+            removedLabels: labels(of: issue).filter { label in !keptNames.contains { $0.isSameName(as: label.name) } }
+        )
+    }
+
+    /// Issue を別のプロジェクトへ移し、新しい課題キーを知らせる。
+    ///
+    /// 元のプロジェクトのカンバンを開いていれば、Issue が見えなくなるため、詳細パネルを閉じる。
+    func changeProject(_ change: PendingProjectChange) {
+        perform {
+            let changed = try await self.useCases.issues.changeProject(of: change.issue.id, to: change.project.id)
+            withAnimation {
+                self.apply(changed)
+            }
+            guard let moved = changed.first(where: { $0.id == change.issue.id }) else {
+                return
+            }
+            if case .project(let id) = self.selectedItem, id != moved.projectID, self.selectedIssueID == moved.id {
+                self.selectedIssueID = nil
+            }
+            self.showToast("\(change.issue.key) を \(moved.key) に移しました")
         }
     }
 
@@ -970,7 +980,7 @@ final class BoardViewModel {
     /// 完了のカテゴリ以外から完了のカテゴリへ移すか。移すなら、完了理由を選んでもらう。
     private func needsResolution(_ issueID: Issue.ID, toStatus statusID: Status.ID) -> Bool {
         guard let issue = issues.first(where: { $0.id == issueID }),
-              let destination = statuses.first(where: { $0.id == statusID }) else {
+              let destination = statusLists[issue.projectID]?.status(id: statusID) else {
             return false
         }
         return destination.category == .done && status(of: issue)?.category != .done
@@ -994,11 +1004,6 @@ final class BoardViewModel {
     /// Issue の「すぐやる」の印を付ける、または外す。
     func setIssueFlagged(_ issueID: Issue.ID, _ flagged: Bool) {
         updateIssue(issueID) { $0.isFlagged = flagged }
-    }
-
-    /// Issue が属する取り組みを変更する。`nil` を渡すと取り組みなしにする。
-    func changeIssueInitiative(_ issueID: Issue.ID, to initiativeID: Initiative.ID?) {
-        updateIssue(issueID) { $0.initiativeID = .some(initiativeID) }
     }
 
     /// Issue に付けるラベルを変更する。存在しないラベルの id は外す。
@@ -1072,13 +1077,14 @@ final class BoardViewModel {
         performOnIssue { try await $0.reorderChecklist(ids, in: issueID) }
     }
 
-    /// チェックリストの項目の文、やることの詳細、先に終わらせることを変更する。規則に違反していれば `DomainError` を投げる。
+    /// チェックリストの項目の文、やることの詳細、先に終わらせること、期限を変更する。規則に違反していれば `DomainError` を投げる。
     func editChecklistItem(
         _ itemID: ChecklistItem.ID,
         in issueID: Issue.ID,
         text: String,
         note: String,
-        prerequisite: String
+        prerequisite: String,
+        dueDate: Date?
     ) async throws {
         let issue = try await serialized {
             try await self.useCases.issues.updateChecklistItem(
@@ -1086,7 +1092,8 @@ final class BoardViewModel {
                 in: issueID,
                 text: text,
                 note: note,
-                prerequisite: prerequisite
+                prerequisite: prerequisite,
+                dueDate: .some(dueDate)
             )
         }
         apply([issue])
@@ -1192,6 +1199,32 @@ final class BoardViewModel {
     }
 }
 
+// MARK: - PendingProjectChange
+
+/// 確認中の、別のプロジェクトへの Issue の移動。
+struct PendingProjectChange {
+    let issue: Issue
+    let project: Project
+
+    /// 移動先に同じ名前の列がないときに、代わりに入る列。同じ名前の列に入るなら `nil`。
+    let newStatus: Status?
+
+    /// 移動先に同じ名前のラベルがなく、外れるラベル。
+    let removedLabels: [IssueLabel]
+
+    /// 確認の本文。
+    var message: String {
+        var message = "課題キーが新しくなり、\(issue.key) では開けなくなります。"
+        if let newStatus {
+            message += "移動先に同じ名前の列がないため、「\(newStatus.name)」に入ります。"
+        }
+        if !removedLabels.isEmpty {
+            message += "移動先にないラベル（\(removedLabels.map(\.name).joined(separator: "、"))）は外れます。"
+        }
+        return message
+    }
+}
+
 // MARK: - IssueGroup
 
 /// カンバンの 1 列の中で、同じプロジェクトに属する Issue のまとまり。
@@ -1202,6 +1235,34 @@ struct IssueGroup: Identifiable {
 
     var id: Project.ID {
         project.id
+    }
+
+    /// 終わっていない Issue の、近いか過ぎた期限。完了のカテゴリの列では空にする。
+    var deadlines: [UrgentDeadline] {
+        status.category == .done ? [] : issues.flatMap { UrgentDeadline.all(in: $0) }
+    }
+}
+
+// MARK: - ProjectBoard
+
+/// 1 つのプロジェクトのカンバン。
+struct ProjectBoard: Identifiable {
+    let project: Project
+
+    /// 列ごとの Issue。ステータスの並び順に並べ、Issue のない列も含める。
+    let groups: [IssueGroup]
+
+    /// 終わっていない Issue の、近いか過ぎた期限。
+    var deadlines: [UrgentDeadline] {
+        groups.flatMap(\.deadlines)
+    }
+
+    var id: Project.ID {
+        project.id
+    }
+
+    var isEmpty: Bool {
+        groups.allSatisfy(\.issues.isEmpty)
     }
 }
 
@@ -1227,7 +1288,7 @@ enum DropIndicator: Equatable {
     case end(projectID: Project.ID, statusID: Status.ID)
 }
 
-/// ガントチャートの 1 本の帯の期間。日付は、その日の始まりにそろえて持つ。終わりの日も帯に含める。
+/// タイムラインの 1 本の帯の期間。日付は、その日の始まりにそろえて持つ。終わりの日も帯に含める。
 struct TimelineSpan: Equatable {
     let start: Date
     let end: Date
