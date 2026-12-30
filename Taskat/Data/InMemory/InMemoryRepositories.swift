@@ -123,18 +123,22 @@ actor InMemoryCommentRepository: CommentRepository {
 }
 
 actor InMemoryStatusRepository: StatusRepository {
-    private var statusList: StatusList?
+    private var statusLists: [Project.ID: StatusList]
 
-    init(statusList: StatusList? = nil) {
-        self.statusList = statusList
+    init(statusLists: [Project.ID: StatusList] = [:]) {
+        self.statusLists = statusLists
     }
 
-    func fetch() -> StatusList? {
-        statusList
+    func fetchAll() -> [Project.ID: StatusList] {
+        statusLists
     }
 
-    func save(_ statusList: StatusList) {
-        self.statusList = statusList
+    func save(_ statusList: StatusList, projectID: Project.ID) {
+        statusLists[projectID] = statusList
+    }
+
+    func deleteAll(projectID: Project.ID) {
+        statusLists[projectID] = nil
     }
 }
 
@@ -158,44 +162,22 @@ actor InMemoryLabelRepository: LabelRepository {
     }
 }
 
-actor InMemoryInitiativeRepository: InitiativeRepository {
-    private var initiatives: [Initiative.ID: Initiative]
-
-    init(initiatives: [Initiative] = []) {
-        self.initiatives = Dictionary(uniqueKeysWithValues: initiatives.map { ($0.id, $0) })
-    }
-
-    func fetchAll() -> [Initiative] {
-        Array(initiatives.values)
-    }
-
-    func save(_ initiative: Initiative) {
-        initiatives[initiative.id] = initiative
-    }
-
-    func delete(id: Initiative.ID) {
-        initiatives[id] = nil
-    }
-}
-
 extension UseCases {
     /// メモリ上のリポジトリで組み立てたユースケース。渡したデータを初めから持つ。
     static func inMemory(
         projects: [Project] = [],
         issues: [Issue] = [],
         comments: [IssueComment] = [],
-        statusList: StatusList? = nil,
-        labels: [IssueLabel] = [],
-        initiatives: [Initiative] = []
+        statusLists: [Project.ID: StatusList] = [:],
+        labels: [IssueLabel] = []
     ) -> UseCases {
         let lastIssueNumbers = Dictionary(issues.map { ($0.projectID, $0.key.number) }, uniquingKeysWith: max)
         return UseCases(
             projects: InMemoryProjectRepository(projects: projects, lastIssueNumbers: lastIssueNumbers),
             issues: InMemoryIssueRepository(issues: issues),
             comments: InMemoryCommentRepository(comments: comments),
-            statuses: InMemoryStatusRepository(statusList: statusList),
-            labels: InMemoryLabelRepository(labels: labels),
-            initiatives: InMemoryInitiativeRepository(initiatives: initiatives)
+            statuses: InMemoryStatusRepository(statusLists: statusLists),
+            labels: InMemoryLabelRepository(labels: labels)
         )
     }
 }

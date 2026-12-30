@@ -9,7 +9,7 @@ import SwiftUI
 
 /// レポートの画面。サイドバーで「レポート」を選んだときに、カンバンの代わりに表示する。
 ///
-/// 上部で期間を選び、その期間に完了した Issue を、取り組みごとの見出しを付けて並べる。Issue を押すと、詳細パネルを開く。
+/// 上部で期間を選び、その期間に完了した Issue を、プロジェクトかラベルごとの見出しを付けて並べる。Issue を押すと、詳細パネルを開く。
 struct ReportView: View {
     @Bindable var viewModel: BoardViewModel
 
@@ -38,6 +38,13 @@ struct ReportView: View {
 
             HStack(spacing: 12) {
                 periodDetail
+                Picker("まとめ方", selection: $viewModel.reportSettings.grouping) {
+                    Text("プロジェクトごと").tag(ReportGrouping.project)
+                    Text("ラベルごと").tag(ReportGrouping.label)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
                 Spacer()
                 Toggle("「修正しない」を含める", isOn: $viewModel.reportSettings.includesWontDo)
                     .toggleStyle(.checkbox)
@@ -110,14 +117,15 @@ struct ReportView: View {
     private var content: some View {
         if case .success(let report) = viewModel.currentReport, !report.groups.isEmpty {
             List {
-                ForEach(Array(report.groups.enumerated()), id: \.offset) { _, group in
+                ForEach(Array(report.groups.enumerated()), id: \.offset) { index, group in
                     Section {
-                        ForEach(group.issues) { issue in
-                            row(issue)
+                        // 複数のラベルが付いた Issue は何度も並ぶため、まとまりの番号も合わせて見分ける。
+                        ForEach(group.issues.map { (id: "\(index)-\($0.id)", issue: $0) }, id: \.id) { entry in
+                            row(entry.issue)
                         }
                     } header: {
                         HStack {
-                            Label(group.initiative?.name ?? "取り組みなし", systemImage: group.initiative == nil ? "tray" : "target")
+                            heading(of: group)
                             Spacer()
                             Text(verbatim: "\(group.issues.count) 件")
                                 .monospacedDigit()
@@ -136,6 +144,28 @@ struct ReportView: View {
                 }
             }
             .frame(maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private func heading(of group: ReportGroup) -> some View {
+        switch group.heading {
+        case .project(let project):
+            Label {
+                Text(project.name)
+            } icon: {
+                project.iconImage
+            }
+        case .label(let label):
+            Label {
+                Text(viewModel.distinctName(of: label))
+            } icon: {
+                Circle()
+                    .fill(label.color.color)
+                    .frame(width: 10, height: 10)
+            }
+        case .unlabeled:
+            Label("ラベルなし", systemImage: "tray")
         }
     }
 

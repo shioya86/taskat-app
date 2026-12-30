@@ -25,8 +25,7 @@ extension UseCases {
             issues: SQLiteIssueRepository(store: store),
             comments: SQLiteCommentRepository(store: store),
             statuses: SQLiteStatusRepository(store: store),
-            labels: SQLiteLabelRepository(store: store),
-            initiatives: SQLiteInitiativeRepository(store: store)
+            labels: SQLiteLabelRepository(store: store)
         )
     }
 }

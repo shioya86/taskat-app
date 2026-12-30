@@ -111,7 +111,7 @@ nonisolated struct MCPServer: Sendable {
         データは、プロジェクト、Issue、ステータス（カンバンの列）、ラベル、コメントからなる。
         Issue は課題キー（例：WORK-12）で指定する。課題キーの先頭は、プロジェクトのキー（例：WORK）である。
         利用者が課題キーを示して作業を頼んだら、get_issue でその Issue を読み、内容に沿って進める。スキル taskat-work があれば、その手順に従う。
-        ステータスとラベルは、名前か id で指定する。使える名前は list_statuses と list_labels で確かめる。
+        ステータスとラベルは、名前か id で指定する。使える名前は list_statuses と list_labels で確かめる。ステータスはプロジェクトごとに違うため、list_statuses には project を渡す。ラベルは、list_labels の body（どんな Issue に付けるかの説明）を見て選ぶ。
         エラーの結果には、直し方を説明する文が入っている。読んで要求を直してから、もう一度呼ぶこと。
         同期の Issue は、リモート（GitHub Issues、Jira など）の Issue を手元に起票したもの。リモートとの同期の手順は、プロンプト sync_remote にある。リモートは変えない。
         """

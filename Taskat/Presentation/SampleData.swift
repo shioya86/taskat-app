@@ -14,12 +14,10 @@ extension BoardViewModel {
     ///
     /// 期限は今日からの日数で指定する（負の値は過去の日付）。いつ起動しても期限切れの例が含まれるようにするため。
     static func sample() -> BoardViewModel {
-        let statusList = StatusList.defaults()
-        let todo = statusList.statuses[0].id
-        let inProgress = statusList.statuses[1].id
-        let done = statusList.statuses[2].id
+        // 列の番号。どのプロジェクトも、初期値の To Do、In Progress、Done を使う。
+        let todo = 0, inProgress = 1, done = 2
 
-        let samples: [(key: String, name: String, issues: [(title: String, body: String, statusID: UUID, dueInDays: Int?)])] = [
+        let samples: [(key: String, name: String, issues: [(title: String, body: String, column: Int, dueInDays: Int?)])] = [
             ("WORK", "仕事", [
                 ("見積書を送る", "先方の担当者に PDF で送る。\n金額は先週の打ち合わせで合意した内容に合わせる。", todo, -2),
                 ("定例会議の議事録をまとめる", "", todo, nil),
@@ -102,6 +100,7 @@ extension BoardViewModel {
         ]
 
         var projects: [Project] = []
+        var statusLists: [Project.ID: StatusList] = [:]
         var issues: [Issue] = []
         for sample in samples {
             let key = try! ProjectKey(sample.key)
@@ -114,16 +113,18 @@ extension BoardViewModel {
                 icon: projectStyles[sample.key]?.icon ?? .folder
             )
             projects.append(project)
-            var positions: [UUID: Int] = [:]
+            let statusList = StatusList.defaults()
+            statusLists[project.id] = statusList
+            var positions: [Int: Int] = [:]
             for (index, issue) in sample.issues.enumerated() {
-                let position = positions[issue.statusID, default: 0]
-                positions[issue.statusID] = position + 1
+                let position = positions[issue.column, default: 0]
+                positions[issue.column] = position + 1
                 issues.append(try! Issue(
                     projectID: project.id,
                     key: IssueKey(projectKey: key, number: index + 1),
                     title: issue.title,
                     body: issue.body,
-                    statusID: issue.statusID,
+                    statusID: statusList.statuses[issue.column].id,
                     dueDate: issue.dueInDays.map { Calendar.current.date(byAdding: .day, value: $0, to: .now)! },
                     priority: noPriorityTitles.contains(issue.title) ? nil : priorityByTitle[issue.title] ?? .default,
                     position: position,
@@ -153,7 +154,7 @@ extension BoardViewModel {
             projects: projects,
             issues: issues,
             comments: comments,
-            statusList: statusList,
+            statusLists: statusLists,
             labels: labels
         )
         let sortedLabels = labels.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -161,7 +162,7 @@ extension BoardViewModel {
             useCases: useCases,
             snapshot: Snapshot(
                 projects: projects,
-                statusList: statusList,
+                statusLists: statusLists,
                 issues: issues,
                 labels: sortedLabels,
                 comments: comments

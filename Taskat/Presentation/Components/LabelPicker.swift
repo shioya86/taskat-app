@@ -9,26 +9,37 @@ import SwiftUI
 
 /// ラベルの札を並べ、押すたびに付け外しする。付けたラベルには印を付けて濃く表示する。
 ///
-/// Issue の追加画面と詳細パネルで使う。ラベルが 1 つもなければ、どこで追加できるかを案内する。
+/// Issue の追加画面、詳細パネル、カンバンの絞り込みで使う。追加画面と詳細パネルでは、足りないラベルは、「ラベルを追加」でその場で作れる。
 struct LabelPicker: View {
-    /// 選べるラベル。名前順に並べたものを渡す。
+    /// 選べるラベル。Issue のプロジェクトで使えるものだけを、名前順に並べたものを渡す。
     let labels: [IssueLabel]
 
     @Binding var selection: Set<IssueLabel.ID>
 
+    /// 「ラベルを追加」が押されたときに呼ぶ。渡さなければ、「ラベルを追加」を出さない。
+    var onAdd: (() -> Void)?
+
+    /// ラベルの名前の出し方。別々のプロジェクトのラベルを並べるときに、見分けられる名前を渡す。
+    var name: (IssueLabel) -> String = { $0.name }
+
     var body: some View {
-        if labels.isEmpty {
-            Text("ラベルはまだありません。サイドバーの「共通」▸「ラベル」で追加できます。")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        } else {
-            FlowLayout(spacing: 6) {
-                ForEach(labels) { label in
-                    chip(for: label)
-                }
+        FlowLayout(spacing: 6) {
+            ForEach(labels) { label in
+                chip(for: label)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if let onAdd {
+                Button(action: onAdd) {
+                    Label("ラベルを追加", systemImage: "plus")
+                        .font(.callout)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 3)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func chip(for label: IssueLabel) -> some View {
@@ -43,7 +54,7 @@ struct LabelPicker: View {
             HStack(spacing: 4) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(label.color.color)
-                Text(label.name)
+                Text(name(label))
             }
             .font(.callout)
             .padding(.horizontal, 8)
@@ -52,6 +63,7 @@ struct LabelPicker: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .help(label.body)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

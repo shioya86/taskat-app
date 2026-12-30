@@ -20,6 +20,8 @@ struct IssueDetailView: View {
     let onClose: () -> Void
 
     /// 入力中のタイトル。反映するまでは Issue のタイトルとは別に持つ。
+    /// ラベルの追加の画面を開いているか。
+    @State private var isAddingLabel = false
     @State private var titleDraft: String
 
     /// チェックリストの並べ替えの画面を開いているか。
@@ -67,9 +69,9 @@ struct IssueDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(issue.key.description)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
+                IssueKeyCopyButton(key: issue.key, showsIcon: true) {
+                    viewModel.copyKey(of: issue)
+                }
                 Spacer()
                 Button {
                     viewModel.copyInstructionForAI(issue)
@@ -235,8 +237,16 @@ struct IssueDetailView: View {
         }
 
         Section("情報") {
+            Picker("プロジェクト", selection: Binding(
+                get: { issue.projectID },
+                set: { viewModel.requestProjectChange(of: issue, to: $0) }
+            )) {
+                ForEach(viewModel.projectChoices(for: issue)) { project in
+                    Text(project.isArchived ? "\(project.name)（アーカイブ済み）" : project.name).tag(project.id)
+                }
+            }
             Picker("ステータス", selection: statusBinding) {
-                ForEach(viewModel.statuses) { status in
+                ForEach(viewModel.statuses(in: issue.projectID)) { status in
                     Text(status.name).tag(status.id)
                 }
             }
@@ -254,17 +264,6 @@ struct IssueDetailView: View {
             LabeledContent("優先度") {
                 PriorityPicker(selection: priorityBinding)
                     .labelsHidden()
-            }
-            Picker("取り組み", selection: initiativeBinding) {
-                let choices = viewModel.initiativeChoices(for: issue)
-                Text("なし").tag(Initiative.ID?.none)
-                if !choices.isEmpty {
-                    Divider()
-                }
-                ForEach(choices) { initiative in
-                    Text(initiative.isArchived ? "\(initiative.name)（アーカイブ済み）" : initiative.name)
-                        .tag(Initiative.ID?.some(initiative.id))
-                }
             }
             Toggle("開始日を設定", isOn: hasStartDateBinding)
             if issue.startDate != nil {
@@ -290,7 +289,15 @@ struct IssueDetailView: View {
         }
 
         Section("ラベル") {
-            LabelPicker(labels: viewModel.labels, selection: labelsBinding)
+            LabelPicker(labels: viewModel.labels(usableIn: issue.projectID), selection: labelsBinding) {
+                isAddingLabel = true
+            }
+        }
+        .sheet(isPresented: $isAddingLabel) {
+            // 作ったラベルは、そのままこの Issue に付ける。
+            LabelFormView(viewModel: viewModel, addingTo: issue.projectID) { label in
+                viewModel.changeIssueLabels(issue.id, to: issue.labelIDs.union([label.id]))
+            }
         }
 
         linksSection
@@ -304,6 +311,7 @@ struct IssueDetailView: View {
             }
             ChecklistTimelineView(
                 items: issue.checklist,
+                emphasizesDueDates: !viewModel.isDone(issue),
                 onSetState: { viewModel.setChecklistItemState($0, in: issue.id, to: $1) },
                 onAdd: { text in try await viewModel.addChecklistItem(to: issue.id, text: text) },
                 onRemove: { viewModel.removeChecklistItem($0, from: issue.id) },
@@ -326,13 +334,14 @@ struct IssueDetailView: View {
             ChecklistReorderView(viewModel: viewModel, issueID: issue.id)
         }
         .sheet(item: $editingChecklistItem) { item in
-            ChecklistItemEditView(item: item) { text, note, prerequisite in
+            ChecklistItemEditView(item: item, issueDueDate: issue.dueDate) { text, note, prerequisite, dueDate in
                 try await viewModel.editChecklistItem(
                     item.id,
                     in: issue.id,
                     text: text,
                     note: note,
-                    prerequisite: prerequisite
+                    prerequisite: prerequisite,
+                    dueDate: dueDate
                 )
             }
         }
@@ -470,13 +479,6 @@ struct IssueDetailView: View {
         Binding(
             get: { issue.dueDate ?? .now },
             set: { viewModel.changeIssueDueDate(issue.id, to: $0) }
-        )
-    }
-
-    private var initiativeBinding: Binding<Initiative.ID?> {
-        Binding(
-            get: { issue.initiativeID },
-            set: { viewModel.changeIssueInitiative(issue.id, to: $0) }
         )
     }
 

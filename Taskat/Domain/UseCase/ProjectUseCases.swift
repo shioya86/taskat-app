@@ -9,11 +9,13 @@ import Foundation
 
 /// プロジェクトに対する操作。画面と、REST と MCP の入口から呼ぶ。
 ///
-/// 複数のデータにまたがる規則（キーの重複の禁止、削除のときに Issue とコメントもまとめて消すこと）を守る。
+/// 複数のデータにまたがる規則（キーの重複の禁止、削除のときに Issue、コメント、ラベル、ステータスもまとめて消すこと）を守る。
 nonisolated struct ProjectUseCases: Sendable {
     let projects: any ProjectRepository
     let issues: any IssueRepository
     let comments: any CommentRepository
+    let labels: any LabelRepository
+    let statuses: any StatusRepository
 
     /// すべてのプロジェクトを、サイドバーの並び順で返す。アーカイブしたものも含む。
     func list() async throws -> [Project] {
@@ -27,7 +29,7 @@ nonisolated struct ProjectUseCases: Sendable {
         try await projects.find(key: key)
     }
 
-    /// プロジェクトを作る。並び順の末尾に入る。
+    /// プロジェクトを作る。並び順の末尾に入る。ステータスは、初期値（To Do、In Progress、Done）を用意する。
     ///
     /// - Throws: キーの形式が正しくない、同じキーのプロジェクトがある、名前が空、
     ///   同じ URL のリンクがあるときは `DomainError`。
@@ -45,6 +47,7 @@ nonisolated struct ProjectUseCases: Sendable {
         }
         let project = try Project(key: projectKey, name: name, body: body, links: links, color: color, icon: icon)
         try await projects.save(project)
+        try await statuses.save(.defaults(), projectID: project.id)
         return project
     }
 
@@ -96,13 +99,17 @@ nonisolated struct ProjectUseCases: Sendable {
         try await projects.saveOrder(active + [projectID])
     }
 
-    /// プロジェクトを削除する。所属する Issue と、その Issue のコメントもまとめて削除する。
+    /// プロジェクトを削除する。所属する Issue と、その Issue のコメント、プロジェクトのラベルとステータスもまとめて削除する。
     ///
-    /// 途中で失敗しても、プロジェクトだけが残って Issue が消えた状態にならないよう、コメント、Issue、プロジェクトの順に消す。
+    /// 途中で失敗しても、プロジェクトだけが残って Issue が消えた状態にならないよう、コメント、Issue、ラベル、ステータス、プロジェクトの順に消す。
     func delete(_ projectID: Project.ID) async throws {
         let issueIDs = Set(try await issues.fetchAll(projectID: projectID).map(\.id))
         try await comments.deleteAll(issueIDs: issueIDs)
         try await issues.deleteAll(projectID: projectID)
+        for label in try await labels.fetchAll() where label.projectID == projectID {
+            try await labels.delete(id: label.id)
+        }
+        try await statuses.deleteAll(projectID: projectID)
         try await projects.delete(id: projectID)
     }
 

@@ -23,8 +23,12 @@ nonisolated struct IssueQuery: Sendable {
     /// ラベルの名前。大文字と小文字は区別しない。
     var labelName: String?
 
-    /// 取り組みの id か名前。名前の大文字と小文字は区別しない。
-    var initiative: String?
+    /// 優先度。
+    var priority: IssuePriority?
+
+    /// 期限が近い（Issue の期限か、未完了のチェックリストの項目の期限が 3 日後まで。過ぎたものも含む）か。
+    /// `true` なら近い Issue だけ、`false` ならそれ以外の Issue だけに絞る。完了した Issue は、近いとしない。
+    var isDueSoon: Bool?
 
     /// 「すぐやる」の印。`true` なら印のある Issue だけ、`false` なら印のない Issue だけに絞る。
     var isFlagged: Bool?
