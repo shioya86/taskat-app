@@ -104,9 +104,3 @@ curl -X PATCH http://127.0.0.1:47600/api/issues/WORK-12 \
   -H 'Content-Type: application/json' \
   -d '{"due_date": null, "expected_updated_at": "2026-12-27T12:00:00.000Z"}'
 ```
-
-すべてのデータを書き出す。
-
-```sh
-curl http://127.0.0.1:47600/api/export > taskat-backup.json
-```

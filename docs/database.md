@@ -8,7 +8,26 @@ Taskat は、すべてのデータを 1 つの SQLite のファイルに保存�
 `~/Library/Containers/com.shioya86.Taskat/Data/Library/Application Support/Taskat.sqlite`
 
 最近の変更は、隣の `Taskat.sqlite-wal` に入っていることがある。
-ファイルをコピーするときは、Taskat を終了してからにする。
+そのため、`Taskat.sqlite` だけをコピーすると、最近の変更が抜けることがある。
+
+## 控えを取る
+
+次のコマンドで、すべてのデータを 1 つのファイルに写す。Taskat を開いたままでよい。
+
+```sh
+cd "$HOME/Library/Containers/com.shioya86.Taskat/Data/Library/Application Support"
+sqlite3 -readonly Taskat.sqlite ".backup '$HOME/Desktop/Taskat-backup.sqlite'"
+```
+
+控えに戻すときは、**Taskat を終了してから**、次のコマンドを実行する。今のデータは、控えの中身に置き換わる。
+
+```sh
+cd "$HOME/Library/Containers/com.shioya86.Taskat/Data/Library/Application Support"
+rm -f Taskat.sqlite-wal Taskat.sqlite-shm
+cp "$HOME/Desktop/Taskat-backup.sqlite" Taskat.sqlite
+```
+
+`-wal` と `-shm` を残したまま置き換えると、前のデータの変更が混ざり、ファイルが壊れることがある。
 
 ## 読むだけにする
 

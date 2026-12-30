@@ -471,33 +471,6 @@ final class BoardViewModel {
         }
     }
 
-    // MARK: - 書き出し
-
-    /// 保存しているデータをすべて、書き出しのファイルの形式（JSON）にする。
-    func exportedData() async throws -> Data {
-        let data = try await serialized {
-            try await self.useCases.backup.export()
-        }
-        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-        return try BackupFile(data, appVersion: appVersion).encoded()
-    }
-
-    /// 書き出しのファイルを読み、中身を確かめる。保存しているデータは変えない。
-    func readBackup(_ fileData: Data) throws -> BackupData {
-        try useCases.backup.read(fileData)
-    }
-
-    /// 保存しているデータを、すべて `data` で置き換え、画面のデータを読み直す。
-    func restore(_ data: BackupData) async throws {
-        try await serialized {
-            try await self.useCases.backup.restore(data)
-        }
-        // 置き換える前に選んでいたものは、なくなっていることがあるため外す。
-        selectedIssueID = nil
-        selectedItem = .allIssues
-        await load()
-    }
-
     // MARK: - プロジェクト
 
     /// プロジェクトを追加し、サイドバーで選択する。

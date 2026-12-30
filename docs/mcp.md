@@ -100,12 +100,11 @@ url = "http://127.0.0.1:47600/mcp"
 | `create_initiative`、`update_initiative`、`delete_initiative` | 取り組みを作る、変える、削除する |
 | `archive_initiative`、`unarchive_initiative` | アーカイブする、アーカイブを解除する |
 
-### レポートと書き出し
+### レポート
 
 | ツール | 内容 |
 |---|---|
 | `get_report` | 期間内に完了した Issue を、取り組みごとにまとめて返す |
-| `export_data` | すべてのデータを 1 つの JSON にして返す。「ファイル ▸ 書き出す…」と同じ形式 |
 
 ### 同期の Issue
 

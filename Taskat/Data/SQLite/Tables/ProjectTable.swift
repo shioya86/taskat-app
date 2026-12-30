@@ -71,9 +71,4 @@ nonisolated extension SQLiteConnection {
         }
         return number
     }
-
-    func lastIssueNumbers() throws -> [UUID: Int] {
-        let numbers = try query("SELECT id, last_issue_number FROM projects") { try ($0.id("id"), $0.integer("last_issue_number")) }
-        return Dictionary(uniqueKeysWithValues: numbers)
-    }
 }

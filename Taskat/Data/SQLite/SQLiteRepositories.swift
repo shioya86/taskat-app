@@ -34,7 +34,6 @@ nonisolated struct SQLiteProjectRepository: ProjectRepository {
     func saveOrder(_ projectIDs: [Project.ID]) async throws { try await store.run { try $0.saveProjectOrder(projectIDs) } }
     func delete(id: Project.ID) async throws { try await store.run { try $0.deleteProject(id: id) } }
     func nextIssueNumber(for projectID: Project.ID) async throws -> Int { try await store.run { try $0.nextIssueNumber(projectID: projectID) } }
-    func lastIssueNumbers() async throws -> [Project.ID: Int] { try await store.run { try $0.lastIssueNumbers() } }
 }
 
 nonisolated struct SQLiteIssueRepository: IssueRepository {
@@ -81,10 +80,4 @@ nonisolated struct SQLiteInitiativeRepository: InitiativeRepository {
     func fetchAll() async throws -> [Initiative] { try await store.run { try $0.initiatives() } }
     func save(_ initiative: Initiative) async throws { try await store.run { try $0.saveInitiative(initiative) } }
     func delete(id: Initiative.ID) async throws { try await store.run { try $0.deleteInitiative(id: id) } }
-}
-
-nonisolated struct SQLiteReplacementRepository: DataReplacementRepository {
-    let store: SQLiteStore
-
-    func replaceAll(with data: BackupData) async throws { try await store.run { try $0.replaceAll(with: data) } }
 }

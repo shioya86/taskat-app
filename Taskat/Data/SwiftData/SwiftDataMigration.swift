@@ -29,20 +29,19 @@ nonisolated enum SwiftDataMigration {
     }
 
     /// データを書き、読み直して、元と同じことを確かめる。戻るときには、ファイルを閉じている。
-    private static func write(_ original: BackupData, to url: URL) throws {
+    private static func write(_ original: MigrationData, to url: URL) throws {
         let connection = try SQLiteConnection(url: url)
         try SQLiteSchema.prepare(connection)
-        try connection.transaction { try connection.replaceAll(with: original) }
-        guard try contents(of: connection.allData()) == contents(of: original) else {
+        try connection.transaction { try original.insert(into: connection) }
+        guard try MigrationData(readingFrom: connection) == original else {
             throw MigrationMismatchError()
         }
     }
 
-    private static func readAll(from url: URL) throws -> BackupData {
-        let schema = Schema(versionedSchema: SchemaV13.self)
+    private static func readAll(from url: URL) throws -> MigrationData {
+        let schema = Schema(versionedSchema: SchemaV1.self)
         let container = try ModelContainer(
             for: schema,
-            migrationPlan: TaskatMigrationPlan.self,
             configurations: ModelConfiguration("Taskat", schema: schema, url: url)
         )
         let context = ModelContext(container)
@@ -53,39 +52,73 @@ nonisolated enum SwiftDataMigration {
             try context.fetch(FetchDescriptor<RemoteSourceRecord>()).map { ($0.issueID, $0) },
             uniquingKeysWith: { first, _ in first }
         )
-        return try BackupData(
+        return try MigrationData(
             projects: projects.map { try $0.toDomain() },
             lastIssueNumbers: Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0.lastIssueNumber) }),
             statusList: statuses.isEmpty ? .defaults() : StatusList(statuses.map { try $0.toDomain() }),
-            labels: context.fetch(FetchDescriptor<LabelRecord>()).map { try $0.toDomain() },
-            initiatives: context.fetch(FetchDescriptor<InitiativeRecord>()).map { try $0.toDomain() },
-            issues: context.fetch(FetchDescriptor<IssueRecord>()).map { try $0.toDomain(remote: remotes[$0.id]) },
-            comments: context.fetch(FetchDescriptor<CommentRecord>()).map { try $0.toDomain() }
+            labels: MigrationData.byID(context.fetch(FetchDescriptor<LabelRecord>()).map { try $0.toDomain() }),
+            initiatives: MigrationData.byID(context.fetch(FetchDescriptor<InitiativeRecord>()).map { try $0.toDomain() }),
+            issues: MigrationData.byID(context.fetch(FetchDescriptor<IssueRecord>()).map { try $0.toDomain(remote: remotes[$0.id]) }),
+            comments: MigrationData.byID(context.fetch(FetchDescriptor<CommentRecord>()).map { try $0.toDomain() })
         )
-    }
-
-    /// 比べるための形にする。順番を決めていないものは id で並べ、日時は保存する細かさ（ミリ秒）にそろえる。
-    private static func contents(of data: BackupData) throws -> Data {
-        let sorted = BackupData(
-            projects: data.projects,
-            lastIssueNumbers: data.lastIssueNumbers,
-            statusList: data.statusList,
-            labels: data.labels.sorted { $0.id.uuidString < $1.id.uuidString },
-            initiatives: data.initiatives.sorted { $0.id.uuidString < $1.id.uuidString },
-            issues: data.issues.sorted { $0.id.uuidString < $1.id.uuidString },
-            comments: data.comments.sorted { $0.id.uuidString < $1.id.uuidString }
-        )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        encoder.dateEncodingStrategy = .custom { date, encoder in
-            var container = encoder.singleValueContainer()
-            try container.encode(StoredDate.milliseconds(date))
-        }
-        return try encoder.encode(BackupFile(sorted, appVersion: "", exportedAt: .distantPast))
     }
 
     private static func exists(_ url: URL) -> Bool {
         FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+    }
+}
+
+/// 移すデータの全体。元と移した先を、そのまま比べられる。
+///
+/// 並び順のないもの（ラベル、取り組み、Issue、コメント）は、id の順にそろえて持つ。
+nonisolated private struct MigrationData: Equatable {
+    /// プロジェクト。サイドバーの並び順。
+    let projects: [Project]
+
+    /// プロジェクトごとの、これまでに振った課題の番号の最大値。消した Issue の番号を使い回さないために移す。
+    let lastIssueNumbers: [Project.ID: Int]
+
+    let statusList: StatusList
+    let labels: [IssueLabel]
+    let initiatives: [Initiative]
+    let issues: [Issue]
+    let comments: [IssueComment]
+
+    static func byID<T: Identifiable>(_ values: [T]) -> [T] where T.ID == UUID {
+        values.sorted { $0.id.uuidString < $1.id.uuidString }
+    }
+}
+
+nonisolated extension MigrationData {
+    init(readingFrom connection: SQLiteConnection) throws {
+        let numbers = try connection.query("SELECT id, last_issue_number FROM projects") {
+            try ($0.id("id"), $0.integer("last_issue_number"))
+        }
+        try self.init(
+            projects: connection.projects(),
+            lastIssueNumbers: Dictionary(uniqueKeysWithValues: numbers),
+            statusList: connection.statusList() ?? .defaults(),
+            labels: Self.byID(connection.labels()),
+            initiatives: Self.byID(connection.initiatives()),
+            issues: Self.byID(connection.issues()),
+            comments: Self.byID(connection.comments())
+        )
+    }
+
+    /// 空のデータベースに、すべてを書く。
+    func insert(into connection: SQLiteConnection) throws {
+        try connection.saveStatusList(statusList)
+        try labels.forEach(connection.saveLabel)
+        try initiatives.forEach(connection.saveInitiative)
+        for project in projects {
+            try connection.saveProject(project)
+            try connection.execute(
+                "UPDATE projects SET last_issue_number = ? WHERE id = ?",
+                [.integer(lastIssueNumbers[project.id] ?? 0), .id(project.id)]
+            )
+        }
+        try issues.forEach(connection.saveIssue)
+        try comments.forEach(connection.saveComment)
     }
 }
 
