@@ -1258,7 +1258,7 @@ enum DropIndicator: Equatable {
     case end(projectID: Project.ID, statusID: Status.ID)
 }
 
-/// ガントチャートの 1 本の帯の期間。日付は、その日の始まりにそろえて持つ。終わりの日も帯に含める。
+/// タイムラインの 1 本の帯の期間。日付は、その日の始まりにそろえて持つ。終わりの日も帯に含める。
 struct TimelineSpan: Equatable {
     let start: Date
     let end: Date
