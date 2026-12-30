@@ -7,38 +7,11 @@
 
 import Foundation
 
-// 保存用の型（Record）と Domain のエンティティの相互変換。
+// SwiftData の保存用の型（Record）を、Domain のエンティティにする。SQLite への移行（SwiftDataMigration）だけで使う。
 // 保存されているデータは、保存したときに Domain の規則を満たしていたため、読み込みで規則に違反することは通常ない。
 // 違反していた場合（ファイルの破損など）は、Domain のエラーをそのまま投げる。
 // 意味を持つ値（カテゴリ、優先度など）が読めないときは、別の値に置き換えず `StoredDataError` を投げる。
 // 色とアイコンは見た目だけに使うため、読めなければ初期値で表示する。
-//
-// 結び付き（ラベル、リンク、チェックリストの項目）の書き込みは、ModelContext が要るため SwiftDataStore で行う。
-
-/// 保存されているデータが読めなかった。ファイルが壊れているか、新しい版のアプリで保存したデータを読もうとした。
-nonisolated struct StoredDataError: LocalizedError {
-    let field: String
-    let value: String
-
-    var errorDescription: String? {
-        "保存されているデータを読めませんでした。\(field) の値「\(value)」は、このアプリでは使えません。"
-    }
-
-    /// 保存されている文字列を、列挙型の値にする。
-    ///
-    /// - Throws: どの値にも当たらなければ `StoredDataError`。
-    static func decode<T: RawRepresentable>(_ rawValue: String, as type: T.Type, field: String) throws -> T where T.RawValue == String {
-        guard let value = T(rawValue: rawValue) else {
-            throw StoredDataError(field: field, value: rawValue)
-        }
-        return value
-    }
-
-    /// 省略できる値を、列挙型の値にする。`nil` なら `nil` を返す。
-    static func decode<T: RawRepresentable>(_ rawValue: String?, as type: T.Type, field: String) throws -> T? where T.RawValue == String {
-        try rawValue.map { try decode($0, as: type, field: field) }
-    }
-}
 
 // MARK: - Project
 
@@ -55,17 +28,6 @@ nonisolated extension ProjectRecord {
             archivedAt: archivedAt,
             createdAt: createdAt
         )
-    }
-
-    /// Domain のプロジェクトの項目を書き写す。リンク、並び順、番号のカウンターは変えない。
-    func update(from project: Project) {
-        key = project.key.rawValue
-        name = project.name
-        body = project.body
-        color = project.color.rawValue
-        icon = project.icon.rawValue
-        archivedAt = project.archivedAt
-        createdAt = project.createdAt
     }
 }
 
@@ -98,26 +60,6 @@ nonisolated extension IssueRecord {
             updatedAt: updatedAt
         )
     }
-
-    /// Domain の Issue の項目を書き写す。ラベル、取り組み、リンク、チェックリストの項目は変えない。
-    func update(from issue: Issue) {
-        projectID = issue.projectID
-        projectKey = issue.key.projectKey.rawValue
-        number = issue.key.number
-        title = issue.title
-        body = issue.body
-        statusID = issue.statusID
-        startDate = issue.startDate
-        dueDate = issue.dueDate
-        priority = issue.priority?.rawValue
-        isFlagged = issue.isFlagged
-        resolution = issue.resolution?.rawValue
-        completedAt = issue.completedAt
-        position = issue.position
-        createdAt = issue.createdAt
-        createdBy = issue.createdBy?.rawValue
-        updatedAt = issue.updatedAt
-    }
 }
 
 // MARK: - RemoteSource
@@ -134,17 +76,6 @@ nonisolated extension RemoteSourceRecord {
             syncedAt: syncedAt
         )
     }
-
-    /// Domain の取り込み元の項目を書き写す。
-    func update(from remote: RemoteSource) {
-        service = remote.service
-        externalID = remote.externalID
-        url = remote.url.absoluteString
-        status = remote.status
-        category = remote.category.rawValue
-        title = remote.title
-        syncedAt = remote.syncedAt
-    }
 }
 
 // MARK: - Link, ChecklistItem
@@ -152,13 +83,6 @@ nonisolated extension RemoteSourceRecord {
 nonisolated extension LinkRecord {
     func toDomain() throws -> ExternalLink {
         try ExternalLink(id: id, url: url, title: title)
-    }
-
-    /// Domain のリンクの項目と、持ち主の中での並び順を書き写す。
-    func update(from link: ExternalLink, sortOrder: Int) {
-        url = link.url.absoluteString
-        title = link.title
-        self.sortOrder = sortOrder
     }
 }
 
@@ -171,15 +95,6 @@ nonisolated extension ChecklistItemRecord {
             note: note,
             prerequisite: prerequisite
         )
-    }
-
-    /// Domain のチェックリストの項目と、チェックリストの中での並び順を書き写す。
-    func update(from item: ChecklistItem, sortOrder: Int) {
-        text = item.text
-        state = item.state.rawValue
-        note = item.note
-        prerequisite = item.prerequisite
-        self.sortOrder = sortOrder
     }
 }
 

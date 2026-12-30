@@ -251,4 +251,10 @@ MCP と REST には、書き出しだけがある。
 ## データの保存場所
 
 データは、この Mac の中の Taskat のコンテナ（`~/Library/Containers/com.shioya86.Taskat/`）に保存する。
+ファイルは `Data/Library/Application Support/Taskat.sqlite` で、SQLite の形式である。
+表の形と、ほかの道具からの読み方は [データベースの形](database.md) を参照。
+
+版 1.1 までのデータは、新しい版を初めて起動したときに、このファイルへ移す。
+移す前のファイル（`Taskat.store`）は消さずに残すが、その後の変更は入らない。
+
 控えを取るときは、「書き出す…」を使う。

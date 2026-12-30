@@ -1,0 +1,151 @@
+//
+//  SQLiteSchema.swift
+//  Taskat
+//
+//  Created by shioya86 on 2026/12/30.
+//
+
+import Foundation
+
+/// 表の形と、その変更の手順。
+///
+/// 形を変えるときは、`migrations` の末尾に、変える分だけの SQL を足す。公開した版の SQL は書き換えない。
+/// どこまで実行したかは、ファイルの中の版の番号（`PRAGMA user_version`）で覚える。
+/// 表の形を変えたら、利用者向けの文書（`docs/database.md`）も直す。
+nonisolated enum SQLiteSchema {
+    /// 版 1 から順に並べる。配列の n 番目（0 始まり）が、版 n から版 n + 1 への手順になる。
+    private static let migrations = [version1]
+
+    /// まだ実行していない手順を順に実行し、使える状態にする。
+    ///
+    /// - Throws: 新しい版の Taskat が作ったファイルのときは `NewerDatabaseError`。
+    static func prepare(_ connection: SQLiteConnection) throws {
+        let version = try connection.query("PRAGMA user_version") { try $0.integer("user_version") }.first ?? 0
+        guard version <= migrations.count else {
+            throw NewerDatabaseError()
+        }
+        for (offset, sql) in migrations.enumerated().dropFirst(version) {
+            try connection.transaction {
+                try connection.executeScript(sql)
+                try connection.executeScript("PRAGMA user_version = \(offset + 1)")
+            }
+        }
+        // 表を作り直す手順の途中で、結び付いた行が消えないよう、手順が終わってから有効にする。
+        try connection.executeScript("PRAGMA foreign_keys = ON")
+    }
+
+    // Issue とプロジェクト、ステータス、コメントと Issue は、id で指すだけにする。まとめて消す規則は、ユースケースが守る。
+    // Issue とプロジェクトの中に入る値（リンク、チェックリストの項目など）は、持ち主を消すと一緒に消える。
+    private static let version1 = """
+    CREATE TABLE projects (
+        id TEXT PRIMARY KEY NOT NULL,
+        key TEXT NOT NULL,
+        name TEXT NOT NULL,
+        body TEXT NOT NULL,
+        color TEXT NOT NULL,
+        icon TEXT NOT NULL,
+        sort_order INTEGER NOT NULL,
+        last_issue_number INTEGER NOT NULL DEFAULT 0,
+        archived_at TEXT,
+        created_at TEXT NOT NULL
+    );
+    CREATE TABLE project_links (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        sort_order INTEGER NOT NULL,
+        id TEXT NOT NULL,
+        url TEXT NOT NULL,
+        title TEXT,
+        PRIMARY KEY (project_id, sort_order)
+    );
+    CREATE TABLE statuses (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        sort_order INTEGER NOT NULL
+    );
+    CREATE TABLE labels (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        color TEXT NOT NULL
+    );
+    CREATE TABLE initiatives (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        body TEXT NOT NULL,
+        target_date TEXT,
+        archived_at TEXT,
+        created_at TEXT NOT NULL
+    );
+    CREATE TABLE issues (
+        id TEXT PRIMARY KEY NOT NULL,
+        project_id TEXT NOT NULL,
+        project_key TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        status_id TEXT NOT NULL,
+        initiative_id TEXT REFERENCES initiatives(id) ON DELETE SET NULL,
+        priority TEXT,
+        is_flagged INTEGER NOT NULL,
+        start_date TEXT,
+        due_date TEXT,
+        resolution TEXT,
+        completed_at TEXT,
+        position INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        created_by TEXT,
+        updated_at TEXT NOT NULL
+    );
+    CREATE INDEX issues_project_id ON issues(project_id);
+    CREATE INDEX issues_initiative_id ON issues(initiative_id);
+    CREATE TABLE issue_labels (
+        issue_id TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+        label_id TEXT NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+        PRIMARY KEY (issue_id, label_id)
+    );
+    CREATE INDEX issue_labels_label_id ON issue_labels(label_id);
+    CREATE TABLE issue_links (
+        issue_id TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+        sort_order INTEGER NOT NULL,
+        id TEXT NOT NULL,
+        url TEXT NOT NULL,
+        title TEXT,
+        PRIMARY KEY (issue_id, sort_order)
+    );
+    CREATE TABLE checklist_items (
+        issue_id TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+        sort_order INTEGER NOT NULL,
+        id TEXT NOT NULL,
+        text TEXT NOT NULL,
+        state TEXT NOT NULL,
+        note TEXT NOT NULL,
+        prerequisite TEXT NOT NULL,
+        PRIMARY KEY (issue_id, sort_order)
+    );
+    CREATE TABLE issue_remotes (
+        issue_id TEXT PRIMARY KEY NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+        service TEXT NOT NULL,
+        external_id TEXT NOT NULL,
+        url TEXT NOT NULL,
+        status TEXT NOT NULL,
+        category TEXT NOT NULL,
+        title TEXT NOT NULL,
+        synced_at TEXT NOT NULL
+    );
+    CREATE TABLE comments (
+        id TEXT PRIMARY KEY NOT NULL,
+        issue_id TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        created_by TEXT
+    );
+    CREATE INDEX comments_issue_id ON comments(issue_id);
+    """
+}
+
+/// 今のアプリより新しい版の Taskat が作ったファイルを開こうとした。
+nonisolated struct NewerDatabaseError: LocalizedError {
+    var errorDescription: String? {
+        "このデータは、新しい版の Taskat で保存されています。Taskat を最新の版にしてください。"
+    }
+}

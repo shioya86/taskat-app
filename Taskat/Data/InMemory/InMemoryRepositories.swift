@@ -8,7 +8,7 @@
 import Foundation
 
 // メモリ上にデータを持つリポジトリ。アプリを終了するとデータは消える。
-// Xcode のプレビューと、SwiftData を使わずに動きを確かめるときに使う。
+// Xcode のプレビューと、SQLite を使わずに動きを確かめるときに使う。
 // 複数の画面や入口から同時に呼ばれても安全なよう、それぞれアクターにする。
 
 actor InMemoryProjectRepository: ProjectRepository {
