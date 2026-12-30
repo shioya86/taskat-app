@@ -74,6 +74,7 @@ struct NewIssueView: View {
         .onDisappear {
             viewModel.newIssueMode = .create
             viewModel.newIssueStatusID = nil
+            viewModel.newIssueProjectID = nil
         }
     }
 

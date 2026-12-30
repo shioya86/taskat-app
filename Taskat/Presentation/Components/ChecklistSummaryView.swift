@@ -35,7 +35,7 @@ struct ChecklistSummaryView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .help("次の項目：\(item.text)")
                     if !isIssueDone, let dueDate = item.dueDate {
-                        remainingDays(until: dueDate)
+                        RemainingDaysText(dueDate: dueDate)
                     }
                 }
             }
@@ -45,19 +45,6 @@ struct ChecklistSummaryView: View {
         .padding(.vertical, 6)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
         .accessibilityElement(children: .combine)
-    }
-
-    /// 期限までの残りの日数。近ければ橙、過ぎていれば赤、余裕があれば灰色にする。
-    private func remainingDays(until dueDate: Date) -> some View {
-        let days = DueStatus.days(until: dueDate)
-        let style = switch DueStatus(dueDate: dueDate) {
-        case .overdue: AnyShapeStyle(.red)
-        case .soon: AnyShapeStyle(.orange)
-        case .later: AnyShapeStyle(.secondary)
-        }
-        return Text(days < 0 ? "\(-days)日遅れ" : "あと\(days)日")
-            .foregroundStyle(style)
-            .fixedSize()
     }
 }
 

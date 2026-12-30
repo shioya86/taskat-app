@@ -46,6 +46,8 @@ struct ContentView: View {
                             sharedSettings(StatusListView(viewModel: viewModel))
                         } else if viewModel.selectedItem == .labels {
                             sharedSettings(LabelListView(viewModel: viewModel))
+                        } else if viewModel.isShowingProjectBoards {
+                            ProjectBoardsView(viewModel: viewModel)
                         } else {
                             BoardView(viewModel: viewModel)
                         }
@@ -275,7 +277,7 @@ extension ContentView {
                 ProjectHeaderView(project: project, viewModel: viewModel)
             }
         case .allIssues:
-            PageHeader(title: "すべて", description: "すべてのプロジェクトの Issue を、プロジェクトごとに分けて並べます。アーカイブしたプロジェクトの Issue は含みません。") {
+            PageHeader(title: "すべて", description: "すべてのプロジェクトの Issue を、プロジェクトごとのカンバンに並べます。アーカイブしたプロジェクトの Issue は含みません。") {
                 Image(systemName: "tray.full")
                     .foregroundStyle(.secondary)
             } details: {

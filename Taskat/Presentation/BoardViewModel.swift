@@ -53,6 +53,9 @@ final class BoardViewModel {
     /// ⌘N やメニューから開いたときは `nil` で、一番左の列にする。画面を閉じると `nil` に戻す。
     var newIssueStatusID: Status.ID?
 
+    /// Issue の追加画面で、初めに選んでおくプロジェクト。列の見出しの追加のボタンから開いたときだけ入る。
+    var newIssueProjectID: Project.ID?
+
     /// プロジェクトの追加画面を表示しているか。
     var isAddingProject = false
 
@@ -213,8 +216,8 @@ final class BoardViewModel {
         statusList.statuses
     }
 
-    /// カンバンの列の中を、プロジェクトごとの見出しで区切って表示するか。「すべて」と「すぐやる」を選んでいるときに区切る。
-    var isGroupedByProject: Bool {
+    /// プロジェクトごとのカンバンを縦に並べて表示するか。「すべて」と「すぐやる」を選んでいるときに並べる。
+    var isShowingProjectBoards: Bool {
         selectedItem == .allIssues || selectedItem == .flagged
     }
 
@@ -233,14 +236,40 @@ final class BoardViewModel {
         selectedItem == .statuses || selectedItem == .labels
     }
 
-    /// 指定されたステータスの列に表示する Issue を、プロジェクトごとにまとめたもの。
-    ///
-    /// サイドバーの選択に合うプロジェクトを、サイドバーの並び順で返す。
-    /// Issue が 1 件もないプロジェクトも含める（見出しだけを表示する）。各まとまりの Issue は列内の順序で並べる。
-    func issueGroups(in status: Status) -> [IssueGroup] {
+    /// サイドバーの選択に合うプロジェクトのカンバン。サイドバーの並び順で返す。Issue のないプロジェクトも含める。
+    var projectBoards: [ProjectBoard] {
         visibleProjects.map { project in
-            IssueGroup(project: project, status: status, issues: cellIssues(projectID: project.id, statusID: status.id))
+            let groups = statuses.map { status in
+                IssueGroup(project: project, status: status, issues: cellIssues(projectID: project.id, statusID: status.id))
+            }
+            let deadlines = groups.filter { $0.status.category != .done }.flatMap(\.issues).flatMap { UrgentDeadline.all(in: $0) }
+            return ProjectBoard(project: project, groups: groups, deadlines: deadlines)
         }
+    }
+
+    /// 「すべて」の一番上に出す、近いか過ぎた期限。期限の早い順に並べる。「すべて」のほかでは空にする。
+    var urgentDeadlines: [UrgentDeadline] {
+        guard selectedItem == .allIssues else {
+            return []
+        }
+        return projectBoards.flatMap(\.deadlines).sorted { $0.dueDate < $1.dueDate }
+    }
+
+    /// 終わった Issue の列を、新しく終わった `limit` 件に絞ったもの。並び順は変えない。完了のカテゴリでない列は絞らない。
+    ///
+    /// 要確認の Issue は、リモートではまだ終わっていないかもしれないため、件数によらず残す。
+    func recentDone(in group: IssueGroup, limit: Int) -> IssueGroup {
+        guard group.status.category == .done, group.issues.count > limit else {
+            return group
+        }
+        let recentIDs = Set(
+            group.issues
+                .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+                .prefix(limit)
+                .map(\.id)
+        )
+        let issues = group.issues.filter { recentIDs.contains($0.id) || !remoteMismatches(of: $0).isEmpty }
+        return IssueGroup(project: group.project, status: group.status, issues: issues)
     }
 
     /// 指定されたプロジェクトとステータスの組み合わせの Issue を、列内の順序で返す。
@@ -295,8 +324,12 @@ final class BoardViewModel {
 
     /// Issue の追加画面で、初めから選んでおくプロジェクト。
     ///
+    /// カンバンの列の「＋」から開いたときは、そのカンバンのプロジェクト。
     /// サイドバーでアーカイブしていないプロジェクトを選んでいればそのプロジェクト、それ以外は一番上のプロジェクト。
     var defaultProjectIDForNewIssue: Project.ID? {
+        if let newIssueProjectID, activeProjects.contains(where: { $0.id == newIssueProjectID }) {
+            return newIssueProjectID
+        }
         if case .project(let id) = selectedItem, activeProjects.contains(where: { $0.id == id }) {
             return id
         }
@@ -345,8 +378,9 @@ final class BoardViewModel {
         newIssueStatusID ?? statusList.first.id
     }
 
-    /// 列の見出しの追加のボタンから、その列のステータスを選んだ状態で、Issue の追加画面を開く。
-    func beginAddingIssue(statusID: Status.ID) {
+    /// 列の見出しの追加のボタンから、そのプロジェクトと列を選んだ状態で、Issue の追加画面を開く。
+    func beginAddingIssue(projectID: Project.ID, statusID: Status.ID) {
+        newIssueProjectID = projectID
         newIssueStatusID = statusID
         isAddingIssue = true
     }
@@ -1137,6 +1171,35 @@ struct IssueGroup: Identifiable {
 
     var id: Project.ID {
         project.id
+    }
+}
+
+// MARK: - ProjectBoard
+
+/// 1 つのプロジェクトのカンバン。
+struct ProjectBoard: Identifiable {
+    let project: Project
+
+    /// 列ごとの Issue。ステータスの並び順に並べ、Issue のない列も含める。
+    let groups: [IssueGroup]
+
+    /// 終わっていない Issue の、近いか過ぎた期限。
+    let deadlines: [UrgentDeadline]
+
+    var id: Project.ID {
+        project.id
+    }
+
+    var isEmpty: Bool {
+        groups.allSatisfy(\.issues.isEmpty)
+    }
+
+    var overdueCount: Int {
+        deadlines.count { DueStatus(dueDate: $0.dueDate) == .overdue }
+    }
+
+    var soonCount: Int {
+        deadlines.count - overdueCount
     }
 }
 

@@ -7,15 +7,15 @@
 
 import SwiftUI
 
-/// 選択中の項目のカンバン。ステータスの列を左から右へ並べる。
+/// 選択中のプロジェクトのカンバン。ステータスの列を左から右へ並べる。
 struct BoardView: View {
     let viewModel: BoardViewModel
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 16) {
-                ForEach(viewModel.statuses) { status in
-                    StatusColumnView(status: status, viewModel: viewModel)
+                ForEach(viewModel.projectBoards.first?.groups ?? [], id: \.status.id) { group in
+                    StatusColumnView(group: group, viewModel: viewModel)
                 }
             }
             .padding()
@@ -24,6 +24,8 @@ struct BoardView: View {
 }
 
 #Preview {
-    BoardView(viewModel: .sample())
+    let viewModel = BoardViewModel.sample()
+    viewModel.selectedItem = .project(viewModel.projects[0].id)
+    return BoardView(viewModel: viewModel)
         .frame(width: 900, height: 500)
 }
