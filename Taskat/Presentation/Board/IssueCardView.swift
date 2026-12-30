@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// カンバン上の 1 枚のカード。課題キー、優先度、タイトル、取り組み、ラベル、説明の冒頭、チェックリストのまとめ、期限を表示する。
+/// カンバン上の 1 枚のカード。課題キー、優先度、タイトル、取り組み、ラベル、チェックリストのまとめ、期限を表示する。
 struct IssueCardView: View {
     let issue: Issue
 
@@ -50,6 +50,10 @@ struct IssueCardView: View {
                 Text(issue.key.description)
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
+                    .fixedSize()
+                if let remote = issue.remote {
+                    remoteMark(remote)
+                }
                 Spacer()
                 // 課題キーの長さによらず同じ位置に出るよう、右端に寄せる。
                 flag
@@ -71,28 +75,7 @@ struct IssueCardView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            if let remote = issue.remote {
-                // 同期の Issue は、サービスの名前と、食い違いがあれば要確認を出す。
-                HStack(spacing: 8) {
-                    Label(remote.service, systemImage: "arrow.triangle.2.circlepath")
-                        .foregroundStyle(.secondary)
-                        .help("\(remote.service) の \(remote.externalID)（\(remote.status)）")
-                    if needsReview {
-                        Label("要確認", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                            .help("リモートと食い違っています。詳細パネルで確かめてください。")
-                    }
-                }
-                .font(.caption)
-            }
             LabelChipList(labels: labels)
-            if !bodyPreview.isEmpty {
-                Text(bodyPreview)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
             if !issue.checklist.isEmpty {
                 ChecklistSummaryView(items: issue.checklist, isIssueDone: isDone)
                     .padding(.vertical, 2)
@@ -175,13 +158,28 @@ struct IssueCardView: View {
         }
     }
 
-    /// 説明の冒頭。改行を空白に置き換えて 1 つの文として詰める。説明が空なら空文字列。
-    private var bodyPreview: String {
-        issue.body
-            .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
+    /// 同期の Issue に付ける、サービスの名前。食い違いがあれば要確認も出す。1 行を使わないよう、課題キーの横に置く。
+    private func remoteMark(_ remote: RemoteSource) -> some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 2) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                Text(remote.service)
+            }
+            .foregroundStyle(.secondary)
+            .help("\(remote.service) の \(remote.externalID)（\(remote.status)）")
+            if needsReview {
+                HStack(spacing: 2) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                    Text("要確認")
+                }
+                .foregroundStyle(.orange)
+                .fixedSize()
+                .help("リモートと食い違っています。詳細パネルで確かめてください。")
+            }
+        }
+        .font(.caption)
+        .lineLimit(1)
+        .padding(.leading, 4)
     }
 }
 
